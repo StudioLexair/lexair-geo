@@ -267,6 +267,7 @@ jobs:
           name: vigia-pantalla-windows
           path: |
             ${{ runner.temp }}/vigia-ci-pantalla.png
+            ${{ runner.temp }}/vigia-ci-acceso.png
             ${{ runner.temp }}/vigia-ci-mapa.png
             ${{ runner.temp }}/vigia-portable.png
             ${{ runner.temp }}/vigia-setup-*.png

@@ -1,8 +1,9 @@
 # Prueba el EXE instalado y su arranque completo, no solo el paquete previo.
 # Se ejecuta únicamente en un runner Windows efímero de GitHub Actions.
+param([string]$InstallerPattern = '*Servidor-x64.exe')
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'VigiaPruebaInstalada'
-$exe = (Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'out') -Filter '*Servidor-x64.exe' | Select-Object -First 1).FullName
+$exe = (Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'out') -Filter $InstallerPattern | Select-Object -First 1).FullName
 if (-not $exe) { throw 'No se encontró el instalador de servidor' }
 $installer = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=red',"/DIR=$root") -Wait -PassThru
 if ($installer.ExitCode -ne 0) { throw "Instalador falló: $($installer.ExitCode)" }
@@ -12,6 +13,10 @@ foreach ($f in @('lexair_geo.exe','servidor\sql\migrations\0001_extensions_and_s
 }
 # La cuenta se crea mediante la pantalla real con datos ficticios en CI.
 $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($app)
+$pubspec = Join-Path $env:GITHUB_WORKSPACE 'apps\flutter_client\pubspec.yaml'
+$expectedVersion = (Select-String -Path $pubspec -Pattern '^version:\s*([^+\s]+)').Matches[0].Groups[1].Value
+if (-not $vi.ProductVersion.StartsWith($expectedVersion)) { throw "Versión instalada $($vi.ProductVersion) no coincide con $expectedVersion" }
+Write-Host "Versión nativa del ejecutable instalado: $($vi.ProductVersion)"
 $prefsDir = Join-Path (Join-Path $env:APPDATA $vi.CompanyName) $vi.ProductName
 New-Item -ItemType Directory -Force $prefsDir | Out-Null
 '{"flutter.lexair.asistenteCompletado":true}' | Set-Content (Join-Path $prefsDir 'shared_preferences.json') -Encoding utf8NoBOM
@@ -67,6 +72,13 @@ public static class VigiaCiWindow {
   [VigiaCiWindow]::ShowWindow($process.MainWindowHandle, 3) | Out-Null
   [VigiaCiWindow]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
   Start-Sleep -Seconds 3
+  Add-Type -AssemblyName System.Drawing
+  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $snapshot = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+  $canvas = [System.Drawing.Graphics]::FromImage($snapshot)
+  $canvas.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+  $snapshot.Save((Join-Path $env:RUNNER_TEMP 'vigia-ci-acceso.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+  $canvas.Dispose(); $snapshot.Dispose()
   $rect = New-Object VigiaCiWindow+Rect
   [VigiaCiWindow]::GetWindowRect($process.MainWindowHandle, [ref]$rect) | Out-Null
   $width = $rect.Right - $rect.Left; $height = $rect.Bottom - $rect.Top
