@@ -73,7 +73,7 @@ try {
 INSERT INTO directory.persons (code,given_names,family_names,is_synthetic,data_source)
 VALUES ('PRUEBA-CI-070','Ejemplo','Migracion',true,'prueba ficticia');
 INSERT INTO geo.person_locations (person_id,geom,coord_source,address_text)
-SELECT id,ST_SetSRID(ST_MakePoint(-79.966,22.406),4326)::geography,'synthetic','Dirección ficticia'
+SELECT id,ST_SetSRID(ST_MakePoint(-79.966,22.406),4326)::geography,'synthetic','Direccion ficticia'
 FROM directory.persons WHERE code='PRUEBA-CI-070';
 '@
   & $psql -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -v ON_ERROR_STOP=1 -c $fixture | Out-Host
