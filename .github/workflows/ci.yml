@@ -11,6 +11,11 @@ on:
         type: string
         required: false
         default: ''
+      upgrade_run:
+        description: 'Opcional: ejecución Windows del candidato para probar actualización desde v0.7.0'
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -111,5 +116,33 @@ jobs:
         with:
           name: vigia-portable-pantalla
           path: ${{ runner.temp }}/vigia-portable.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  upgrade-windows:
+    name: Actualización desde v0.7.0 publicada
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.upgrade_run }}
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lexair-geo-windows
+          run-id: ${{ inputs.upgrade_run }}
+          github-token: ${{ github.token }}
+          path: out
+      - name: Actualizar la instalación publicada con datos ficticios
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/windows/smoke-upgrade-070.ps1
+      - name: Captura y registro de actualización
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vigia-actualizacion-070
+          path: |
+            ${{ runner.temp }}/vigia-update-070.png
+            ${{ runner.temp }}/vigia-update-070.log
           if-no-files-found: ignore
           retention-days: 7
