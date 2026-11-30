@@ -40,7 +40,10 @@ try {
     }
   } finally { $archive.Dispose() }
   $env:PATH = "$pgBin;$env:SystemRoot\System32;$env:SystemRoot"
-  $env:MIGRATIONS_DIR = Join-Path $root 'servidor\sql\migrations'
+  # El instalador publicado no incluyó ninguna migración; se usa la fuente
+  # exacta de la etiqueta v0.7.0 en el runner, nunca una instalación real.
+  $env:MIGRATIONS_DIR = Join-Path $env:GITHUB_WORKSPACE '.vigia-release-src\database\migrations'
+  if (-not (Test-Path (Join-Path $env:MIGRATIONS_DIR '0001_extensions_and_schemas.sql'))) { throw 'No se encontró la fuente exacta de las migraciones v0.7.0' }
   $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($app)
   $prefs = Join-Path (Join-Path $env:APPDATA $vi.CompanyName) $vi.ProductName
   New-Item -ItemType Directory -Force $prefs, $local | Out-Null
