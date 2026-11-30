@@ -54,7 +54,12 @@ try {
     try { Invoke-RestMethod -TimeoutSec 2 'http://127.0.0.1:3000/api/v1/health/live' | Out-Null; $ok = $true; break } catch {}
     if ($process.HasExited) { throw 'La aplicación publicada terminó durante el arranque' }
   }
-  if (-not $ok) { throw 'No arrancó la API publicada con las reparaciones de prueba' }
+  if (-not $ok) {
+    Write-Host 'Diagnóstico de esquema de la versión publicada:'
+    & $psql -h 127.0.0.1 -p 5433 -U lexair -d postgres -tAc "SELECT datname FROM pg_database WHERE datname='lexair_geo'" 2>&1 | Out-Host
+    & $psql -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc "SELECT to_regclass('public.schema_migrations'), to_regclass('identity.users')" 2>&1 | Out-Host
+    throw 'No arrancó la API publicada con las reparaciones de prueba'
+  }
   $login = @{username='upgrade-ci';password='ClaveAntigua-CI-8899';clientKind='windows'} | ConvertTo-Json
   $auth = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $login 'http://127.0.0.1:3000/api/v1/auth/login'
   if (-not $auth.token) { throw 'No se pudo entrar a la versión publicada' }
@@ -118,6 +123,22 @@ FROM directory.persons WHERE code='PRUEBA-CI-070';
   try {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
+    if ($process -and -not $process.HasExited) {
+      Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class VigiaUpgradeWindow {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+}
+'@
+      $process.Refresh()
+      if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+        [VigiaUpgradeWindow]::ShowWindow($process.MainWindowHandle, 3) | Out-Null
+        [VigiaUpgradeWindow]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
+        Start-Sleep -Seconds 3
+      }
+    }
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
