@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/net/api_exception.dart';
@@ -9,6 +12,7 @@ import 'geocoding_repository.dart';
 
 /// Búsqueda de direcciones en el catálogo local (OSM + alias + datos
 /// administrados). Si no hay coincidencias lo dice: nunca inventa puntos.
+/// El marcador provisional se describe automáticamente al cambiar de punto.
 class AddressSearchPanel extends StatefulWidget {
   const AddressSearchPanel({super.key});
 
@@ -21,7 +25,10 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
   List<GeocodeResult>? _items;
   String? _error;
   bool _loading = false;
-  Map<String, dynamic>? _reverse;
+  ReverseGeocodeResult? _reverse;
+  LatLng? _reverseFor;
+  LatLng? _reverseAttemptedFor;
+  bool _reverseLoading = false;
 
   @override
   void dispose() {
@@ -45,21 +52,46 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _describeProvisional(WorkspaceController ws) async {
+  /// Describe un punto con la geocodificación inversa del servidor. Se
+  /// llama sola cuando cambia el marcador provisional (y a mano con el
+  /// botón de actualizar); el resultado nunca se inventa: si el catálogo
+  /// no conoce el punto, se dice.
+  Future<void> _describeProvisional(WorkspaceController ws, {bool force = false}) async {
     final p = ws.provisional;
     if (p == null) return;
+    if (!force && _reverseAttemptedFor == p) return;
+    _reverseAttemptedFor = p;
+    if (mounted) setState(() => _reverseLoading = true);
     try {
       final r = await ws.geocoding.reverse(p);
-      if (mounted) setState(() => _reverse = r);
+      if (mounted) {
+        setState(() {
+          _reverse = r;
+          _reverseFor = p;
+          _reverseLoading = false;
+        });
+      }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.userMessage);
+      if (mounted) {
+        setState(() => _reverseLoading = false);
+        setState(() => _error = e.userMessage);
+      }
     }
+  }
+
+  void _maybeDescribe(LatLng p, WorkspaceController ws) {
+    if (_reverseAttemptedFor == p || _reverseFor == p) return;
+    _reverseAttemptedFor = p;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_describeProvisional(ws, force: true));
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.watch<WorkspaceController>();
     final items = _items;
+    if (ws.provisional != null) _maybeDescribe(ws.provisional!, ws);
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -85,7 +117,16 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
           ),
           const Spacer(),
           if (ws.provisional != null)
-            TextButton(onPressed: () => ws.setProvisional(null), child: const Text('Quitar marcador')),
+            TextButton(
+                onPressed: () {
+                  ws.setProvisional(null);
+                  setState(() {
+                    _reverse = null;
+                    _reverseFor = null;
+                    _reverseAttemptedFor = null;
+                  });
+                },
+                child: const Text('Quitar marcador')),
         ]),
         if (ws.provisional != null) _provisionalCard(ws),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
@@ -102,6 +143,12 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
             margin: const EdgeInsets.only(top: 6),
             child: ListTile(
               dense: true,
+              leading: CircleAvatar(
+                radius: 14,
+                backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                child: Icon(Icons.my_location, size: 16,
+                    color: Theme.of(context).colorScheme.primary),
+              ),
               title: Text(r.label),
               subtitle: Text([
                 Labels.of(Labels.granularity, r.granularity),
@@ -111,10 +158,13 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
                 if (r.isSynthetic) 'DATO SINTÉTICO',
                 if (r.note != null) r.note!,
               ].join(' · ')),
-              trailing: const Icon(Icons.my_location, size: 18),
               onTap: () {
                 ws.setProvisional(r.point, source: r, center: true);
-                setState(() => _reverse = null);
+                setState(() {
+                  _reverse = null;
+                  _reverseFor = null;
+                  _reverseAttemptedFor = null;
+                });
               },
             ),
           ),
@@ -127,31 +177,75 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
 
   Widget _provisionalCard(WorkspaceController ws) {
     final p = ws.provisional!;
-    final rev = _reverse;
-    String? name(Object? o) => o is Map<String, dynamic> ? (o['name'] ?? o['label']) as String? : null;
+    final rev = _reverseFor == p ? _reverse : null;
+    final primary = Theme.of(context).colorScheme.primary;
+    final detailLines = <String>[
+      if (rev != null) ...[
+        if (rev.municipality != null) 'Municipio: ${rev.municipality!.name}',
+        if (rev.locality != null)
+          'Localidad: ${rev.locality!.name}'
+              '${rev.locality!.distanceM == null ? '' : ' · a ${Labels.distance(rev.locality!.distanceM!)}'}',
+        if (rev.nearestAddress != null)
+          'Dirección cercana: ${rev.nearestAddress!.label}'
+              '${rev.nearestAddress!.distanceM == null ? '' : ' · a ${Labels.distance(rev.nearestAddress!.distanceM!)}'}',
+      ],
+    ];
     return Card(
-      color: const Color(0xFFFFF8E1),
+      key: const Key('provisional-address-card'),
+      color: primary.withValues(alpha: 0.05),
       child: Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Marcador provisional', style: TextStyle(fontWeight: FontWeight.w600)),
+          Row(children: [
+            Icon(Icons.add_location_alt_outlined, size: 18, color: primary),
+            const SizedBox(width: 6),
+            const Expanded(
+                child: Text('Dirección de este punto',
+                    style: TextStyle(fontWeight: FontWeight.w700))),
+            if (_reverseLoading)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            rev?.displayAddress ??
+                (rev == null
+                    ? 'Buscando la dirección de este punto…'
+                    : 'Sin dirección en el catálogo local para este punto'),
+            key: const Key('provisional-address-text'),
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
           Text('${Labels.coord(p.latitude)}, ${Labels.coord(p.longitude)}',
               style: const TextStyle(fontSize: 12, color: LexairColors.muted)),
-          if (ws.provisionalSource != null) Text(ws.provisionalSource!.label, style: const TextStyle(fontSize: 12)),
-          if (rev != null)
-            Text([
-              'Municipio: ${name(rev['municipality']) ?? 'desconocido'}',
-              'Localidad: ${name(rev['locality']) ?? '—'}',
-              'Dirección cercana: ${name(rev['nearestAddress']) ?? '—'}',
-            ].join('\n'), style: const TextStyle(fontSize: 12)),
+          if (ws.provisionalSource != null)
+            Text('Marcador: ${ws.provisionalSource!.label}',
+                style: const TextStyle(fontSize: 12)),
+          if (detailLines.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(detailLines.join('\n'),
+                  style: const TextStyle(fontSize: 12, color: LexairColors.muted)),
+            ),
           Row(children: [
-            TextButton(onPressed: () => _describeProvisional(ws), child: const Text('¿Qué hay aquí?')),
-            TextButton(onPressed: () => ws.centerOn(p), child: const Text('Centrar')),
+            TextButton.icon(
+              key: const Key('provisional-refresh'),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Actualizar'),
+              onPressed: () => unawaited(_describeProvisional(ws, force: true)),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.center_focus_strong, size: 16),
+              label: const Text('Centrar'),
+              onPressed: () => ws.centerOn(p),
+            ),
           ]),
           Text(ws.selected == null
               ? 'Seleccione una persona y use «Asignar ubicación» para guardarlo.'
               : 'Use «Cambiar ubicación» en la ficha de ${ws.selected!.code} para guardarlo.',
-              style: const TextStyle(fontSize: 12)),
+              style: const TextStyle(fontSize: 12, color: LexairColors.muted)),
         ]),
       ),
     );

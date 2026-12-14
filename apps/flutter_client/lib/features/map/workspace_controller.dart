@@ -317,6 +317,7 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   Future<void> select(Person p, {bool center = true}) async {
+    _resetPinDrag();
     selected = p;
     nearby = null;
     nearbyError = null;
@@ -335,6 +336,11 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   void replaceSelected(Person p) {
+    // La dirección calculada al arrastrar solo sirve para el mismo punto:
+    // si la ficha pasa a otra persona o a otra coordenada, se descarta.
+    if (selected?.id != p.id || p.location?.point != pinReverse?.point) {
+      _clearPinReverseState();
+    }
     selected = p;
     notifyListeners();
     unawaited(_refetchFeatures());
@@ -345,31 +351,126 @@ class WorkspaceController extends ChangeNotifier {
   /// sobre el mapa (la posición guardada no cambia hasta soltar).
   LatLng? pinDragPreview;
 
+  /// Dirección inversa del punto de arrastre, actualizada en vivo mientras
+  /// se mueve el pin (con debounce para no saturar al servidor).
+  ReverseGeocodeResult? pinReverse;
+  bool pinReverseLoading = false;
+  String? pinReverseError;
+
+  /// Espera antes de pedir la dirección inversa tras el último movimiento
+  /// del pin. Ajustable en pruebas.
+  Duration pinReverseDelay = const Duration(milliseconds: 350);
+
+  Timer? _pinReverseTimer;
+  int _pinReverseSeq = 0;
+
+  /// La dirección calculada corresponde al punto que se está arrastrando.
+  bool get pinReverseIsFresh =>
+      pinDragPreview != null && pinReverse?.point == pinDragPreview;
+
+  void _clearPinReverseState() {
+    _pinReverseTimer?.cancel();
+    _pinReverseTimer = null;
+    _pinReverseSeq++;
+    pinReverse = null;
+    pinReverseLoading = false;
+    pinReverseError = null;
+  }
+
+  void _resetPinDrag() {
+    pinDragPreview = null;
+    _clearPinReverseState();
+  }
+
   void setPinDragPreview(LatLng? p) {
     if (pinDragPreview == p) return;
     pinDragPreview = p;
+    if (p == null || selected == null) {
+      _pinReverseTimer?.cancel();
+      _pinReverseTimer = null;
+      _pinReverseSeq++;
+      pinReverseLoading = false;
+      notifyListeners();
+      return;
+    }
+    // El texto de la ficha se actualiza solo: se pide la dirección del nuevo
+    // punto tras una breve pausa sin movimiento (arrastrar genera decenas
+    // de eventos por segundo).
+    pinReverseLoading = true;
+    pinReverseError = null;
     notifyListeners();
+    _pinReverseTimer?.cancel();
+    _pinReverseTimer = Timer(pinReverseDelay, () => unawaited(_refreshPinReverse(p)));
+  }
+
+  Future<void> _refreshPinReverse(LatLng p) async {
+    final seq = ++_pinReverseSeq;
+    final personId = selected?.id;
+    if (personId == null) return;
+    try {
+      final rev = await geocoding.reverse(p);
+      // Respuesta tardía (el pin ya se movió a otro punto o a otra persona):
+      // se descarta para no mostrar la dirección de otro lugar.
+      if (seq != _pinReverseSeq || selected?.id != personId || pinDragPreview == null) return;
+      pinReverse = rev;
+      pinReverseError = null;
+      pinReverseLoading = pinDragPreview != p;
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (seq != _pinReverseSeq || selected?.id != personId || pinDragPreview == null) return;
+      pinReverseLoading = pinDragPreview != p;
+      pinReverseError = pinDragPreview == p ? e.userMessage : null;
+      notifyListeners();
+    }
   }
 
   /// Guarda donde se soltó el pin: la residencia queda exactamente ahí
-  /// (origen `map_pick`, precisión pendiente de verificar en la ficha, como
-  /// al marcar en el mapa desde el kardex). Conserva el texto de dirección.
+  /// (origen `map_pick`, precisión pendiente de verificar en la ficha).
+  /// La dirección se recalcula en ese punto (calle cercana, localidad y
+  /// municipio del catálogo) y se guarda junto a las coordenadas; si el
+  /// catálogo no conoce el punto y el movimiento es mínimo, se conserva el
+  /// texto anterior para no perder una dirección tecleada a mano.
   Future<Person> moveSelectedPinTo(LatLng p) async {
     final sel = selected;
     if (sel == null) throw StateError('Sin persona seleccionada');
+    _pinReverseTimer?.cancel();
+    _pinReverseTimer = null;
+    _pinReverseSeq++;
+
+    ReverseGeocodeResult? rev;
+    try {
+      rev = await geocoding.reverse(p);
+      pinReverse = rev;
+      pinReverseError = null;
+    } on ApiException catch (e) {
+      // Sin dirección inversa se guarda igualmente el punto soltado.
+      pinReverseError = e.userMessage;
+    }
+
+    final oldPoint = sel.location?.point;
+    final movedLittle = oldPoint != null &&
+        const Distance().as(LengthUnit.Meter, oldPoint, p) <= 50;
+    final String? addressText = rev?.displayAddress ??
+        (rev == null || movedLittle ? sel.location?.addressText : null);
+
     final updated = await persons.setLocation(sel.id, {
       'lat': p.latitude,
       'lon': p.longitude,
       'coordSource': 'map_pick',
       'precisionLevel': 'unverified',
-      'addressGranularity': 'dwelling',
-      'addressText': sel.location?.addressText,
+      'addressGranularity': rev?.nearestAddress?.granularity ?? 'dwelling',
+      'addressText': addressText,
+      if (rev?.municipality?.id != null) 'municipalityId': rev!.municipality!.id,
+      if (rev?.locality?.id != null) 'localityId': rev!.locality!.id,
+      if (rev != null) 'geocodeConfidence': rev.confidence,
     });
+    _clearPinReverseState();
     replaceSelected(updated);
     return updated;
   }
 
   void clearSelection() {
+    _resetPinDrag();
     selected = null;
     nearby = null;
     notifyListeners();
@@ -529,6 +630,7 @@ class WorkspaceController extends ChangeNotifier {
   @override
   void dispose() {
     _debounce?.cancel();
+    _pinReverseTimer?.cancel();
     unawaited(_center.close());
     drawing.dispose();
     super.dispose();

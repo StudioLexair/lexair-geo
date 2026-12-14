@@ -41,19 +41,31 @@ class ZoneListPanel extends StatelessWidget {
         ),
       ),
       const Divider(height: 1),
-      Expanded(child: ListView(children: [
+      Expanded(child: ListView(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+        children: [
         for (final z in zones)
-          ListTile(
-            dense: true,
-            leading: Icon(Icons.shape_line_outlined, size: 20, color: zoneColor(z)),
-            title: Text(z.name, style: const TextStyle(fontSize: 13)),
-            subtitle: Text([
-              z.category?.name ?? 'sin categoría',
-              '${z.membersCount} ${T.sujetoPlural.toLowerCase()}',
-              if (z.passesInside > 0) '${z.passesInside} ${T.pasePlural.toLowerCase()} activos',
-              if (z.areaKm2 != null) '${z.areaKm2!.toStringAsFixed(1)} km²',
-            ].join(' · '), style: const TextStyle(fontSize: 12)),
-            onTap: () => ws.selectZone(z),
+          Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              leading: CircleAvatar(
+                radius: 15,
+                backgroundColor: zoneColor(z).withValues(alpha: 0.14),
+                child: Icon(Icons.shape_line_outlined, size: 17, color: zoneColor(z)),
+              ),
+              title: Text(z.name,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: Text([
+                z.category?.name ?? 'sin categoría',
+                '${z.membersCount} ${T.sujetoPlural.toLowerCase()}',
+                if (z.passesInside > 0) '${z.passesInside} ${T.pasePlural.toLowerCase()} activos',
+                if (z.areaKm2 != null) '${z.areaKm2!.toStringAsFixed(1)} km²',
+              ].join(' · '), style: const TextStyle(fontSize: 12)),
+              trailing: const Icon(Icons.chevron_right, size: 18, color: LexairColors.muted),
+              onTap: () => ws.selectZone(z),
+            ),
           ),
         if (zones.isEmpty)
           const Padding(

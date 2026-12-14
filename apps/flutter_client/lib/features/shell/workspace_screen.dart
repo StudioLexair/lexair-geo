@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme/app_preferences.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../geocoding/address_search_panel.dart';
@@ -25,7 +26,17 @@ class WorkspaceScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.watch<WorkspaceController>();
     final user = context.watch<AuthController>().user;
-    final wide = MediaQuery.sizeOf(context).width > 1100;
+    AppPreferences? prefs;
+    try {
+      prefs = context.watch<AppPreferences>();
+    } catch (_) {
+      prefs = null;
+    }
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final desiredWidth = prefs?.panelWidth.width ?? (screenWidth > 1100 ? 380.0 : 320.0);
+    // Nunca más de la mitad de la ventana: el mapa conserva siempre su sitio.
+    final panelWidth = desiredWidth.clamp(260.0, (screenWidth * 0.55).clamp(260.0, 440.0));
+    final showLabels = panelWidth >= 360;
     final canRead = user?.can('persons.read') ?? false;
     return Row(children: [
       if (ws.panelCollapsed)
@@ -33,7 +44,7 @@ class WorkspaceScreen extends StatelessWidget {
           key: const Key('panel-collapsed'),
           width: 56,
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: LexairColors.panel,
             border: Border(right: BorderSide(color: LexairColors.border)),
           ),
           child: Column(children: [
@@ -63,10 +74,11 @@ class WorkspaceScreen extends StatelessWidget {
         )
       else
         Container(
-          width: wide ? 380 : 320,
+          width: panelWidth,
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: LexairColors.panel,
             border: Border(right: BorderSide(color: LexairColors.border)),
+            boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(2, 0))],
           ),
           child: Column(children: [
             Padding(
@@ -88,7 +100,7 @@ class WorkspaceScreen extends StatelessWidget {
                           // Con el panel estrecho (320 px) las etiquetas se
                           // truncaban («Pers…», «Direc…»): solo iconos, con el
                           // nombre como tooltip. Con panel ancho van completas.
-                          label: wide
+                          label: showLabels
                               ? Text(label,
                                   maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis)
                               : null,

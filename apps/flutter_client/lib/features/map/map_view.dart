@@ -138,9 +138,11 @@ class _MapViewState extends State<MapView> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final updated = await ws.moveSelectedPinTo(p);
+      final address = updated.location?.addressText;
       messenger.showSnackBar(SnackBar(content: Text(
           'Residencia de ${updated.fullName} guardada en '
-          '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}. '
+          '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}'
+          '${address == null || address.isEmpty ? '' : ' · $address'}. '
           'Verifíquela en la ficha si la dirección es exacta.')));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('No se pudo guardar la nueva ubicación: ${e.userMessage}')));

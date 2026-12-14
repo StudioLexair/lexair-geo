@@ -14,8 +14,10 @@ import 'person.dart';
 import 'person_form_dialog.dart';
 import 'proximity_section.dart';
 
-/// Ficha de la persona seleccionada: datos, ubicación con su procedencia y
-/// precisión, acciones permitidas y consulta de proximidad.
+/// Ficha de la persona seleccionada: cabecera con identidad y grupos,
+/// datos personales en campos claros (nombres, apellidos, código,
+/// teléfono…), ubicación con su procedencia y precisión —la dirección se
+/// actualiza sola al mover el pin— y acciones permitidas.
 class PersonDetailPanel extends StatelessWidget {
   const PersonDetailPanel({super.key});
 
@@ -49,65 +51,63 @@ class PersonDetailPanel extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        Row(children: [
-          IconButton(
-            key: const Key('detail-back'),
-            tooltip: 'Volver a resultados',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: ws.clearSelection,
-          ),
-          Expanded(child: Text(p.fullName, style: Theme.of(context).textTheme.titleMedium)),
-        ]),
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final g in p.groups)
-            Chip(
-              label: Text(Labels.groupLabel(g, groupNames),
-                  style: const TextStyle(color: Colors.white, fontSize: 12)),
-              backgroundColor: Labels.groupColorFor(g),
-              visualDensity: VisualDensity.compact,
+        _header(context, ws, p, groupNames),
+        const SizedBox(height: 12),
+        _SectionCard(
+          icon: Icons.badge_outlined,
+          title: 'Datos personales',
+          child: Column(children: [
+            _Field(
+              key: const Key('detail-given-names'),
+              icon: Icons.person_outline,
+              label: 'Nombres',
+              value: p.givenNames,
+              emphasis: true,
             ),
-          if (!p.isActive) const Chip(label: Text('Inactiva'), visualDensity: VisualDensity.compact),
-          if (p.visibility == 'restricted')
-            const Chip(label: Text('Restringida'), visualDensity: VisualDensity.compact),
-          if (p.isSynthetic)
-            const Chip(label: Text('Dato sintético'), visualDensity: VisualDensity.compact),
-        ]),
-        const SizedBox(height: 8),
-        _row('Código', p.code),
-        if (p.phone != null) _row('Teléfono', p.phone!),
-        _row('Consentimiento', Labels.of(Labels.consent, p.consentStatus)),
-        _row('Fuente del dato', p.dataSource),
-        if (p.notes != null && p.notes!.isNotEmpty) _row('Notas', p.notes!),
-        const Divider(height: 24),
-        Text('Ubicación fija', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 6),
-        if (loc == null)
-          const Text('Sin ubicación registrada.')
-        else ...[
-          Row(children: [
-            Icon(Icons.circle, size: 10, color: Labels.precisionColor(loc.precisionLevel)),
-            const SizedBox(width: 6),
-            Text(Labels.of(Labels.precision, loc.precisionLevel)),
+            const SizedBox(height: 8),
+            _Field(
+              key: const Key('detail-family-names'),
+              icon: Icons.people_outline,
+              label: 'Apellidos',
+              value: p.familyNames,
+              emphasis: true,
+            ),
+            const SizedBox(height: 8),
+            _ResponsiveFields([
+              _Field(key: const Key('detail-code'), icon: Icons.qr_code_2_outlined,
+                  label: 'Código', value: p.code),
+              _Field(key: const Key('detail-phone'), icon: Icons.call_outlined,
+                  label: 'Teléfono', value: p.phone ?? ''),
+              if (p.cdr != null && p.cdr!.isNotEmpty)
+                _Field(icon: Icons.location_city_outlined, label: 'CDR', value: p.cdr!),
+              if (p.defenseZone != null && p.defenseZone!.isNotEmpty)
+                _Field(icon: Icons.shield_outlined, label: 'Zona de defensa',
+                    value: p.defenseZone!),
+              _Field(icon: Icons.verified_user_outlined, label: 'Consentimiento',
+                  value: Labels.of(Labels.consent, p.consentStatus)),
+              _Field(icon: Icons.source_outlined, label: 'Fuente del dato',
+                  value: p.dataSource),
+            ]),
+            if (p.notes != null && p.notes!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _Field(icon: Icons.notes_outlined, label: 'Notas', value: p.notes!),
+            ],
           ]),
-          _row('Validación', Labels.of(Labels.validation, loc.validationStatus)),
-          _row('Origen', Labels.of(Labels.coordSource, loc.coordSource)),
-          _row('Granularidad', Labels.of(Labels.granularity, loc.addressGranularity)),
-          if (loc.municipality != null) _row('Municipio', loc.municipality!),
-          if (loc.locality != null) _row('Localidad', loc.locality!),
-          if (loc.addressText != null) _row('Dirección', loc.addressText!),
-          if (loc.point != null)
-            _row('Coordenadas', '${Labels.coord(loc.lat!)}, ${Labels.coord(loc.lon!)}')
-          else
-            _row('Coordenadas', 'Ocultas (sin permiso de ubicación exacta)'),
-        ],
+        ),
+        const SizedBox(height: 12),
+        _SectionCard(
+          icon: Icons.place_outlined,
+          title: 'Ubicación',
+          child: _locationContent(context, ws, p),
+        ),
         if (approxLocation && can('locations.write')) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Container(
             key: const Key('approx-location-warning'),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: LexairColors.warn),
             ),
             child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -116,78 +116,461 @@ class PersonDetailPanel extends StatelessWidget {
               Expanded(child: Text(
                   'Esta dirección solo se conoce por municipio/localidad: el pin NO es la vivienda '
                   '(por eso varias personas pueden salir agrupadas en el mismo punto). '
-                  'Arrastre el pin naranja en el mapa hasta la vivienda exacta; al soltarlo quedará guardado ahí.',
+                  'Arrastre el pin naranja en el mapa hasta la vivienda exacta; la dirección de la '
+                  'ficha se irá actualizando al moverlo y al soltarlo quedará guardada ahí.',
                   style: TextStyle(fontSize: 12))),
             ]),
           ),
         ],
-        const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          if (can('persons.write'))
-            OutlinedButton.icon(
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Editar'),
-              onPressed: () async {
-                final r = await showPersonFormDialog(context, p);
-                if (r != null) ws.replaceSelected(r);
-              },
-            ),
-          if (can('locations.write'))
-            OutlinedButton.icon(
-              key: const Key('set-location'),
-              icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-              label: Text(loc == null ? 'Asignar ubicación' : 'Cambiar ubicación'),
-              onPressed: () async {
-                final r = await showLocationDialog(context, p, ws);
-                if (r != null) ws.replaceSelected(r);
-              },
-            ),
-          if (can('locations.write') && loc?.point != null)
-            OutlinedButton.icon(
-              key: const Key('move-pin-on-map'),
-              icon: const Icon(Icons.open_with, size: 18),
-              label: const Text('Mover el pin en el mapa'),
-              onPressed: () {
-                ws.centerOn(loc!.point!, 17);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Arrastre el pin naranja hasta la vivienda exacta y suéltelo: quedará guardado ahí.'),
-                ));
-              },
-            ),
-          if (can('locations.verify') && loc != null && loc.validationStatus != 'validated')
-            OutlinedButton.icon(
-              icon: const Icon(Icons.verified_outlined, size: 18),
-              label: const Text('Verificar'),
-              onPressed: () => _act(context, () => ws.persons.verifyLocation(p.id), 'Ubicación verificada'),
-            ),
-          if (can('persons.write'))
-            TextButton(
-              onPressed: () => _act(context, () => ws.persons.setActive(p.id, !p.isActive),
-                  p.isActive ? 'Persona desactivada' : 'Persona reactivada'),
-              child: Text(p.isActive ? 'Desactivar' : 'Reactivar'),
-            ),
-        ]),
+        const SizedBox(height: 12),
+        _SectionCard(
+          icon: Icons.tune_outlined,
+          title: 'Acciones',
+          child: Wrap(spacing: 6, runSpacing: 6, children: [
+            if (can('persons.write'))
+              OutlinedButton.icon(
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Editar'),
+                onPressed: () async {
+                  final r = await showPersonFormDialog(context, p);
+                  if (r != null) ws.replaceSelected(r);
+                },
+              ),
+            if (can('locations.write'))
+              FilledButton.icon(
+                key: const Key('set-location'),
+                icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                label: Text(loc == null ? 'Asignar ubicación' : 'Cambiar ubicación'),
+                onPressed: () async {
+                  final r = await showLocationDialog(context, p, ws);
+                  if (r != null) ws.replaceSelected(r);
+                },
+              ),
+            if (can('locations.write') && loc?.point != null)
+              OutlinedButton.icon(
+                key: const Key('move-pin-on-map'),
+                icon: const Icon(Icons.open_with, size: 18),
+                label: const Text('Mover el pin en el mapa'),
+                onPressed: () {
+                  ws.centerOn(loc!.point!, 17);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Arrastre el pin naranja hasta la vivienda exacta: la dirección '
+                        'se actualizará al moverlo y quedará guardada al soltar.'),
+                  ));
+                },
+              ),
+            if (can('locations.verify') && loc != null && loc.validationStatus != 'validated')
+              OutlinedButton.icon(
+                icon: const Icon(Icons.verified_outlined, size: 18),
+                label: const Text('Verificar'),
+                onPressed: () => _act(context, () => ws.persons.verifyLocation(p.id), 'Ubicación verificada'),
+              ),
+            if (can('persons.write'))
+              TextButton(
+                onPressed: () => _act(context, () => ws.persons.setActive(p.id, !p.isActive),
+                    p.isActive ? 'Persona desactivada' : 'Persona reactivada'),
+                child: Text(p.isActive ? 'Desactivar' : 'Reactivar'),
+              ),
+          ]),
+        ),
         if (can('passes.read')) ...[
-          const Divider(height: 24),
-          PassesSection(person: p),
+          const SizedBox(height: 12),
+          _Surface(child: PassesSection(key: ValueKey(p.id), person: p)),
         ],
         if (can('personnel.read') && loc != null) ...[
-          const Divider(height: 24),
-          NearbyPersonnelSection(person: p),
+          const SizedBox(height: 12),
+          _Surface(child: NearbyPersonnelSection(key: ValueKey(p.id), person: p)),
         ],
         if (can('proximity.query') && loc != null) ...[
-          const Divider(height: 24),
-          const ProximitySection(),
+          const SizedBox(height: 12),
+          _Surface(child: ProximitySection(key: ValueKey(p.id))),
         ],
       ],
     );
   }
 
-  static Widget _row(String k, String v) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(width: 110, child: Text(k, style: const TextStyle(color: LexairColors.muted, fontSize: 13))),
-      Expanded(child: SelectableText(v, style: const TextStyle(fontSize: 13))),
-    ]),
-  );
+  Widget _header(BuildContext context, WorkspaceController ws, Person p,
+      Map<String, String> groupNames) {
+    final theme = Theme.of(context);
+    return Container(
+      key: const Key('detail-header'),
+      padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [theme.colorScheme.primary, LexairColors.sidebar],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 8, offset: Offset(0, 3))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: Colors.white.withValues(alpha: 0.22),
+            child: Text(
+              _initials(p),
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                p.fullName,
+                key: const Key('detail-full-name'),
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${p.code} · ${p.isActive ? 'Activa' : 'Inactiva'}',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12),
+              ),
+            ]),
+          ),
+          IconButton(
+            key: const Key('detail-back'),
+            tooltip: 'Volver a resultados',
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: ws.clearSelection,
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final g in p.groups)
+            Chip(
+              label: Text(Labels.groupLabel(g, groupNames),
+                  style: const TextStyle(color: Colors.white, fontSize: 12)),
+              backgroundColor: Labels.groupColorFor(g),
+              visualDensity: VisualDensity.compact,
+            ),
+          if (p.visibility == 'restricted')
+            const Chip(label: Text('Restringida'), visualDensity: VisualDensity.compact),
+          if (p.isSynthetic)
+            const Chip(label: Text('Dato sintético'), visualDensity: VisualDensity.compact),
+        ]),
+      ]),
+    );
+  }
+
+  static String _initials(Person p) {
+    final words = p.fullName.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return '?';
+    return words.take(2).map((w) => w[0].toUpperCase()).join();
+  }
+
+  Widget _locationContent(BuildContext context, WorkspaceController ws, Person p) {
+    final loc = p.location;
+    final preview = ws.pinDragPreview;
+    if (loc == null && preview == null) {
+      return const Text('Sin ubicación registrada.');
+    }
+    if (preview != null) {
+      return _livePinAddress(context, ws, p);
+    }
+    final l = loc!;
+    final precisionColor = Labels.precisionColor(l.precisionLevel);
+    final address = l.addressText ??
+        [l.locality, l.municipality].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        _StatusChip(
+          icon: Icons.circle,
+          label: Labels.of(Labels.precision, l.precisionLevel),
+          color: precisionColor,
+        ),
+        _StatusChip(
+          icon: l.validationStatus == 'validated' ? Icons.verified : Icons.hourglass_empty,
+          label: Labels.of(Labels.validation, l.validationStatus),
+          color: l.validationStatus == 'validated' ? LexairColors.ok : LexairColors.muted,
+        ),
+      ]),
+      const SizedBox(height: 8),
+      _Field(
+        key: const Key('detail-address'),
+        icon: Icons.home_outlined,
+        label: 'Dirección',
+        value: address.isEmpty ? 'Sin dirección textual registrada' : address,
+        emphasis: true,
+      ),
+      const SizedBox(height: 8),
+      _ResponsiveFields([
+        _Field(icon: Icons.account_balance_outlined, label: 'Municipio',
+            value: l.municipality ?? ''),
+        _Field(icon: Icons.location_city_outlined, label: 'Localidad',
+            value: l.locality ?? ''),
+        _Field(
+          icon: Icons.my_location,
+          label: 'Coordenadas',
+          value: l.point != null
+              ? '${Labels.coord(l.lat!)}, ${Labels.coord(l.lon!)}'
+              : 'Ocultas (sin permiso de ubicación exacta)',
+          mono: true,
+        ),
+        _Field(icon: Icons.zoom_in_outlined, label: 'Granularidad',
+            value: Labels.of(Labels.granularity, l.addressGranularity)),
+        _Field(icon: Icons.gps_fixed_outlined, label: 'Origen',
+            value: Labels.of(Labels.coordSource, l.coordSource)),
+        _Field(icon: Icons.update_outlined, label: 'Actualizada',
+            value: _fmtDate(l.updatedAt)),
+      ]),
+    ]);
+  }
+
+  /// Dirección en vivo mientras se arrastra el pin: se recalcula con cada
+  /// movimiento (el controlador aplica debounce) y al soltar se guarda.
+  Widget _livePinAddress(BuildContext context, WorkspaceController ws, Person p) {
+    final preview = ws.pinDragPreview!;
+    final rev = ws.pinReverse;
+    final fresh = ws.pinReverseIsFresh;
+    final saved = _savedAddress(p);
+    final primary = Theme.of(context).colorScheme.primary;
+    final detailParts = <String>[
+      if (fresh && rev != null) ...[
+        if (rev.municipality != null) 'Municipio: ${rev.municipality!.name}',
+        if (rev.locality != null)
+          'Localidad: ${rev.locality!.name}'
+              '${rev.locality!.distanceM == null ? '' : ' · a ${Labels.distance(rev.locality!.distanceM!)}'}',
+        if (rev.nearestAddress != null)
+          'Dirección cercana: ${rev.nearestAddress!.label}'
+              '${rev.nearestAddress!.distanceM == null ? '' : ' · a ${Labels.distance(rev.nearestAddress!.distanceM!)}'}',
+      ],
+    ];
+    return Container(
+      key: const Key('pin-live-address'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: primary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: primary.withValues(alpha: 0.4)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.location_searching, size: 18, color: primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              fresh
+                  ? (rev?.displayAddress ?? 'Este punto no tiene dirección en el catálogo local')
+                  : 'Actualizando la dirección…',
+              key: const Key('pin-live-address-text'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
+          if (!fresh)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+        ]),
+        const SizedBox(height: 6),
+        SelectableText(
+          '${Labels.coord(preview.latitude)}, ${Labels.coord(preview.longitude)}',
+          style: const TextStyle(fontSize: 12, color: LexairColors.muted),
+        ),
+        if (detailParts.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(detailParts.join('\n'),
+                style: const TextStyle(fontSize: 12, color: LexairColors.muted)),
+          ),
+        if (!fresh && ws.pinReverseError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Sin dirección automática: ${ws.pinReverseError}',
+              key: const Key('pin-live-address-error'),
+              style: const TextStyle(fontSize: 12, color: LexairColors.danger),
+            ),
+          ),
+        if (saved.isNotEmpty && saved != rev?.displayAddress)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Dirección guardada ahora: $saved',
+                style: const TextStyle(fontSize: 12, color: LexairColors.muted)),
+          ),
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('Al soltar el pin se guardará esta dirección.',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+      ]),
+    );
+  }
+
+  static String _savedAddress(Person p) {
+    final loc = p.location;
+    if (loc == null) return '';
+    return loc.addressText ??
+        [loc.locality, loc.municipality].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+  }
+
+  static String _fmtDate(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    final d = DateTime.tryParse(iso);
+    return d == null ? iso : Labels.dateTime(d);
+  }
+}
+
+/// Tarjeta de sección de la ficha (fondo blanco, borde suave, título icono).
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.icon, required this.title, required this.child});
+  final IconData icon;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: LexairColors.border),
+        boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+        ]),
+        const SizedBox(height: 10),
+        child,
+      ]),
+    );
+  }
+}
+
+/// Superficie blanca sencilla para las secciones embebidas (pases, personal
+/// cercano, proximidad), que ya traen su propio título.
+class _Surface extends StatelessWidget {
+  const _Surface({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: LexairColors.border),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Campo de la ficha: etiqueta pequeña en mayúsculas y valor seleccionable.
+class _Field extends StatelessWidget {
+  const _Field({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.emphasis = false,
+    this.mono = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool emphasis;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: LexairColors.field,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: LexairColors.border.withValues(alpha: 0.7)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 12, color: LexairColors.muted),
+              const SizedBox(width: 4),
+              Text(
+                label.toUpperCase(),
+                style: const TextStyle(
+                    fontSize: 10, fontWeight: FontWeight.w600, color: LexairColors.muted,
+                    letterSpacing: 0.4),
+              ),
+            ]),
+            const SizedBox(height: 3),
+            SelectableText(
+              value.isEmpty ? '—' : value,
+              style: TextStyle(
+                fontSize: 13,
+                fontFamily: mono ? 'NotoSansMono' : null,
+                fontWeight: emphasis ? FontWeight.w600 : FontWeight.w500,
+                color: LexairColors.ink,
+              ),
+            ),
+          ]),
+    );
+  }
+}
+
+/// Coloca los campos de dos en dos cuando el panel tiene ancho suficiente;
+/// en panel estrecho van uno por línea para que nada se corte.
+class _ResponsiveFields extends StatelessWidget {
+  const _ResponsiveFields(this.children);
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 330 || children.length < 2) {
+        return Column(children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            children[i],
+          ],
+        ]);
+      }
+      final rows = <Widget>[];
+      for (var i = 0; i < children.length; i += 2) {
+        if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
+        final second = i + 1 < children.length ? children[i + 1] : null;
+        rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: children[i]),
+          const SizedBox(width: 8),
+          Expanded(child: second ?? const SizedBox.shrink()),
+        ]));
+      }
+      return Column(children: rows);
+    });
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.icon, required this.label, required this.color});
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 11, color: color),
+        const SizedBox(width: 4),
+        Text(label,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+      ]),
+    );
+  }
 }

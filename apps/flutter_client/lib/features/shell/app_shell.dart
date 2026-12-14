@@ -11,6 +11,7 @@ import '../admin/admin_screen.dart';
 import '../auth/auth_controller.dart';
 import '../map/workspace_controller.dart';
 import '../search/global_search_overlay.dart';
+import 'appearance_dialog.dart';
 import 'connection_badge.dart';
 import 'workspace_screen.dart';
 
@@ -104,11 +105,20 @@ class _AppShellState extends State<AppShell> {
                   tooltip: 'Cuenta',
                   onSelected: (v) {
                     if (v == 'logout') unawaited(auth.logout());
+                    if (v == 'appearance') unawaited(showAppearanceDialog(context));
                   },
                   itemBuilder: (_) => [
                     PopupMenuItem(enabled: false, child: Text('${user.displayName}\n${user.roleLabel}')),
                     const PopupMenuItem(enabled: false, child: Text('Versión ${AppConfig.appVersion}')),
                     const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'appearance',
+                      child: Row(children: [
+                        Icon(Icons.palette_outlined, size: 18),
+                        SizedBox(width: 10),
+                        Text('Personalizar vista'),
+                      ]),
+                    ),
                     const PopupMenuItem(value: 'logout', child: Text('Cerrar sesión')),
                   ],
                   child: Row(children: [

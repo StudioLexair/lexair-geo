@@ -223,9 +223,9 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
                     ]),
                   ),
                 )
-              : ListView.separated(
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                   itemCount: r.items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (_, i) => _PersonTile(person: r.items[i]),
                 ),
         ),
@@ -255,27 +255,44 @@ class _PersonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = person.location;
-    return ListTile(
-      dense: true,
-      leading: CircleAvatar(
-        radius: 14,
-        backgroundColor: Labels.groupColor(person.groups),
-        // «A», «B», «AB» o la inicial de cada grupo con nombre: nunca el
-        // nombre completo dentro del círculo.
-        child: Text(person.groups.map((g) => g.length <= 1 ? g : g[0]).join(),
-            style: const TextStyle(color: Colors.white, fontSize: 11)),
+    final addressParts = <String>[];
+    for (final part in [loc?.addressText, loc?.locality, loc?.municipality]) {
+      if (part != null && part.isNotEmpty && !addressParts.contains(part)) {
+        addressParts.add(part);
+      }
+    }
+    final address = addressParts.join(', ');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: ListTile(
+        dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        leading: CircleAvatar(
+          radius: 16,
+          backgroundColor: Labels.groupColor(person.groups),
+          // «A», «B», «AB» o la inicial de cada grupo con nombre: nunca el
+          // nombre completo dentro del círculo.
+          child: Text(person.groups.map((g) => g.length <= 1 ? g : g[0]).join(),
+              style: const TextStyle(color: Colors.white, fontSize: 11)),
+        ),
+        title: Text(person.fullName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          [
+            person.code,
+            if (loc == null) 'Sin ubicación' else if (address.isNotEmpty) address,
+            if (!person.isActive) 'inactiva',
+          ].whereType<String>().join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: loc == null
+            ? null
+            : Icon(Icons.place_outlined, size: 18, color: Labels.precisionColor(loc.precisionLevel)),
+        onTap: () => context.read<WorkspaceController>().select(person),
       ),
-      title: Text(person.fullName, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [person.code, loc?.municipality ?? (loc == null ? 'Sin ubicación' : null),
-         if (!person.isActive) 'inactiva'].whereType<String>().join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: loc == null
-          ? null
-          : Icon(Icons.place, size: 16, color: Labels.precisionColor(loc.precisionLevel)),
-      onTap: () => context.read<WorkspaceController>().select(person),
     );
   }
 }

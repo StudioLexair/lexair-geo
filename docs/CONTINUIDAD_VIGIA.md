@@ -160,6 +160,48 @@ La prueba visual en Windows y la de integración con
 PostgreSQL/PostGIS quedan para GitHub Actions; no repetir como hecho lo que
 solo pasa en pruebas con API falsa o sin base de datos real.
 
+## Ficha de persona rediseñada y dirección automática (2026-12-14, sin publicar)
+
+Rama `feat/ficha-persona-diseno-082`, versión candidata `0.8.2+10` en
+`pubspec.yaml`. **No hay release nueva**: ningún activo publicado
+corresponde a estos cambios hasta que el usuario lo autorice.
+
+- **Ficha lateral con campos:** al tocar una persona, el panel muestra una
+  cabecera con iniciales, nombre completo, código, estado y grupos, y los
+  datos en tarjetas de campos separados y legibles: **Nombres** y
+  **Apellidos** en su propio campo (la API conserva `givenNames` y
+  `familyNames`), Código, Teléfono, CDR y Zona de defensa si existen,
+  Consentimiento, Fuente del dato y Notas. La ubicación va en su propia
+  tarjeta: dirección destacada y, en campos, Municipio, Localidad,
+  Coordenadas, Granularidad, Origen y fecha de actualización, con chips de
+  precisión y validación. Las listas de personas, zonas y direcciones usan
+  tarjetas con avatar/icono y la dirección visible cuando existe.
+- **Dirección automática al mover el pin:** el cliente ahora consume
+  tipado `GET /geocoding/reverse` (`ReverseGeocodeResult`). Mientras se
+  arrastra el pin naranja, el controlador pide la dirección con debounce
+  de 350 ms y la ficha muestra en vivo la calle cercana, la localidad y el
+  municipio de ese punto (descartando respuestas tardías). Al soltar se
+  recalcula en el punto final y se guarda junto a las coordenadas en
+  `PUT /persons/:id/location` (`addressText` compuesto por calle cercana,
+  localidad y municipio, `municipalityId`, `localityId`,
+  `geocodeConfidence` y granularidad de la dirección cercana; sigue
+  `pending` hasta Verificar). Si el catálogo no conoce el punto y el
+  movimiento es mínimo se conserva el texto tecleado; si la inversa falla,
+  el punto soltado se guarda igualmente. El panel de Direcciones describe
+  solo el marcador provisional (antes exigía pulsar «¿Qué hay aquí?») y el
+  diálogo de ubicación rellena la dirección desde el catálogo, sin pisar
+  el texto que el usuario escriba a mano.
+- **Personalización local de la vista:** desde el menú de cuenta,
+  «Personalizar vista» permite elegir color de acento (Petrol, Azul, Verde
+  bosque, Cobre, Púrpura), densidad de controles (Compacta/Cómoda) y ancho
+  del panel lateral (Estrecho/Normal/Amplio). Se aplica al instante y se
+  guarda **solo en este dispositivo** (SharedPreferences); no viaja al
+  servidor ni cambia permisos ni datos.
+
+La geocodificación inversa sigue siendo aproximada salvo fijación manual
+del pin: la dirección guardada es la del catálogo más cercano al punto
+soltado, no una comprobación de vivienda.
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;

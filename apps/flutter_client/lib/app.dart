@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/app_services.dart';
 import 'core/state/connection_monitor.dart';
+import 'core/theme/app_preferences.dart';
 import 'core/theme/app_theme.dart';
 import 'features/admin/admin_repository.dart';
 import 'features/auth/auth_controller.dart';
@@ -21,15 +24,37 @@ import 'features/shell/app_shell.dart';
 /// Raíz de la aplicación: inyecta servicios y decide la pantalla según el
 /// estado de la sesión. El estado del espacio de trabajo se crea por sesión
 /// y se destruye al cerrarla (no quedan datos en memoria tras el logout).
-class LexairApp extends StatelessWidget {
+class LexairApp extends StatefulWidget {
   const LexairApp({super.key, required this.services});
   final AppServices services;
 
   @override
+  State<LexairApp> createState() => _LexairAppState();
+}
+
+class _LexairAppState extends State<LexairApp> {
+  late final AppPreferences _preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    _preferences = AppPreferences(widget.services.configStore);
+    unawaited(_preferences.load());
+  }
+
+  @override
+  void dispose() {
+    _preferences.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final services = widget.services;
     return MultiProvider(
       providers: [
         Provider<AppServices>.value(value: services),
+        ChangeNotifierProvider<AppPreferences>.value(value: _preferences),
         ChangeNotifierProvider(
           create: (_) => AuthController(services.api, clientKind: kIsWeb ? 'web' : 'windows'),
         ),
@@ -39,11 +64,17 @@ class LexairApp extends StatelessWidget {
         ),
         Provider(create: (_) => AdminRepository(services.api)),
       ],
-      child: MaterialApp(
-        title: 'VIGÍA · Lexair Geo',
-        debugShowCheckedModeBanner: false,
-        theme: buildLexairTheme(),
-        home: const _Root(),
+      child: ListenableBuilder(
+        listenable: _preferences,
+        builder: (context, _) => MaterialApp(
+          title: 'VIGÍA · Lexair Geo',
+          debugShowCheckedModeBanner: false,
+          theme: buildLexairTheme(
+            accent: _preferences.accent.color,
+            density: _preferences.density,
+          ),
+          home: const _Root(),
+        ),
       ),
     );
   }
