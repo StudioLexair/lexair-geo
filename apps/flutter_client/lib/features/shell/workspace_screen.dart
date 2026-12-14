@@ -83,9 +83,15 @@ class WorkspaceScreen extends StatelessWidget {
                       for (final (tab, icon, label) in _tabs)
                         ButtonSegment(
                           value: tab,
+                          tooltip: label,
                           icon: Icon(icon, size: 16),
-                          label: Text(label,
-                              maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+                          // Con el panel estrecho (320 px) las etiquetas se
+                          // truncaban («Pers…», «Direc…»): solo iconos, con el
+                          // nombre como tooltip. Con panel ancho van completas.
+                          label: wide
+                              ? Text(label,
+                                  maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis)
+                              : null,
                         ),
                     ],
                     selected: {ws.tab},

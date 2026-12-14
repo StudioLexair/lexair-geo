@@ -106,7 +106,7 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
                 onChanged: _onChanged,
                 onSubmitted: (_) => unawaited(_run()),
                 decoration: InputDecoration(
-                  hintText: 'Nombre, apellidos, código o teléfono',
+                  hintText: 'Nombre o código…',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: _q.text.isEmpty
                       ? null
