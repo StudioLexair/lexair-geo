@@ -44,7 +44,11 @@ class _AppShellState extends State<AppShell> {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
             () => unawaited(showGlobalSearch(context)),
       },
-      child: Scaffold(
+      // El Focus con autofocus da foco inicial al subárbol: sin foco en
+      // ningún control, Ctrl+K no llegaba a ningún atajo y «no servía».
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
       body: Row(children: [
         NavigationRail(
           backgroundColor: LexairColors.sidebar,
@@ -82,10 +86,15 @@ class _AppShellState extends State<AppShell> {
                         backgroundColor: Color(0xFFFFE0B2)),
                   ),
                 const Spacer(),
-                IconButton(
+                TextButton.icon(
                   key: const Key('global-search'),
-                  tooltip: 'Búsqueda global (Ctrl+K)',
-                  icon: const Icon(Icons.search, color: Colors.white70),
+                  icon: const Icon(Icons.search, color: Colors.white70, size: 20),
+                  label: const Text('Buscar (Ctrl+K)',
+                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    visualDensity: VisualDensity.compact,
+                  ),
                   onPressed: () => unawaited(showGlobalSearch(context)),
                 ),
                 const ConnectionBadge(),
@@ -117,6 +126,7 @@ class _AppShellState extends State<AppShell> {
           ]),
         ),
       ]),
+      ),
       ),
     );
   }

@@ -77,7 +77,11 @@ existe, devuelve la calle con granularidad `street` y lo indica.
 Vista materializada con una fila por (nivel de zoom 6–16, celda de rejilla, combinación
 de flags): bit 1 = Grupo A, bit 2 = Grupo B, bit 4 = visibilidad restringida. Guarda
 `n`, `sum_lat` y `sum_lon`, de modo que el API compone el centroide y filtra por los
-grupos y la visibilidad que el usuario puede ver sin tocar las 500 000 filas. Con 500 000
+grupos y la visibilidad que el usuario puede ver sin tocar las 500 000 filas. Los grupos
+con nombre libre (migración 0016, p. ej. `ESTUDIANTES`) no tienen bit propio: toda ficha
+conserva un grupo de origen A/B (que es el que cuentan los agregados) y, al pedir
+explícitamente un grupo con nombre en `/maps/points`, el API agrega en vivo en vez de
+usar esta vista. Con 500 000
 personas: 165 751 filas, 16 MB, refresco completo ≈ 10,7 s en 2 vCPU
 (`REFRESH … CONCURRENTLY`, sin bloquear lecturas).
 

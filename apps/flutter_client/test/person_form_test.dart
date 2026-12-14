@@ -1,0 +1,121 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:lexair_geo/core/app_services.dart';
+import 'package:lexair_geo/core/config/app_config.dart';
+import 'package:lexair_geo/core/config/config_store.dart';
+import 'package:lexair_geo/features/auth/auth_controller.dart';
+import 'package:lexair_geo/features/auth/user_profile.dart';
+import 'package:lexair_geo/features/geocoding/geocoding_repository.dart';
+import 'package:lexair_geo/features/map/map_repository.dart';
+import 'package:lexair_geo/features/map/workspace_controller.dart';
+import 'package:lexair_geo/features/personnel/personnel_repository.dart';
+import 'package:lexair_geo/features/passes/passes_repository.dart';
+import 'package:lexair_geo/features/persons/person_search_panel.dart';
+import 'package:lexair_geo/features/persons/persons_repository.dart';
+import 'package:lexair_geo/features/zones/zones_repository.dart';
+import 'package:provider/provider.dart';
+
+import 'fakes.dart';
+
+void main() {
+  testWidgets('buscar vuelve a consultar, «Nueva persona» abre el modal y '
+      'crear el grupo «Estudiantes» lo asigna al guardar', (tester) async {
+    final fake = FakeApi();
+    fake.on('GET /persons', {'items': [], 'total': 0, 'page': 1, 'pageSize': 50});
+    fake.on('GET /groups', {
+      'items': [
+        {'code': 'A', 'name': 'Grupo A', 'colorHex': '#1565C0', 'activeMembers': 3},
+        {'code': 'B', 'name': 'Grupo B', 'colorHex': '#C62828', 'activeMembers': 2},
+        {'code': 'ESTUDIANTES', 'name': 'Estudiantes', 'colorHex': '#6A1B9A', 'activeMembers': 0},
+      ],
+    });
+    fake.routes['POST /groups'] = (req) {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(body['name'], 'Estudiantes');
+      return http.Response(jsonEncode({
+        'id': 3, 'code': 'ESTUDIANTES', 'name': 'Estudiantes',
+        'colorHex': '#6A1B9A', 'readPermission': 'groups.b.read', 'created': true,
+      }), 201, headers: {'content-type': 'application/json'});
+    };
+    Map<String, dynamic>? createdBody;
+    fake.routes['POST /persons'] = (req) {
+      createdBody = jsonDecode(req.body) as Map<String, dynamic>;
+      return http.Response(jsonEncode({
+        'id': 'p-nueva', 'code': createdBody!['code'],
+        'givenNames': createdBody!['givenNames'], 'familyNames': createdBody!['familyNames'],
+        'groups': createdBody!['groups'], 'isActive': true, 'isSynthetic': true,
+        'visibility': 'normal', 'consentStatus': 'pending', 'dataSource': 'pruebas',
+        'location': null,
+      }), 201, headers: {'content-type': 'application/json'});
+    };
+
+    final api = fake.client();
+    final services = AppServices(
+        config: const AppConfig(serverUrl: 'https://geo.test'), api: api, configStore: ConfigStore());
+    final auth = AuthController(api, clientKind: 'windows')
+      ..status = AuthStatus.signedIn
+      ..user = const UserProfile(
+        id: 'u-1', username: 'superadmin', displayName: 'Superadministrador',
+        role: 'superadmin', mustChangePassword: false,
+        permissions: {'persons.read', 'persons.write', 'groups.manage', 'groups.a.read', 'groups.b.read'},
+        groups: [
+          GroupInfo(code: 'A', name: 'Grupo A', colorHex: '#1565C0'),
+          GroupInfo(code: 'B', name: 'Grupo B', colorHex: '#C62828'),
+        ],
+      );
+    final ws = WorkspaceController(
+      maps: MapRepository(api), persons: PersonsRepository(api),
+      geocoding: GeocodingRepository(api), zones: ZonesRepository(api),
+      personnel: PersonnelRepository(api), passes: PassesRepository(api),
+    );
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<AppServices>.value(value: services),
+        ChangeNotifierProvider<AuthController>.value(value: auth),
+        ChangeNotifierProvider<WorkspaceController>.value(value: ws),
+      ],
+      child: const MaterialApp(home: Scaffold(body: PersonSearchPanel())),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('person-new')), findsOneWidget,
+        reason: '«Nueva persona» debe verse sin buscarla entre desplegables');
+
+    // Escribir busca de nuevo (2ª consulta a GET /persons tras el debounce).
+    await tester.enterText(find.byKey(const Key('person-search')), 'ana');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(fake.calls.where((c) => c == 'GET /persons').length, greaterThanOrEqualTo(2));
+
+    // El botón principal abre el modal de alta.
+    await tester.tap(find.byKey(const Key('person-new')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('pf-new-group-name')), findsOneWidget);
+    expect(find.byKey(const Key('pf-group-ESTUDIANTES')), findsOneWidget,
+        reason: 'los grupos con nombre ya existentes salen como chips');
+    expect(find.text('Estudiantes'), findsWidgets);
+
+    await tester.enterText(find.byKey(const Key('pf-code')), 'VC-NUEVA-1');
+    await tester.enterText(find.byKey(const Key('pf-given')), 'Ana');
+    await tester.enterText(find.byKey(const Key('pf-family')), 'Prueba');
+    await tester.enterText(find.byKey(const Key('pf-new-group-name')), 'Estudiantes');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('pf-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(fake.calls, contains('POST /groups'));
+    expect(fake.calls, contains('POST /persons'));
+    expect(createdBody, isNotNull);
+    expect((createdBody!['groups'] as List).cast<String>(), containsAll(['B', 'ESTUDIANTES']),
+        reason: 'grupo con nombre + grupo de origen, como exige el API');
+    expect(find.byKey(const Key('pf-save')), findsNothing, reason: 'el modal se cierra al guardar');
+  });
+}

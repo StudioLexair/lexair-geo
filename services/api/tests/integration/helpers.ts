@@ -32,6 +32,9 @@ export async function setupHarness(): Promise<Harness> {
     geo.localities, geo.zone_members, geo.zones, directory.inmates, directory.passes,
     directory.personnel, directory.oracle_runs, directory.oracle_connectors CASCADE`);
   await admin.query("DELETE FROM geo.municipalities WHERE source_code = 'test_fixture'");
+  // Grupos con nombre creados por pruebas anteriores (migración 0016): la
+  // membresía ya se truncó arriba, así que se pueden borrar y repetir.
+  await admin.query("DELETE FROM directory.person_groups WHERE code NOT IN ('A', 'B')");
   await admin.query('ALTER TABLE audit.audit_logs DISABLE TRIGGER audit_logs_append_only');
   await admin.query('TRUNCATE audit.audit_logs');
   await admin.query('ALTER TABLE audit.audit_logs ENABLE TRIGGER audit_logs_append_only');

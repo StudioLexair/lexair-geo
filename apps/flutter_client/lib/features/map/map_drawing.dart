@@ -11,7 +11,9 @@ enum DrawTool { none, circle, rectangle, polygon }
 /// Estado del dibujo sobre el mapa. El usuario:
 ///  * círculo:     toque en el centro y arrastre (o segundo toque) fija el radio;
 ///  * rectángulo:  dos toques (esquinas opuestas);
-///  * polígono:    toques sucesivos y cierre con «Terminar» (o doble toque).
+///  * polígono:    toques sucesivos; NUNCA se cierra solo (ni al tercer toque
+///                 ni al tocar el primer vértice): solo termina cuando el
+///                 usuario pulsa «Cerrar polígono» (`finishSpec` desde la UI).
 ///
 /// El radio en metros se calcula con la fórmula haversine (los círculos se
 /// guardan en el servidor como centro + radio y se materializan en PostGIS).
@@ -86,16 +88,24 @@ class DrawingController extends ChangeNotifier {
     return false;
   }
 
-  /// Vista previa mientras el puntero se mueve (escritorio/web).
+  /// Vista previa mientras el puntero se mueve (escritorio/web). En el
+  /// polígono solo alimenta el segmento abierto hasta el cursor: no cierra.
   void onMapHover(LatLng? p) {
     if (!isDrawing) return;
     if (tool == DrawTool.circle && centerPoint != null) {
       radiusM = math.max(1.0, haversineM(centerPoint!, p ?? centerPoint!));
     } else if (tool == DrawTool.rectangle && firstPoint != null) {
       pendingPoint = p;
+    } else if (tool == DrawTool.polygon) {
+      pendingPoint = p;
     }
     notifyListeners();
   }
+
+  /// Cierre MANUAL del polígono (botón «Cerrar polígono»): devuelve la
+  /// geometría solo si hay al menos 3 vértices. Los toques en el mapa nunca
+  /// cierran el polígono por sí mismos.
+  ZoneGeometrySpec? closePolygon() => canFinish ? finishSpec() : null;
 
   void undoVertex() {
     if (tool == DrawTool.polygon && ring.isNotEmpty) {

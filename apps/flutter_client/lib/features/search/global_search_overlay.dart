@@ -11,8 +11,10 @@ import '../../core/config/terminologia.dart';
 import '../../core/net/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/labels.dart';
+import '../auth/auth_controller.dart';
 import '../map/workspace_controller.dart';
 import '../persons/person.dart';
+import '../persons/person_form_dialog.dart';
 import '../persons/photo_cache.dart';
 import 'search_repository.dart';
 
@@ -136,6 +138,7 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay> {
   String? _error;
   bool _loading = false;
   bool _vivo = false;
+  bool _canWrite = false;
   int _cursor = -1;
   final List<Hit> _hits = [];
   List<String> _historial = [];
@@ -149,8 +152,20 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay> {
   void initState() {
     super.initState();
     _repo = SearchRepository(context.read<AppServices>().api);
+    // Sin watch: el overlay se monta en pruebas con proveedores parciales y
+    // el permiso solo decide si se ofrece «Nueva persona» al pie.
+    try {
+      _canWrite = context.read<AuthController>().user?.can('persons.write') ?? false;
+    } catch (_) {
+      _canWrite = false;
+    }
     _cargarGuardadas();
-    _focus.requestFocus();
+    // Pedir el foco en initState no basta dentro del diálogo: el campo aún
+    // no está montado. Se pide tras el primer frame (y el campo lleva además
+    // autofocus) para que al abrir ya se pueda escribir y usar Ctrl+K/Enter.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   @override
@@ -185,6 +200,7 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay> {
   }
 
   void _alEscribir(String _) {
+    if (mounted) setState(() {});
     _debounce?.cancel();
     if (_ctrl.text.trim().length < 2) {
       setState(() {
@@ -219,8 +235,24 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay> {
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.userMessage);
+    } catch (_) {
+      // Sin este catch, cualquier error de respuesta dejaba la búsqueda
+      // «muerta» sin mensaje: ahora se ve y se puede reintentar.
+      if (mounted) setState(() => _error = 'No se pudo buscar. Intente de nuevo.');
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// Sin resultados: ofrece crear la persona con el texto buscado (el
+  /// formulario abre por encima de esta búsqueda; si se cancela, se vuelve).
+  Future<void> _crearPersona() async {
+    final q = _ctrl.text.trim();
+    final created = await showPersonFormDialog(context, null, initialName: q);
+    if (created != null && mounted) {
+      final ws = context.read<WorkspaceController>();
+      Navigator.of(context).pop();
+      unawaited(ws.select(created));
+    }
   }
 
   void _usarTexto(String texto) {
@@ -287,6 +319,7 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay> {
             TextField(
               controller: _ctrl,
               focusNode: _focus,
+              autofocus: true,
               onChanged: _alEscribir,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
@@ -317,6 +350,22 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay> {
                   '${_result!.persons.length + _result!.addresses.length + _result!.zones.length} resultado(s) · ${_result!.tookMs} ms',
                   style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54),
                 ),
+              ),
+            if (_canWrite && _ctrl.text.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: Row(children: [
+                  Expanded(child: Text('¿No existe todavía?',
+                      style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54))),
+                  TextButton.icon(
+                    key: const Key('search-create-person'),
+                    icon: const Icon(Icons.person_add_alt, size: 18),
+                    label: Text(_ctrl.text.trim().length > 28
+                        ? 'Nueva persona'
+                        : 'Nueva persona «${_ctrl.text.trim()}»'),
+                    onPressed: _loading ? null : () => unawaited(_crearPersona()),
+                  ),
+                ]),
               ),
           ],
         ),

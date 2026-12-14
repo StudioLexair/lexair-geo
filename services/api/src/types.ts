@@ -2,7 +2,12 @@ import type { AppConfig } from './config.js';
 import type { Db } from './db/pool.js';
 import type { SettingsService } from './modules/admin/settings-service.js';
 
-export type GroupCode = 'A' | 'B';
+/**
+ * Código de grupo de personas. `A` y `B` son los grupos de origen/permiso;
+ * desde la migración 0016 puede haber además grupos con nombre libre
+ * (códigos generados con `slugifyGroupCode`) que siempre acompañan a un A/B.
+ */
+export type GroupCode = string;
 
 export type GroupInfo = {
   id: number;

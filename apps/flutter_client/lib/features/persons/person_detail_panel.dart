@@ -5,6 +5,7 @@ import '../../core/net/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/labels.dart';
 import '../auth/auth_controller.dart';
+import '../auth/user_profile.dart';
 import '../map/workspace_controller.dart';
 import '../passes/passes_section.dart';
 import '../personnel/nearby_personnel_section.dart';
@@ -36,6 +37,15 @@ class PersonDetailPanel extends StatelessWidget {
     final p = ws.selected!;
     final loc = p.location;
     final can = user?.can ?? (_) => false;
+    final groupNames = <String, String>{
+      for (final g in user?.groups ?? const <GroupInfo>[]) g.code: g.name,
+    };
+    final approxLocation = loc != null &&
+        (loc.addressGranularity == 'municipality' ||
+            loc.addressGranularity == 'locality' ||
+            loc.addressGranularity == 'unknown' ||
+            loc.precisionLevel == 'general_area' ||
+            loc.precisionLevel == 'unverified');
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -51,8 +61,9 @@ class PersonDetailPanel extends StatelessWidget {
         Wrap(spacing: 6, runSpacing: 4, children: [
           for (final g in p.groups)
             Chip(
-              label: Text('Grupo $g', style: const TextStyle(color: Colors.white, fontSize: 12)),
-              backgroundColor: g == 'A' ? LexairColors.groupA : LexairColors.groupB,
+              label: Text(Labels.groupLabel(g, groupNames),
+                  style: const TextStyle(color: Colors.white, fontSize: 12)),
+              backgroundColor: Labels.groupColorFor(g),
               visualDensity: VisualDensity.compact,
             ),
           if (!p.isActive) const Chip(label: Text('Inactiva'), visualDensity: VisualDensity.compact),
@@ -89,6 +100,27 @@ class PersonDetailPanel extends StatelessWidget {
           else
             _row('Coordenadas', 'Ocultas (sin permiso de ubicación exacta)'),
         ],
+        if (approxLocation && can('locations.write')) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const Key('approx-location-warning'),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF3E0),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: LexairColors.warn),
+            ),
+            child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.place_outlined, size: 18, color: LexairColors.warn),
+              SizedBox(width: 8),
+              Expanded(child: Text(
+                  'Esta dirección solo se conoce por municipio/localidad: el pin NO es la vivienda '
+                  '(por eso varias personas pueden salir agrupadas en el mismo punto). '
+                  'Arrastre el pin naranja en el mapa hasta la vivienda exacta; al soltarlo quedará guardado ahí.',
+                  style: TextStyle(fontSize: 12))),
+            ]),
+          ),
+        ],
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
           if (can('persons.write'))
@@ -108,6 +140,18 @@ class PersonDetailPanel extends StatelessWidget {
               onPressed: () async {
                 final r = await showLocationDialog(context, p, ws);
                 if (r != null) ws.replaceSelected(r);
+              },
+            ),
+          if (can('locations.write') && loc?.point != null)
+            OutlinedButton.icon(
+              key: const Key('move-pin-on-map'),
+              icon: const Icon(Icons.open_with, size: 18),
+              label: const Text('Mover el pin en el mapa'),
+              onPressed: () {
+                ws.centerOn(loc!.point!, 17);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Arrastre el pin naranja hasta la vivienda exacta y suéltelo: quedará guardado ahí.'),
+                ));
               },
             ),
           if (can('locations.verify') && loc != null && loc.validationStatus != 'validated')

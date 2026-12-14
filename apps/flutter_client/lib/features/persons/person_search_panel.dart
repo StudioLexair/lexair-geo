@@ -28,11 +28,14 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
   String? _error;
   bool _loading = false;
   String _status = 'active';
-  String? _onPass; // null: todos · 'true': en pase · 'false': sin pase
+  String _onPass = 'all'; // 'all': todos · 'true': en pase · 'false': sin pase
 
   @override
   void initState() {
     super.initState();
+    _q.addListener(() {
+      if (mounted) setState(() {});
+    });
     unawaited(_run());
   }
 
@@ -44,6 +47,7 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
   }
 
   Future<void> _run({int page = 1}) async {
+    if (!mounted) return;
     final ws = context.read<WorkspaceController>();
     setState(() {
       _loading = true;
@@ -54,19 +58,29 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
         q: _q.text.trim().isEmpty ? null : _q.text.trim(),
         groups: ws.groupFilter == 'all' ? null : ws.groupFilter,
         status: _status,
-        onPass: _onPass,
+        onPass: _onPass == 'all' ? null : _onPass,
         page: page,
       );
       if (mounted) setState(() => _result = r);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.userMessage);
+    } catch (e) {
+      // Nada de fallos silenciosos: la búsqueda debe decir qué pasó.
+      if (mounted) setState(() => _error = 'No se pudo buscar. Intente de nuevo.');
     }
     if (mounted) setState(() => _loading = false);
   }
 
   void _onChanged(String _) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), _run);
+    _debounce = Timer(const Duration(milliseconds: 300), () => unawaited(_run()));
+  }
+
+  Future<void> _newPerson() async {
+    final p = await showPersonFormDialog(context, null);
+    if (p != null && mounted) {
+      await context.read<WorkspaceController>().select(p);
+    }
   }
 
   @override
@@ -75,66 +89,111 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
     final user = context.watch<AuthController>().user;
     if (ws.selected != null) return const PersonDetailPanel();
     final r = _result;
+    final canWrite = user?.can('persons.write') ?? false;
+    final userGroups = user?.groups ?? const [];
+    final groupCodes = {'all', for (final g in userGroups) g.code};
+    final groupValue = groupCodes.contains(ws.groupFilter) ? ws.groupFilter : 'all';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: TextField(
-            key: const Key('person-search'),
-            controller: _q,
-            onChanged: _onChanged,
-            onSubmitted: (_) => _run(),
-            decoration: const InputDecoration(
-              hintText: 'Nombre, apellidos, código o teléfono',
-              prefixIcon: Icon(Icons.search),
-              isDense: true,
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                key: const Key('person-search'),
+                controller: _q,
+                onChanged: _onChanged,
+                onSubmitted: (_) => unawaited(_run()),
+                decoration: InputDecoration(
+                  hintText: 'Nombre, apellidos, código o teléfono',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _q.text.isEmpty
+                      ? null
+                      : IconButton(
+                          key: const Key('person-search-clear'),
+                          tooltip: 'Limpiar búsqueda',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () {
+                            _q.clear();
+                            unawaited(_run());
+                          },
+                        ),
+                  isDense: true,
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              key: const Key('person-search-button'),
+              icon: const Icon(Icons.search, size: 18),
+              label: const Text('Buscar'),
+              onPressed: _loading ? null : () => unawaited(_run()),
+            ),
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
-            DropdownButton<String>(
-              value: _status,
-              underline: const SizedBox.shrink(),
-              items: const [
-                DropdownMenuItem(value: 'active', child: Text('Activas')),
-                DropdownMenuItem(value: 'inactive', child: Text('Inactivas')),
-                DropdownMenuItem(value: 'all', child: Text('Todas')),
-              ],
-              onChanged: (v) {
-                setState(() => _status = v ?? 'active');
-                unawaited(_run());
-              },
-            ),
-            DropdownButton<String>(
-              value: _onPass,
-              underline: const SizedBox.shrink(),
-              hint: Text(T.paseSingular),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Todos')),
-                DropdownMenuItem(value: 'true', child: Text('En ${T.paseSingular.toLowerCase()}')),
-                DropdownMenuItem(value: 'false', child: Text('Sin ${T.paseSingular.toLowerCase()}')),
-              ],
-              onChanged: (v) {
-                setState(() => _onPass = v);
-                unawaited(_run());
-              },
-            ),
-            const Spacer(),
-            if (user?.can('persons.write') ?? false)
-              TextButton.icon(
-                key: const Key('person-new'),
-                icon: const Icon(Icons.person_add_alt, size: 18),
-                label: const Text('Nueva'),
-                onPressed: () async {
-                  final p = await showPersonFormDialog(context, null);
-                  if (p != null && context.mounted) await context.read<WorkspaceController>().select(p);
+          child: Wrap(
+            spacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              DropdownButton<String>(
+                value: _status,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'active', child: Text('Activas')),
+                  DropdownMenuItem(value: 'inactive', child: Text('Inactivas')),
+                  DropdownMenuItem(value: 'all', child: Text('Todas')),
+                ],
+                onChanged: (v) {
+                  setState(() => _status = v ?? 'active');
+                  unawaited(_run());
                 },
               ),
-          ]),
+              DropdownButton<String>(
+                value: _onPass,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                items: [
+                  const DropdownMenuItem(value: 'all', child: Text('Todos')),
+                  DropdownMenuItem(value: 'true', child: Text('En ${T.paseSingular.toLowerCase()}')),
+                  DropdownMenuItem(value: 'false', child: Text('Sin ${T.paseSingular.toLowerCase()}')),
+                ],
+                onChanged: (v) {
+                  setState(() => _onPass = v ?? 'all');
+                  unawaited(_run());
+                },
+              ),
+              DropdownButton<String>(
+                key: const Key('person-group-filter'),
+                value: groupValue,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                items: [
+                  const DropdownMenuItem(value: 'all', child: Text('Todos los grupos')),
+                  for (final g in userGroups)
+                    DropdownMenuItem(value: g.code, child: Text(g.name)),
+                ],
+                onChanged: (v) {
+                  ws.setGroupFilter(v ?? 'all');
+                  unawaited(_run());
+                },
+              ),
+            ],
+          ),
         ),
+        if (canWrite)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: FilledButton.icon(
+              key: const Key('person-new'),
+              icon: const Icon(Icons.person_add_alt, size: 18),
+              label: const Text('Nueva persona'),
+              onPressed: _loading ? null : () => unawaited(_newPerson()),
+            ),
+          ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_error != null)
           Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
@@ -146,7 +205,24 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
           ),
         Expanded(
           child: r == null || r.items.isEmpty
-              ? Center(child: Text(_loading ? '' : 'Sin resultados', style: Theme.of(context).textTheme.bodySmall))
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_loading ? '' : 'Sin resultados para esta búsqueda.',
+                          style: Theme.of(context).textTheme.bodySmall),
+                      if (!_loading && _error == null && canWrite) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          key: const Key('person-new-empty'),
+                          icon: const Icon(Icons.person_add_alt, size: 18),
+                          label: const Text('Crear persona nueva'),
+                          onPressed: () => unawaited(_newPerson()),
+                        ),
+                      ],
+                    ]),
+                  ),
+                )
               : ListView.separated(
                   itemCount: r.items.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
@@ -184,7 +260,10 @@ class _PersonTile extends StatelessWidget {
       leading: CircleAvatar(
         radius: 14,
         backgroundColor: Labels.groupColor(person.groups),
-        child: Text(person.groups.join(), style: const TextStyle(color: Colors.white, fontSize: 11)),
+        // «A», «B», «AB» o la inicial de cada grupo con nombre: nunca el
+        // nombre completo dentro del círculo.
+        child: Text(person.groups.map((g) => g.length <= 1 ? g : g[0]).join(),
+            style: const TextStyle(color: Colors.white, fontSize: 11)),
       ),
       title: Text(person.fullName, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(

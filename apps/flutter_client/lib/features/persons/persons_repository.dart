@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../core/net/api_client.dart';
+import '../auth/user_profile.dart';
 import 'photo_cache.dart';
 import 'person.dart';
 
@@ -66,6 +67,22 @@ class PersonsRepository {
 
   Future<Person> setGroups(String id, List<String> groups) async =>
       Person.fromJson(await _api.putJson('/persons/$id/groups', {'groups': groups}));
+
+  /// Grupos que el usuario puede consultar (origen A/B y, si los hay, los
+  /// creados con nombre). El formulario de persona los pide al abrirse para
+  /// no quedarse con la foto fija de la sesión.
+  Future<List<GroupInfo>> listGroups() async {
+    final j = await _api.getJson('/groups');
+    return ((j['items'] as List<dynamic>?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(GroupInfo.fromJson)
+        .toList();
+  }
+
+  /// Crea (o devuelve si ya existe) un grupo con el nombre visible que
+  /// escriba el usuario, p. ej. «Estudiantes». Requiere `groups.manage`.
+  Future<GroupInfo> createGroup(String name) async =>
+      GroupInfo.fromJson(await _api.postJson('/groups', {'name': name.trim()}));
 
   Future<Person> setLocation(String id, Map<String, dynamic> body) async =>
       Person.fromJson(await _api.putJson('/persons/$id/location', body));

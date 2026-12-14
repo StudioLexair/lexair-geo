@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_services.dart';
+import '../../core/net/api_exception.dart';
 import '../../core/net/http_client_factory.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_controller.dart';
@@ -130,6 +131,22 @@ class _MapViewState extends State<MapView> {
     ws.setProvisional(null);
   }
 
+  /// Soltura del pin arrastrado: guarda la residencia en ese punto exacto y
+  /// la persona queda seleccionada ahí (con aviso visible del resultado).
+  Future<void> _savePinDrag(LatLng p) async {
+    final ws = context.read<WorkspaceController>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final updated = await ws.moveSelectedPinTo(p);
+      messenger.showSnackBar(SnackBar(content: Text(
+          'Residencia de ${updated.fullName} guardada en '
+          '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}. '
+          'Verifíquela en la ficha si la dirección es exacta.')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('No se pudo guardar la nueva ubicación: ${e.userMessage}')));
+    }
+  }
+
   void _emitView(MapCamera camera) {
     final b = camera.visibleBounds;
     context.read<WorkspaceController>().onViewChanged(b.west, b.south, b.east, b.north, camera.zoom);
@@ -143,6 +160,7 @@ class _MapViewState extends State<MapView> {
     final style = ws.styleId;
     final dark = pkg?.styles.where((s) => s.id == style).firstOrNull?.kind == 'dark';
     final drawingTool = ws.drawing.tool;
+    final canDragPin = context.watch<AuthController>().user?.can('locations.write') ?? false;
     return Stack(
       children: [
         DragTarget<Person>(
@@ -194,7 +212,10 @@ class _MapViewState extends State<MapView> {
               MarkerLayer(markers: buildPassMarkers(context, ws)),
             if (ws.showPersonnel)
               MarkerLayer(markers: buildPersonnelMarkers(context, ws)),
-            MarkerLayer(markers: buildSelectionMarkers(ws)),
+            MarkerLayer(markers: buildSelectionMarkers(ws,
+              pointFromGlobal: _pointToLatLng,
+              onPinDropped: _savePinDrag,
+              canDragPin: canDragPin)),
             if (ws.kardexDropPreview != null)
               MarkerLayer(markers: [
                 Marker(
@@ -346,14 +367,26 @@ Widget buildDrawingPreview(DrawingController d) {
           borderStrokeWidth: 2,
         ),
       ]),
-    if (d.tool == DrawTool.polygon && d.ring.length >= 3)
-      PolygonLayer(polygons: [
-        Polygon(
-          points: d.ring,
-          color: previewColor.withValues(alpha: 0.12),
-          borderColor: previewColor,
-          borderStrokeWidth: 2,
+    // Polígono en curso: polilínea ABIERTA (con el segmento hasta el cursor).
+    // No se dibuja relleno ni se cierra al tercer toque: el cierre es manual
+    // con el botón «Cerrar polígono». El segmento tenue último→primero solo
+    // anticipa qué cerraría ese botón.
+    if (d.tool == DrawTool.polygon && d.ring.length >= 2)
+      PolylineLayer(polylines: [
+        Polyline(
+          points: [
+            ...d.ring,
+            if (d.pendingPoint != null) d.pendingPoint!,
+          ],
+          strokeWidth: 2.5,
+          color: previewColor,
         ),
+        if (d.ring.length >= 3)
+          Polyline(
+            points: [d.ring.last, d.ring.first],
+            strokeWidth: 1.5,
+            color: previewColor.withValues(alpha: 0.35),
+          ),
       ]),
     MarkerLayer(markers: [
       if (d.tool == DrawTool.circle && d.centerPoint != null)

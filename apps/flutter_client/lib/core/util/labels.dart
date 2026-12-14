@@ -52,8 +52,41 @@ class Labels {
 
   static Color groupColor(List<String> groups) {
     if (groups.contains('A') && groups.contains('B')) return LexairColors.groupAB;
+    if (groups.contains('B') && groups.length == 1) return LexairColors.groupB;
+    if (groups.contains('A') && groups.length == 1) return LexairColors.groupA;
+    // Grupos con nombre libre (p. ej. ESTUDIANTES): color estable del código.
+    for (final g in groups) {
+      if (g != 'A' && g != 'B') return groupColorFor(g);
+    }
     if (groups.contains('B')) return LexairColors.groupB;
     return LexairColors.groupA;
+  }
+
+  /// Color estable para cualquier código de grupo, incluidos los creados
+  /// con nombre («ESTUDIANTES», «PROFESORES»…). A y B conservan su color.
+  static Color groupColorFor(String code) {
+    if (code == 'A') return LexairColors.groupA;
+    if (code == 'B') return LexairColors.groupB;
+    const palette = [
+      Color(0xFF6A1B9A), Color(0xFFEF6C00), Color(0xFF2E7D32),
+      Color(0xFF00838F), Color(0xFFAD1457), Color(0xFF4527A0),
+      Color(0xFF00695C), Color(0xFF8D6E00),
+    ];
+    var h = 0;
+    for (final u in code.codeUnits) {
+      h = (h * 31 + u) & 0x7fffffff;
+    }
+    return palette[h % palette.length];
+  }
+
+  /// Nombre visible de un grupo: el del servidor si se conoce, «Grupo A/B»
+  /// para los de origen y el propio código en otro caso.
+  static String groupLabel(String code, [Map<String, String> names = const {}]) {
+    final known = names[code];
+    if (known != null && known.isNotEmpty) return known;
+    if (code == 'A') return 'Grupo A';
+    if (code == 'B') return 'Grupo B';
+    return code;
   }
 
   static String distance(num meters) =>

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_controller.dart';
+import '../auth/user_profile.dart';
 import '../../core/net/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/labels.dart' show Labels;
@@ -500,7 +501,9 @@ class _KardexPersonModalState extends State<_KardexPersonModal> {
             if (p.cdr != null && p.cdr!.isNotEmpty) _row('CDR', p.cdr!),
             if (p.defenseZone != null && p.defenseZone!.isNotEmpty) _row('Zona de defensa', p.defenseZone!),
             _row('Origen del dato', p.dataSource),
-            _row('Grupos', p.groups.join(', ')),
+            _row('Grupos', p.groups.map((g) => Labels.groupLabel(g, <String, String>{
+                  for (final gu in user?.groups ?? const <GroupInfo>[]) gu.code: gu.name,
+                })).join(', ')),
             _row('Visibilidad', p.visibility),
             if (p.notes != null && p.notes!.isNotEmpty) _row('Notas', p.notes!),
           ]),

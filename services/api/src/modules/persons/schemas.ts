@@ -23,7 +23,18 @@ export const LocationInput = z.object({
 });
 export type LocationInput = z.infer<typeof LocationInput>;
 
-const groupsArray = z.array(z.enum(['A', 'B'])).min(1).max(2)
+/**
+ * Grupos de una persona: códigos de los grupos de origen (`A`, `B`) y de
+ * los grupos con nombre libre (migración 0016, p. ej. `ESTUDIANTES`).
+ * Todo grupo con nombre debe acompañar al menos a un grupo de origen A/B:
+ * A/B determinan el permiso de lectura y los agregados del mapa, el nombre
+ * libre es la clasificación visible para el usuario.
+ */
+const groupCode = z.string().trim().toUpperCase()
+  .regex(/^[A-Z0-9][A-Z0-9_-]{0,30}$/, 'Código de grupo no válido');
+const groupsArray = z.array(groupCode).min(1).max(8)
+  .refine((g) => g.includes('A') || g.includes('B'),
+    'Un grupo con nombre (p. ej. Estudiantes) debe acompañar a un grupo de origen: A o B')
   .transform((g) => Array.from(new Set(g)));
 
 export const CreatePersonBody = z.object({

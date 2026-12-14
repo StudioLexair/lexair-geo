@@ -45,7 +45,8 @@ beneficio en un servidor único y dedicado; systemd ofrece aislamiento
    - mosaicos raster Mapnik (estándar, oscuro, alto contraste) → MBTiles + `manifest.json`.
 2. **Personas**: alta manual, importación CSV (Grupo A/B) o migración. Una persona
    es una sola fila en `directory.persons`; su pertenencia a grupos está en
-   `directory.person_memberships` (A, B o ambos).
+   `directory.person_memberships` (su grupo de origen A/B y, además, cualquier grupo
+   con nombre creado desde la aplicación, migración 0016).
 3. **Ubicación fija**: `geo.person_locations.geom geography(Point,4326)` con índice
    GiST, origen (`coord_source`), precisión, granularidad (vivienda, POI, calle,
    localidad, municipio) y estado de validación. No hay historial de movimientos.

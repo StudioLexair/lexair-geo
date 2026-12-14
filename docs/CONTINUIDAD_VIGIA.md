@@ -110,6 +110,56 @@ VIGÍA es un GIS de Villa Clara completamente offline para Windows. Debe admitir
   depurar. [Captura tras actualización preparada](evidencias-vigia-080/actualizacion-070-ensayo-preparado.png)
   muestra el login conectado, no un acceso visual completo al mapa.
 
+## Correcciones tras las pruebas visuales (2026-12-14, sin publicar)
+
+Rama `fix/pruebas-visuales-081` (desde `continuidad/vigia-080`), versión
+candidata `0.8.1+9` en `pubspec.yaml`. **No hay release nueva**: ningún
+activo publicado corresponde a estos cambios hasta que el usuario lo
+autorice y se compile en GitHub Actions.
+
+- **Panel lateral encogible:** botón ««» en la cabecera del panel lo reduce
+  a una tira de iconos (Personas/Direcciones/Zonas) y cualquier icono lo
+  expande; las etiquetas de las pestañas ya no se parten en dos líneas.
+- **Barra superior del mapa sin solapes:** los modos de mapa
+  (Estándar/Oscuro/Alto contraste) bajan del centro —donde tapaban las
+  herramientas de dibujo— a la izquierda bajo la barra de dibujo, y en
+  ventanas estrechas quedan solo iconos. Los avisos de dibujo/selección
+  bajan al centro inferior con botones con texto.
+- **Polígono con cierre manual:** los toques solo añaden vértices; la vista
+  previa es una polilínea abierta hasta el cursor y nunca se cierra sola
+  (ni al tercer toque ni al tocar el primer vértice). Cierra únicamente el
+  botón «Cerrar polígono» (barra de dibujo y aviso inferior), habilitado con
+  3+ vértices; «Deshacer» quita el último vértice.
+- **Pin arrastrable (residencia exacta):** como la dirección geocodificada
+  suele llegar solo a municipio/localidad (varias personas agrupadas en el
+  mismo punto), el pin naranja de la persona seleccionada se puede arrastrar
+  sobre el mapa con `locations.write`; al soltar se guarda ahí como
+  residencia fija (`map_pick`, pendiente de verificar). La ficha avisa
+  cuando la ubicación es aproximada y ofrece «Mover el pin en el mapa».
+- **Búsqueda:** Ctrl+K toma el foco al abrir la app (sin foco el atajo no
+  llegaba a ningún sitio) y el botón de cabecera lleva texto. El panel de
+  personas busca con botón y limpiar explícitos, muestra el error si la
+  búsqueda falla (nada silencioso) y filtra por el grupo elegido (con el
+  nombre real del grupo, no solo A/B). La búsqueda global ofrece «Nueva
+  persona» con el texto buscado cuando no hay resultados.
+- **Nueva persona y grupos con nombre (migración `0016`):** el botón
+  «Nueva persona» es ahora principal y visible. El formulario lista los
+  grupos reales del servidor (nombre y color) y, con `groups.manage`,
+  permite crear un grupo escribiendo su nombre («Estudiantes»,
+  «Profesores»…; `POST /groups`, código = slug del nombre, idempotente si
+  ya existe). Los grupos A/B siguen siendo los de origen/permiso: todo
+  grupo con nombre acompaña a un A o B, hereda `groups.b.read` y, al
+  filtrar el mapa por él, los puntos se agregan en vivo (los agregados
+  precalculados de `0010` solo guardan bits A/B). Sin el permiso
+  `groups.b.read` no se ven estos grupos.
+
+Límites: todo lo anterior está probado con `flutter analyze`/`flutter test`
+y las unitarias del API en el sandbox de desarrollo, con el SDK 3.50.1
+descargado solo para verificar (nada de esto es una compilación Windows).
+La prueba visual en Windows y la de integración con
+PostgreSQL/PostGIS quedan para GitHub Actions; no repetir como hecho lo que
+solo pasa en pruebas con API falsa o sin base de datos real.
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;

@@ -27,8 +27,16 @@ export function buildPage<T>(items: T[], p: Pagination, total: number, cap?: num
   return { items, page: p.page, pageSize: p.pageSize, total, totalIsCapped: capped };
 }
 
-/** Lista separada por comas de grupos ("A,B") validada. */
+/**
+ * Lista separada por comas de grupos ("A", "A,B", "ESTUDIANTES,B"…) validada.
+ * Cada código cumple `^[A-Z0-9][A-Z0-9_-]{0,30}$` (migración 0016); como
+ * máximo 8 grupos. Los códigos que el usuario no puede consultar los
+ * rechaza `allowedGroups` con 403, no esta validación.
+ */
 export const GroupsParam = z
   .string()
-  .regex(/^[AB](,[AB])?$/, 'groups debe ser A, B o A,B')
-  .transform((s) => Array.from(new Set(s.split(','))) as Array<'A' | 'B'>);
+  .regex(
+    /^[A-Z0-9][A-Z0-9_-]{0,30}(,[A-Z0-9][A-Z0-9_-]{0,30}){0,7}$/,
+    'groups: lista de códigos de grupo separados por comas',
+  )
+  .transform((s) => Array.from(new Set(s.split(','))) as string[]);

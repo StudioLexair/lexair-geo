@@ -17,6 +17,10 @@ List<Marker> buildFeatureMarkers(BuildContext context, WorkspaceController ws, M
       final size = f.count < 10 ? 30.0 : f.count < 100 ? 36.0 : f.count < 1000 ? 44.0 : 52.0;
       final color = f.hasA && f.hasB
           ? LexairColors.groupAB
+          : f.hasB && !f.hasCustom
+          ? LexairColors.groupB
+          : f.hasCustom && !f.hasA && !f.hasB
+          ? const Color(0xFF6A1B9A)
           : f.hasB
           ? LexairColors.groupB
           : LexairColors.groupA;
@@ -64,7 +68,18 @@ List<Marker> buildFeatureMarkers(BuildContext context, WorkspaceController ws, M
 }
 
 /// Persona seleccionada, resultados de proximidad y marcador provisional.
-List<Marker> buildSelectionMarkers(WorkspaceController ws) {
+///
+/// El pin de la persona seleccionada se puede ARRASTRAR sobre el mapa
+/// (cuando el rol permite `locations.write`): durante el arrastre se ve la
+/// vista previa y al soltar la vista guarda esa coordenada como residencia
+/// fija, donde queda el pin. Las callbacks de conversión/suardado las pone
+/// `MapView`, que es quien conoce la cámara actual.
+List<Marker> buildSelectionMarkers(
+  WorkspaceController ws, {
+  LatLng? Function(Offset globalPosition)? pointFromGlobal,
+  Future<void> Function(LatLng point)? onPinDropped,
+  bool canDragPin = false,
+}) {
   final out = <Marker>[];
   for (final p in ws.nearby?.page.items ?? const <Person>[]) {
     final pt = p.location?.point;
@@ -87,13 +102,37 @@ List<Marker> buildSelectionMarkers(WorkspaceController ws) {
   }
   final sel = ws.selected?.location?.point;
   if (sel != null) {
+    // Mientras se arrastra, el pin sigue al cursor; al soltar se guarda.
+    final shown = ws.pinDragPreview ?? sel;
+    const pin = Icon(Icons.person_pin_circle, size: 44, color: LexairColors.accent,
+        shadows: [Shadow(blurRadius: 3, color: Colors.black45)]);
+    final draggable = canDragPin && pointFromGlobal != null && onPinDropped != null;
     out.add(Marker(
-      point: sel,
-      width: 40,
-      height: 40,
+      point: shown,
+      width: 48,
+      height: 48,
       alignment: Alignment.topCenter,
-      child: const Icon(Icons.person_pin_circle, size: 40, color: LexairColors.accent,
-          shadows: [Shadow(blurRadius: 3, color: Colors.black45)]),
+      child: Tooltip(
+        message: draggable
+            ? 'Residencia de ${ws.selected!.fullName}\nArrastre el pin hasta la vivienda exacta y suéltelo: quedará guardado ahí.'
+            : 'Residencia de ${ws.selected!.fullName}',
+        child: draggable
+            ? GestureDetector(
+                key: const Key('selected-pin-draggable'),
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: (d) {
+                  final p = pointFromGlobal(d.globalPosition);
+                  if (p != null) ws.setPinDragPreview(p);
+                },
+                onPanEnd: (_) async {
+                  final p = ws.pinDragPreview;
+                  ws.setPinDragPreview(null);
+                  if (p != null && p != sel) await onPinDropped(p);
+                },
+                child: const MouseRegion(cursor: SystemMouseCursors.move, child: pin),
+              )
+            : pin,
+      ),
     ));
   }
   final prov = ws.provisional;

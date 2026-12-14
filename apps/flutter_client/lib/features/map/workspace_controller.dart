@@ -73,6 +73,19 @@ class WorkspaceController extends ChangeNotifier {
   bool loadingZoneDetail = false;
 
   ToolTab tab = ToolTab.persons;
+
+  /// Panel lateral encogido a una tira de iconos (pruebas visuales: el panel
+  /// fijo de 380 px tapaba buena parte del mapa).
+  bool panelCollapsed = false;
+
+  void setPanelCollapsed(bool v) {
+    if (panelCollapsed == v) return;
+    panelCollapsed = v;
+    notifyListeners();
+  }
+
+  void togglePanel() => setPanelCollapsed(!panelCollapsed);
+
   Person? selected;
   NearbyResult? nearby;
   bool loadingNearby = false;
@@ -326,6 +339,34 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
     unawaited(_refetchFeatures());
     unawaited(_refetchPasses());
+  }
+
+  /// Vista previa mientras se arrastra el pin de la persona seleccionada
+  /// sobre el mapa (la posición guardada no cambia hasta soltar).
+  LatLng? pinDragPreview;
+
+  void setPinDragPreview(LatLng? p) {
+    if (pinDragPreview == p) return;
+    pinDragPreview = p;
+    notifyListeners();
+  }
+
+  /// Guarda donde se soltó el pin: la residencia queda exactamente ahí
+  /// (origen `map_pick`, precisión pendiente de verificar en la ficha, como
+  /// al marcar en el mapa desde el kardex). Conserva el texto de dirección.
+  Future<Person> moveSelectedPinTo(LatLng p) async {
+    final sel = selected;
+    if (sel == null) throw StateError('Sin persona seleccionada');
+    final updated = await persons.setLocation(sel.id, {
+      'lat': p.latitude,
+      'lon': p.longitude,
+      'coordSource': 'map_pick',
+      'precisionLevel': 'unverified',
+      'addressGranularity': 'dwelling',
+      'addressText': sel.location?.addressText,
+    });
+    replaceSelected(updated);
+    return updated;
   }
 
   void clearSelection() {

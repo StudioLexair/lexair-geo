@@ -68,34 +68,47 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
             AND cy BETWEEN floor($2::float8 / $8::float8)::int AND floor($4::float8 / $8::float8)::int
             AND flags & $6::int <> 0 AND (flags & 4 = 0 OR $7::boolean)`;
 
+    // Grupos con nombre libre (0016): las celdas precalculadas solo guardan
+    // bits A/B. Toda ficha conserva un grupo de origen A/B, así que sin
+    // filtro explícito la vista general sigue usando los agregados; pero
+    // cuando se pide un grupo con nombre hay que agregar en vivo.
+    const customIds = groupIds.filter((id) => id !== groupIdOf('A') && id !== groupIdOf('B'));
+    const explicitCustom = q.groups !== undefined && customIds.length > 0;
+    const livePoints = () => ctx.db.query(
+      `SELECT p.id, p.code, p.given_names || ' ' || p.family_names AS name,
+              ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon,
+              l.precision_level AS "precisionLevel", l.validation_status AS "validationStatus",
+              ARRAY(SELECT g.code FROM directory.person_memberships m
+                      JOIN directory.person_groups g ON g.id = m.group_id
+                     WHERE m.person_id = p.id AND m.group_id = ANY($5::smallint[]) ORDER BY g.code) AS groups
+         FROM geo.person_locations l JOIN directory.persons p ON p.id = l.person_id
+        WHERE ${filter}
+        LIMIT $7`,
+      [...base, maxPoints + 1],
+    );
+
     if (exact && q.zoom >= POINTS_MIN_ZOOM) {
-      // Cota superior barata con las celdas precalculadas: evita construir
-      // miles de puntos para descartarlos cuando la vista está muy poblada.
-      const boundLevel = Math.min(level, PRECOMPUTED_MAX_ZOOM);
-      const bound = await ctx.db.query<{ n: number | null }>(
-        `SELECT sum(n)::int AS n FROM geo.map_cluster_cells WHERE ${cellFilter}`,
-        [bbox.west, bbox.south, bbox.east, bbox.north, boundLevel, mask, restricted, clusterCellDegrees(boundLevel)],
-      );
-      if ((bound.rows[0]?.n ?? 0) <= maxPoints) {
-        // La consulta en vivo es la fuente exacta (la cota puede estar
-        // desfasada hasta el siguiente refresco); si se pasa, se agrupa.
-        const { rows } = await ctx.db.query(
-          `SELECT p.id, p.code, p.given_names || ' ' || p.family_names AS name,
-                  ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon,
-                  l.precision_level AS "precisionLevel", l.validation_status AS "validationStatus",
-                  ARRAY(SELECT g.code FROM directory.person_memberships m
-                          JOIN directory.person_groups g ON g.id = m.group_id
-                         WHERE m.person_id = p.id AND m.group_id = ANY($5::smallint[]) ORDER BY g.code) AS groups
-             FROM geo.person_locations l JOIN directory.persons p ON p.id = l.person_id
-            WHERE ${filter}
-            LIMIT $7`,
-          [...base, maxPoints + 1],
-        );
+      if (explicitCustom) {
+        const { rows } = await livePoints();
         if (rows.length <= maxPoints) return { mode: 'points', items: rows, truncated: false };
+      } else {
+        // Cota superior barata con las celdas precalculadas: evita construir
+        // miles de puntos para descartarlos cuando la vista está muy poblada.
+        const boundLevel = Math.min(level, PRECOMPUTED_MAX_ZOOM);
+        const bound = await ctx.db.query<{ n: number | null }>(
+          `SELECT sum(n)::int AS n FROM geo.map_cluster_cells WHERE ${cellFilter}`,
+          [bbox.west, bbox.south, bbox.east, bbox.north, boundLevel, mask, restricted, clusterCellDegrees(boundLevel)],
+        );
+        if ((bound.rows[0]?.n ?? 0) <= maxPoints) {
+          // La consulta en vivo es la fuente exacta (la cota puede estar
+          // desfasada hasta el siguiente refresco); si se pasa, se agrupa.
+          const { rows } = await livePoints();
+          if (rows.length <= maxPoints) return { mode: 'points', items: rows, truncated: false };
+        }
       }
     }
 
-    if (level >= PRECOMPUTED_MIN_ZOOM && level <= PRECOMPUTED_MAX_ZOOM) {
+    if (!explicitCustom && level >= PRECOMPUTED_MIN_ZOOM && level <= PRECOMPUTED_MAX_ZOOM) {
       const { rows } = await ctx.db.query(
         `SELECT sum(n)::int AS count, sum(sum_lat) / sum(n) AS lat, sum(sum_lon) / sum(n) AS lon,
                 bool_or(flags & $6::int & 1 <> 0) AS "hasA", bool_or(flags & $6::int & 2 <> 0) AS "hasB"
@@ -120,12 +133,14 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
               bool_or(EXISTS (SELECT 1 FROM directory.person_memberships m
                                WHERE m.person_id = p.id AND m.group_id = $8 AND $8 = ANY($5::smallint[]))) AS "hasA",
               bool_or(EXISTS (SELECT 1 FROM directory.person_memberships m
-                               WHERE m.person_id = p.id AND m.group_id = $9 AND $9 = ANY($5::smallint[]))) AS "hasB"
+                               WHERE m.person_id = p.id AND m.group_id = $9 AND $9 = ANY($5::smallint[]))) AS "hasB",
+              bool_or(EXISTS (SELECT 1 FROM directory.person_memberships m
+                               WHERE m.person_id = p.id AND m.group_id = ANY($10::smallint[]))) AS "hasCustom"
          FROM geo.person_locations l JOIN directory.persons p ON p.id = l.person_id
         WHERE ${filter}
         GROUP BY ST_SnapToGrid(l.geom::geometry, $7)
         LIMIT 5000`,
-      [...base, cell, groupIdOf('A'), groupIdOf('B')],
+      [...base, cell, groupIdOf('A'), groupIdOf('B'), customIds],
     );
     return { mode: 'clusters', cellDegrees: cell, items: rows, truncated: rows.length >= 5000 };
   });

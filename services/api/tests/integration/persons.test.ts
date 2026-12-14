@@ -138,4 +138,55 @@ describe.skipIf(!integrationEnabled)('personas y grupos', () => {
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.body).toContain('TST-001');
   });
+
+  it('crea un grupo con nombre («Estudiantes») y asigna personas a él', async () => {
+    // Sin `groups.manage` no se pueden crear grupos.
+    const denied = await h.app.inject({ method: 'POST', url: '/api/v1/groups',
+      headers: auth(h.tokens.operator!), payload: { name: 'Estudiantes' } });
+    expect(denied.statusCode).toBe(403);
+
+    const created = await h.app.inject({ method: 'POST', url: '/api/v1/groups',
+      headers: auth(h.tokens.superadmin!), payload: { name: 'Estudiantes' } });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().code).toBe('ESTUDIANTES');
+    expect(created.json().created).toBe(true);
+
+    // Repetir el mismo nombre devuelve el mismo grupo (idempotente).
+    const again = await h.app.inject({ method: 'POST', url: '/api/v1/groups',
+      headers: auth(h.tokens.superadmin!), payload: { name: 'estudiantes' } });
+    expect(again.statusCode).toBe(200);
+    expect(again.json().id).toBe(created.json().id);
+    expect(again.json().created).toBe(false);
+
+    // Una persona con grupo de origen B + el grupo con nombre.
+    const p = await post(h.tokens.admin!, base('TST-GRP', ['B', 'ESTUDIANTES'], {
+      location: { ...ORIGIN, coordSource: 'map_pick', precisionLevel: 'high',
+        addressGranularity: 'dwelling', addressText: 'Dirección sintética del grupo' } }));
+    expect(p.statusCode).toBe(201);
+    expect(p.json().groups).toEqual(['B', 'ESTUDIANTES']);
+
+    const listed = await h.app.inject({ method: 'GET',
+      url: '/api/v1/persons?groups=ESTUDIANTES&q=TST-GRP', headers: auth(h.tokens.admin!) });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().items.map((x: { code: string }) => x.code)).toContain('TST-GRP');
+
+    // El grupo con nombre no sustituye al origen A/B.
+    const soloNombre = await post(h.tokens.admin!, base('TST-GR2', ['ESTUDIANTES']));
+    expect(soloNombre.statusCode).toBe(400);
+
+    // Quien solo puede leer el Grupo A no puede consultar el grupo nuevo
+    // (hereda groups.b.read).
+    const ro = await h.app.inject({ method: 'GET',
+      url: '/api/v1/persons?groups=ESTUDIANTES&q=TST-GRP', headers: auth(h.tokens.readonly!) });
+    expect(ro.statusCode).toBe(403);
+
+    // El mapa, filtrando por el grupo con nombre, agrega en vivo y lo ve.
+    const map = await h.app.inject({ method: 'GET',
+      url: '/api/v1/maps/points?bbox=-80,22.3,-79.8,22.5&zoom=12&groups=ESTUDIANTES',
+      headers: auth(h.tokens.admin!) });
+    expect(map.statusCode).toBe(200);
+    const items = map.json().items as Array<{ count: number }>;
+    expect(items.length).toBeGreaterThanOrEqual(1);
+    expect(items.reduce((a, i) => a + i.count, 0)).toBeGreaterThanOrEqual(1);
+  });
 });

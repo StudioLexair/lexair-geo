@@ -56,18 +56,21 @@ class MapOverlayControls extends StatelessWidget {
           ],
         ),
       ),
+      // Los avisos de dibujo/selección van ABAJO y centrados: arriba ya están
+      // la barra de dibujo (izquierda), los modos de mapa y las capas
+      // (derecha); ponerlos también arriba los tapaba entre sí.
       if (ws.drawing.isDrawing)
         Positioned(
-          top: 12,
-          left: 0,
-          right: 0,
+          bottom: 64,
+          left: 12,
+          right: 12,
           child: Center(child: _DrawingBanner(tool: ws.drawing.tool)),
         )
       else if (ws.pickMode)
         Positioned(
-          top: 12,
-          left: 0,
-          right: 0,
+          bottom: 64,
+          left: 12,
+          right: 12,
           child: Center(
             child: overlayBox(const Padding(
               padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -126,12 +129,29 @@ class DrawToolbar extends StatelessWidget {
       _tool(context, 'draw-rectangle', Icons.crop_square, 'Dibujar cuadrado/rectángulo (dos esquinas)',
         DrawTool.rectangle, tool),
       _divider(),
-      _tool(context, 'draw-polygon', Icons.format_shapes, 'Dibujar polígono (toque los vértices y cierre)',
+      _tool(context, 'draw-polygon', Icons.format_shapes,
+        'Dibujar polígono: toque cada vértice y ciérrelo con el botón «Cerrar» (no se cierra solo)',
         DrawTool.polygon, tool),
       if (drawing.isDrawing) ...[
         _divider(),
-        if (drawing.tool == DrawTool.polygon)
+        if (drawing.tool == DrawTool.polygon) ...[
           _action(context, 'draw-undo', Icons.undo, 'Deshacer último vértice', ws.undoVertex),
+          // Cierre MANUAL siempre visible en la propia barra (no depende del
+          // aviso inferior): se habilita con 3 o más vértices.
+          Builder(builder: (context) {
+            final enabled = drawing.canFinish;
+            return TextButton.icon(
+              key: const Key('draw-finish-toolbar'),
+              icon: const Icon(Icons.check, size: 18),
+              label: const Text('Cerrar'),
+              style: TextButton.styleFrom(
+                foregroundColor: enabled ? LexairColors.ok : LexairColors.muted,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: enabled ? () => ws.onZoneDrawn() : null,
+            );
+          }),
+        ],
         _action(context, 'draw-cancel', Icons.close, 'Cancelar dibujo', () => ws.cancelDrawing()),
       ],
     ]));
@@ -161,29 +181,52 @@ class _DrawingBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.watch<WorkspaceController>();
+    final vertices = ws.drawing.ring.length;
     final msg = switch (tool) {
       DrawTool.circle => 'Círculo: toque el centro y arrastre o toque otra vez para fijar el radio',
       DrawTool.rectangle => ws.drawing.firstPoint == null
           ? 'Rectángulo: toque la primera esquina'
           : 'Rectángulo: toque la esquina opuesta',
-      DrawTool.polygon => 'Polígono: toque los vértices${ws.drawing.canFinish ? ' · cierre desde el botón ✓' : ''}',
+      // El polígono NO se cierra solo: falta pulsar «Cerrar polígono».
+      DrawTool.polygon => vertices == 0
+          ? 'Polígono: toque el primer vértice'
+          : 'Polígono: $vertices vértice(s). Siga tocando o pulse «Cerrar polígono»'
+              '${ws.drawing.canFinish ? '' : ' (mínimo 3)'}',
       DrawTool.none => '',
     };
     final hasFinish = ws.drawing.canFinish;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      overlayBox(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Text(msg, style: const TextStyle(fontSize: 13)),
-      ), color: const Color(0xFFFFF3E0)),
-      const SizedBox(width: 8),
-      if (hasFinish)
-        overlayBox(IconButton(
-          key: const Key('draw-finish'),
-          tooltip: 'Terminar polígono y asignar área',
-          icon: const Icon(Icons.check, color: LexairColors.ok),
-          onPressed: () => ws.onZoneDrawn(),
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        overlayBox(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Text(msg, style: const TextStyle(fontSize: 13)),
+        ), color: const Color(0xFFFFF3E0)),
+        if (tool == DrawTool.polygon && vertices > 0)
+          overlayBox(TextButton.icon(
+            key: const Key('draw-undo-banner'),
+            icon: const Icon(Icons.undo, size: 18),
+            label: const Text('Deshacer'),
+            onPressed: ws.undoVertex,
+          )),
+        if (hasFinish)
+          overlayBox(FilledButton.icon(
+            key: const Key('draw-finish'),
+            icon: const Icon(Icons.check, size: 18),
+            label: const Text('Cerrar polígono'),
+            onPressed: () => ws.onZoneDrawn(),
+          )),
+        overlayBox(TextButton.icon(
+          key: const Key('draw-cancel-banner'),
+          icon: const Icon(Icons.close, size: 18),
+          label: const Text('Cancelar'),
+          onPressed: ws.cancelDrawing,
         )),
-    ]);
+      ],
+    );
   }
 }
 
@@ -194,6 +237,7 @@ class _LayerSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final styles = ws.package?.styles ?? const [];
+    final userGroups = context.watch<AuthController>().user?.groups ?? const [];
     return PopupMenuButton<String>(
       key: const Key('layer-selector'),
       tooltip: 'Capas del mapa',
@@ -223,8 +267,9 @@ class _LayerSelector extends StatelessWidget {
         const PopupMenuDivider(),
         CheckedPopupMenuItem(value: 'groups:all', checked: ws.groupFilter == 'all',
             child: const Text('Todos los grupos permitidos')),
-        CheckedPopupMenuItem(value: 'groups:A', checked: ws.groupFilter == 'A', child: const Text('Solo Grupo A')),
-        CheckedPopupMenuItem(value: 'groups:B', checked: ws.groupFilter == 'B', child: const Text('Solo Grupo B')),
+        for (final g in userGroups)
+          CheckedPopupMenuItem(value: 'groups:${g.code}', checked: ws.groupFilter == g.code,
+              child: Text(g.name)),
       ],
       child: Material(
         color: Colors.white,

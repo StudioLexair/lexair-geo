@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { slugifyGroupCode } from '../../lib/group-code.js';
 import { guard, invalidateAllSessions, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { serverStatus } from './status.js';
@@ -10,6 +11,13 @@ const SettingBody = z.object({ value: z.unknown() });
 const KeyParams = z.object({ key: z.string().regex(/^[a-z][a-z0-9_.]{2,63}$/) });
 const RolePermsBody = z.object({ permissions: z.array(z.string().regex(/^[a-z][a-z0-9_.]{2,63}$/)).max(64) });
 const RoleParams = z.object({ code: z.string().regex(/^[a-z_]{3,32}$/) });
+/** Grupo con nombre libre (0016): el código se deriva del nombre en el servidor. */
+const CreateGroupBody = z.object({
+  name: z.string().trim().min(2).max(60),
+  colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+});
+/** Colores para grupos nuevos cuando el cliente no elige ninguno. */
+const GROUP_PALETTE = ['#6A1B9A', '#EF6C00', '#2E7D32', '#00838F', '#AD1457', '#4527A0'];
 
 /** Validadores por clave para no aceptar configuraciones absurdas. */
 const SETTING_VALIDATORS: Record<string, z.ZodType> = {
@@ -148,5 +156,55 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const counts = new Map(rows.map((r) => [r.group_id, r.n]));
     return { items: visible.map((g) => ({ code: g.code, name: g.name, colorHex: g.colorHex,
       activeMembers: counts.get(g.id) ?? 0 })) };
+  });
+
+  /**
+   * Crea un grupo con nombre libre («Estudiantes», «Profesores»…).
+   * El código es el slug del nombre (si ya existe, se devuelve ese grupo:
+   * la operación es idempotente). El grupo hereda `groups.b.read`, así que
+   * lo ve quien puede consultar los registros propios. Tras crear, se
+   * recarga la lista de grupos en memoria: sin reiniciar el API.
+   */
+  app.post('/groups', { preHandler: guard('groups.manage') }, async (req, reply) => {
+    requireUser(req);
+    const body = CreateGroupBody.parse(req.body);
+    const baseCode = slugifyGroupCode(body.name);
+    if (!baseCode) throw badRequest('El nombre del grupo no contiene letras ni dígitos válidos');
+    let created = false;
+    const group = await withTransaction(ctx.db, async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('lexair.person_groups_create'))");
+      let code = baseCode;
+      for (let n = 2; ; n++) {
+        const { rows } = await c.query<{ id: number; code: string; name: string; color_hex: string }>(
+          'SELECT id, code, name, color_hex FROM directory.person_groups WHERE code = $1', [code]);
+        if (!rows[0]) break;
+        if (rows[0].name.toLowerCase() === body.name.toLowerCase()) return rows[0];
+        code = `${baseCode.slice(0, 28)}-${n}`;
+      }
+      const { rows: all } = await c.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM directory.person_groups');
+      const colorHex = (body.colorHex ?? GROUP_PALETTE[(all[0]?.n ?? 0) % GROUP_PALETTE.length])!.toUpperCase();
+      const { rows } = await c.query<{ id: number; code: string; name: string; color_hex: string }>(
+        `INSERT INTO directory.person_groups (code, name, description, read_permission, color_hex)
+         VALUES ($1, $2, $3, 'groups.b.read', $4)
+         RETURNING id, code, name, color_hex`,
+        [code, body.name, `Grupo con nombre creado desde la aplicación`, colorHex],
+      );
+      created = true;
+      await writeAudit(c, req, {
+        action: 'group.create', entityType: 'person_group', entityId: code,
+        details: { name: body.name, readPermission: 'groups.b.read' },
+      });
+      return rows[0]!;
+    });
+    // Refrescar la caché cargada al arrancar para que el grupo sea usable ya.
+    const { rows } = await ctx.db.query<{ id: number; code: string; name: string;
+        read_permission: string; color_hex: string }>(
+      'SELECT id, code, name, read_permission, color_hex FROM directory.person_groups ORDER BY id');
+    ctx.groups = rows.map((r) => ({ id: r.id, code: r.code, name: r.name,
+      readPermission: r.read_permission, colorHex: r.color_hex }));
+    reply.code(created ? 201 : 200);
+    return { id: group.id, code: group.code, name: group.name, colorHex: group.color_hex,
+      readPermission: 'groups.b.read', created };
   });
 }

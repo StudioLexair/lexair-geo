@@ -25,7 +25,8 @@ class MapPackageInfo {
 /// Punto o agrupación devuelto por `/maps/points`.
 class MapFeature {
   const MapFeature({required this.point, required this.count, this.personId, this.code,
-      this.name, this.groups = const [], this.precisionLevel, this.hasA = false, this.hasB = false});
+      this.name, this.groups = const [], this.precisionLevel, this.hasA = false, this.hasB = false,
+      this.hasCustom = false});
   final LatLng point;
   final int count;
   final String? personId;
@@ -35,6 +36,8 @@ class MapFeature {
   final String? precisionLevel;
   final bool hasA;
   final bool hasB;
+  /// El agregado incluye personas de un grupo con nombre (p. ej. ESTUDIANTES).
+  final bool hasCustom;
 
   bool get isCluster => personId == null;
 }
@@ -79,7 +82,7 @@ class MapRepository {
             precisionLevel: e['precisionLevel'] as String?);
       }
       return MapFeature(point: p, count: (e['count'] as num).toInt(),
-          hasA: e['hasA'] == true, hasB: e['hasB'] == true);
+          hasA: e['hasA'] == true, hasB: e['hasB'] == true, hasCustom: e['hasCustom'] == true);
     }).toList();
   }
 }
