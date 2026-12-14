@@ -44,6 +44,26 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # En el runner windows-2025, con la caché fría (ramas sin builds
+      # previos), flutter-action descarga el SDK y su setup.sh necesita
+      # `unzip`, que la imagen ya no trae («unzip: command not found»).
+      # Se instala solo si falta; con caché caliente no hace nada.
+      - name: Instalar unzip si falta (caché fría de Flutter)
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) {
+            Write-Host 'unzip ya está disponible'
+            exit 0
+          }
+          $choco = Get-Command choco -ErrorAction SilentlyContinue
+          if (-not $choco) {
+            $candidate = Join-Path $env:ProgramData 'chocolatey\bin\choco.exe'
+            if (Test-Path $candidate) { $choco = Get-Item $candidate }
+          }
+          if (-not $choco) { throw 'Sin unzip ni Chocolatey en el runner Windows' }
+          & $choco.Source install unzip -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install unzip terminó con $LASTEXITCODE" }
+          'C:\ProgramData\chocolatey\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: 3.50.1
