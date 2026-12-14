@@ -202,6 +202,14 @@ La geocodificación inversa sigue siendo aproximada salvo fijación manual
 del pin: la dirección guardada es la del catálogo más cercano al punto
 soltado, no una comprobación de vivienda.
 
+Verificación en GitHub Actions sobre el commit de código `2b12ad2`:
+[CI 49398402568](https://github.com/StudioLexair/lexair-geo/actions/runs/49398402568)
+(success), [integración PostGIS 49398405914](https://github.com/StudioLexair/lexair-geo/actions/runs/49398405914)
+(success) y [build Windows 49398410528](https://github.com/StudioLexair/lexair-geo/actions/runs/49398410528)
+(success; artefacto `lexair-geo-windows` 16814255688, 1.978.893.929 bytes,
+expira 2027-01-13). En sandbox: `flutter analyze` limpio y 41/41 pruebas
+Flutter. El artefacto es de CI y **no es una release publicada**.
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;
