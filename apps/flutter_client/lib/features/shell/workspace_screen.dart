@@ -18,7 +18,7 @@ class WorkspaceScreen extends StatelessWidget {
 
   static const _tabs = [
     (ToolTab.persons, Icons.people_outline, 'Personas'),
-    (ToolTab.addresses, Icons.signpost_outlined, 'Direcciones'),
+    (ToolTab.addresses, Icons.signpost_outlined, 'Dirección'),
     (ToolTab.zones, Icons.shape_line_outlined, 'Zonas'),
   ];
 
@@ -36,7 +36,10 @@ class WorkspaceScreen extends StatelessWidget {
     final desiredWidth = prefs?.panelWidth.width ?? (screenWidth > 1100 ? 380.0 : 320.0);
     // Nunca más de la mitad de la ventana: el mapa conserva siempre su sitio.
     final panelWidth = desiredWidth.clamp(260.0, (screenWidth * 0.55).clamp(260.0, 440.0));
-    final showLabels = panelWidth >= 360;
+    // En ventana estrecha o con panel normal las etiquetas se truncaban
+    // («Direccio…»): solo van con panel amplio y ventana ancha; el resto
+    // de casos quedan iconos con tooltip.
+    final showLabels = panelWidth >= 400 && screenWidth > 1100;
     final canRead = user?.can('persons.read') ?? false;
     return Row(children: [
       if (ws.panelCollapsed)
