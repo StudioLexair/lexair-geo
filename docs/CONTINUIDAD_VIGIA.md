@@ -1,0 +1,153 @@
+# VIGÍA: entrega y continuidad para el siguiente agente
+
+## Punto de partida
+
+- Repositorio público: <https://github.com/StudioLexair/lexair-geo>.
+- Código de la entrega 0.8.0: commit
+  [`5761678360a2d287289f5eb8bb1414eae6db259c`](https://github.com/StudioLexair/lexair-geo/commit/5761678360a2d287289f5eb8bb1414eae6db259c),
+  rama `fix/windows-diagnostico-070`. La rama `main` puede estar desactualizada;
+  no asumir que contiene estas correcciones.
+- Versión del cliente: `apps/flutter_client/pubspec.yaml`, `0.8.0+8`.
+- Release pública **de prueba**:
+  <https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.0>.
+  El activo publicado es `Vigia-0.8.0-TodoEnUno-x64.exe`, SHA-256
+  `aa4ef845d64b6a69ad1d640379491cb50dd8373ca00b012a3f39e5d263cddae9`.
+  Solo se publicó este instalador y un archivo de sumas; no afirmar que estén
+  publicados los otros instaladores o el ZIP del build.
+- La release anterior sigue en
+  <https://github.com/StudioLexair/lexair-geo/releases/tag/v0.7.0> y no fue
+  sustituida. No mover etiquetas ni publicar otra release sin autorización.
+- La compilación y pruebas se hicieron en GitHub Actions, no en el sandbox.
+  Las capturas de esta carpeta proceden de runners efímeros con datos ficticios.
+
+## Objetivo y decisiones ya acordadas
+
+VIGÍA es un GIS de Villa Clara completamente offline para Windows. Debe admitir:
+
+1. Un **modo independiente local con SQLite** y posibilidad posterior de pasar
+   sus datos al servidor. **Todavía no está implementado**. El traslado deberá
+   conservar los datos locales, presentar un resumen y conflictos para revisión,
+   pedir aprobación antes de aplicar y respaldar el servidor. PostgreSQL/PostGIS
+   y SQLite/SpatiaLite no son intercambiables sin diseño y pruebas específicas.
+2. Un equipo servidor con PostgreSQL/PostGIS, aplicación servidora y cliente,
+   y en el futuro IA; otros equipos funcionan como clientes del servidor.
+3. Un asistente con múltiples propósitos, opción personalizada escribible y
+   enviable y una pregunta a la vez. Se corrigieron problemas de materialización
+   y de entrada de dirección, pero aún falta verificar visualmente todo el flujo.
+4. Barra nativa normal de Windows; configuración de servidor aplicable sin
+   obligar al usuario a reiniciar manualmente. El candidato incorpora cambios.
+5. Instalador: mapa visible en **todas** las páginas, incluso extracción,
+   bienvenida y final; música audible en bucle; botón de icono de altavoz con
+   estado correcto, alternancia y descripción accesible. Bienvenida capturada;
+   las demás páginas, controles y audio audible aún requieren pruebas reales.
+6. Versión de interfaz derivada de la versión instalada, sin constante fija.
+   El build usa `APP_VERSION` desde `pubspec.yaml`; captura 0.8.0 disponible.
+7. IA offline futura en el equipo servidor, también accesible a clientes con
+   permisos; puede ser proceso separado. Conversación breve, configuración de
+   fichas con vista previa, aprobación configurable, memoria controlable,
+   informes de error y reposo manual/automático. Objetivo orientativo de hasta
+   4 GB de RAM del agente en un equipo de 8 GB; hay que medirlo de verdad.
+   **Seguir conversando con el usuario antes de implementarla**; el equipo final
+   del servidor aún no se ha especificado. El PC de prueba comunicado es Windows
+   10 x64, i3-12100, 8 GB RAM e Intel UHD 730, no necesariamente el servidor.
+
+## Seguridad: no apto para producción
+
+- El servidor integrado aún usa PostgreSQL con autenticación local `trust`.
+  La API escucha en red y el rol de servidor puede abrir el firewall; no hay
+  HTTPS integrado listo para producción. Usar solo datos ficticios en entorno
+  aislado; no exponer a Internet ni a redes no confiables.
+- Se sustituyó el secreto JWT fijo por uno criptográficamente aleatorio por
+  arranque; reiniciar la API invalida sesiones. La primera cuenta nueva solicita
+  usuario y contraseña sin un valor fijo y exige cambiar la contraseña inicial.
+  La retirada de `claveAdmin` guardada por versiones anteriores es best-effort:
+  si falla, se registra una advertencia; no garantiza su eliminación.
+- Revisar autenticación PostgreSQL, privilegios, exposición de API/firewall,
+  TLS y funcionamiento entre equipos antes de cualquier despliegue real.
+- No añadir datos personales, credenciales, claves privadas, tokens, bases,
+  volcados ni los archivos del entorno del usuario a este repositorio público.
+
+## Qué se ha validado y límites
+
+### Build 0.8.0
+
+- [Build Windows completo 46431921576](https://github.com/StudioLexair/lexair-geo/actions/runs/46431921576):
+  compiló Cliente, Servidor, Todo en Uno y ZIP portable. El instalador Servidor
+  pasó arranque, cuenta ficticia, acceso visual, mapa real y reinstalación.
+  El portable descomprimido pasó arranque, acceso mediante API y respuesta del
+  mapa; no equivale a una prueba visual completa de navegación del portable.
+- [CI 46435563966](https://github.com/StudioLexair/lexair-geo/actions/runs/46435563966):
+  la variante **Todo en Uno** se instaló en runner Windows, creó una cuenta
+  ficticia mediante la ventana, inició sesión visualmente y sirvió mapa. Una
+  reinstalación silenciosa conservó la cuenta y la contraseña cambiada. Pasaron
+  Flutter/analyze/tests, API, scripts y servicio de mosaicos.
+- `vigia-ci-acceso.png` demuestra que la pantalla de la versión instalada
+  mostraba `v0.8.0` en el ensayo de la variante Servidor.
+  [Captura](evidencias-vigia-080/acceso-servidor.png),
+  [mapa tras acceso](evidencias-vigia-080/mapa-servidor.png),
+  [bienvenida](evidencias-vigia-080/bienvenida-instalador.png) y
+  [portable](evidencias-vigia-080/portable.png).
+- El paquete cartográfico completo se reutilizó desde el build de mapa
+  [46033377546](https://github.com/StudioLexair/lexair-geo/actions/runs/46033377546),
+  artefacto `paquete-cartografico-37`. Estos artefactos CI tienen caducidad.
+  El mapa usa datos © OpenStreetMap contributors (ODbL); ver `docs/MAP_DATA.md`.
+
+### Actualización desde 0.7.0: alcance limitado
+
+- La prueba en CI instaló el EXE **real** publicado 0.7.0, pero esa release omitió
+  las migraciones y tres DLL de PostGIS. Para generar un estado legado funcional
+  hubo que añadir temporalmente esas DLL desde el candidato y proporcionar las
+  migraciones exactas de la etiqueta `v0.7.0`, solo en el runner desechable.
+- Con esa preparación, se creó una cuenta ficticia, se cambió la contraseña,
+  se creó una ficha sintética con ubicación y se hizo respaldo de prueba. Tras
+  actualizar al candidato, sobrevivieron ficha, ubicación, credenciales y
+  hashes de migraciones; el mapa respondió. Ejecuciones:
+  [46426749389](https://github.com/StudioLexair/lexair-geo/actions/runs/46426749389)
+  y [46435563966](https://github.com/StudioLexair/lexair-geo/actions/runs/46435563966).
+- Esto **no demuestra** actualización sin intervención desde una instalación
+  0.7.0 intacta ni restauración de un respaldo: la 0.7.0 publicada no arrancó
+  sin reparación en el ensayo. No tocar instalaciones ni datos reales para
+  depurar. [Captura tras actualización preparada](evidencias-vigia-080/actualizacion-070-ensayo-preparado.png)
+  muestra el login conectado, no un acceso visual completo al mapa.
+
+## Próximos trabajos recomendados
+
+1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;
+   probar permisos y acceso entre equipos. No prometer seguridad actual.
+2. Diseñar SQLite/espacial, equivalencias SQL y migración revisable con respaldo,
+   pruebas de conflictos, aprobación y preservación local. Implementar solo
+   después de resolver diferencias con PostgreSQL/PostGIS.
+3. Hacer prueba de cliente en otro equipo y visual completa de asistente,
+   instalación y portable. Cubrir páginas de extracción/final, mapa y música
+   física; comprobar exactamente el estado accesible del botón.
+4. Preparar y ensayar un procedimiento de actualización/respaldo/restauración
+   desde 0.7.0 intacta con datos exclusivamente ficticios. Probar casos de
+   puerto ocupado y no reutilizar un servicio desconocido.
+5. Seguir conversación sobre IA antes de implementarla; medir RAM y calidad en
+   el equipo elegido.
+
+## Archivos y comandos de orientación
+
+- Inicio, secretos y procesos integrados: `apps/flutter_client/lib/core/runtime/`.
+- Asistente y primera cuenta: `apps/flutter_client/lib/features/bootstrap/`.
+- Instalador: `apps/flutter_client/windows/installer/lexair_geo.iss`.
+- Verificaciones Windows: `scripts/windows/smoke-install.ps1`,
+  `smoke-portable.ps1`, `smoke-upgrade-070.ps1`, `capture-installer.ps1`.
+- Workflows `.github/workflows/ci.yml`, `build-windows.yml`, `build-map.yml`;
+  la compilación manual de Windows acepta `mapa_run` para reutilizar mapa.
+  Los jobs opcionales `instalador_run`, `upgrade_run` y `portable_run` de CI
+  reciben el ID de una ejecución que contenga el artefacto Windows apropiado.
+- API y mosaicos: `services/api/`, `services/tile_service/`; datos de prueba
+  permitidos: `datos/ejemplo/`. No confundir SQLite de MBTiles con un motor
+  SQLite para las fichas de la aplicación.
+- La rama de continuidad que contiene este documento también conserva el
+  historial de commits de las correcciones. Ver la actividad de GitHub Actions
+  para los detalles completos de diagnóstico y errores anteriores.
+
+## Qué no se subió
+
+No se subieron archivos privados del entorno, credenciales, tokens, datos del
+usuario, respaldos, cachés, dependencias generadas ni grandes paquetes locales.
+El instalador público está en la release enlazada arriba. Solo se incorporaron
+capturas automatizadas seleccionadas de runners con datos ficticios; las demás
+capturas o registros locales no forman parte de este repositorio.

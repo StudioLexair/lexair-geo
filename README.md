@@ -1,3 +1,5 @@
+> **Continuidad del proyecto:** consulte [el estado de VIGÍA 0.8.0 y los próximos pasos](docs/CONTINUIDAD_VIGIA.md). Esta rama contiene correcciones posteriores a `main`.
+
 # VIGÍA · Lexair Geo
 
 **VIGÍA** es la plataforma GIS **offline** para el seguimiento de internos en
