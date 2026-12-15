@@ -34,7 +34,9 @@ Se implementó `GET /quality/duplicates/review?a=<uuid>&b=<uuid>` y un botón en
 
 El diagnóstico incorpora señales conservadoras cuando ambas fichas tienen foto, ubicación o interno; hay pases o zonas relacionados; difieren grupos, consentimiento, visibilidad o retención. Son avisos de revisión humana, no decisiones automáticas. La interfaz muestra los valores devueltos por el servidor por separado de los datos del informe anterior. Una lista de avisos vacía no implica que sea seguro fusionar ni que la revisión esté completa.
 
-Sobre el código `2606bf8` anterior a estas señales: 53 pruebas Flutter y 49 pruebas unitarias API locales, `flutter analyze`, lint y tipos sin incidencias; CI `49571979035` e integración PostGIS `49571982581` correctos en GitHub Actions. Build Windows `49572278347` solicitado, pendiente de resultado y revisión de captura. Las señales nuevas deben verificarse por separado. Nada de esto equivale a prueba en Windows real.
+Sobre el código `12c2bc3`, que incluye estas señales: 53 pruebas Flutter y 52 pruebas unitarias API locales, `flutter analyze`, lint y tipos sin incidencias; CI `49573735467` e integración PostGIS `49573741307` correctos en GitHub Actions. El build Windows `49574029863` se solicitó y está pendiente de resultado y revisión de captura. Esto no equivale a prueba en Windows real.
+
+Para comparación, el build Windows `49568273683` del código anterior `80bbb00` terminó correctamente y su captura general muestra la aplicación y el mapa, no el diálogo de duplicados. El build `49572278347` corresponde al código intermedio `2606bf8`, no a las señales nuevas.
 
 ## Plan y pruebas mínimas de aceptación
 
