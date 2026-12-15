@@ -39,6 +39,8 @@ persona (probado en `tests/integration/imports-admin.test.ts`).
 | `precision_level` | `exact`, `high`, `approximate`, `low`, `unverified` |
 | `address_granularity` | `dwelling`, `poi`, `street`, `locality`, `municipality`, `unknown` |
 | `validation_status` | `pending`, `verified`, `rejected`; `exact` exige verificación (`exact_requires_verification`) |
+| `verified_by` / `verified_at` | quién verificó o rechazó la ubicación y cuándo (API: nombre visible solo con `locations.verify`) |
+| `verification_reason` | motivo breve del último rechazo/verificación (migración 0017, ≤300 caracteres; se borra al sustituir la ubicación) |
 | `municipality_id` | calculado por intersección con los límites OSM |
 
 No existe tabla de posiciones históricas ni seguimiento: una persona tiene como

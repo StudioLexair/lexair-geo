@@ -297,12 +297,22 @@ ubicaciones de `VIG-16`).
   índice de la cola por estado/antigüedad; sustituir la ubicación borra
   motivo y verificación, como hasta ahora.
 
-Verificación en sandbox: `flutter analyze` limpio, **48/48** pruebas
+Verificación en GitHub Actions:
+[CI 49538671619](https://github.com/StudioLexair/lexair-geo/actions/runs/49538671619)
+(success, sobre `d258275`),
+[integración PostGIS 49536363685](https://github.com/StudioLexair/lexair-geo/actions/runs/49536363685)
+(success, sobre `b5e41d0`; el backend no cambió entre ese commit y
+`d258275`) y [build Windows 49538676011](https://github.com/StudioLexair/lexair-geo/actions/runs/49538676011)
+(success; artefacto `lexair-geo-windows` 16879829039, 1.978.985.121 bytes,
+expira 2027-01-14). En sandbox: `flutter analyze` limpio, **48/48** pruebas
 Flutter (nuevas en `verification_queue_test.dart`: lote con recarga,
 rechazo con motivo obligatorio, ficha con verificador/motivo/confianza,
-`Labels.ageOf`) y API con lint, tipos y build limpios y 45/45 unitarias;
-la integración PostGIS de la cola y el lote y la compilación Windows
-quedan para GitHub Actions, sin afirmarlas como probadas.
+`Labels.ageOf`) y API con lint, tipos y build limpios y 45/45 unitarias.
+La primera captura de Windows de esta tanda cazó un defecto real (la
+pestaña «Verificar» no se renderizaba porque su entrada en la lista se
+había perdido al editar); quedó corregido en `d258275` derivando las
+pestañas de `ToolTab.values`, y la captura final sí muestra los cuatro
+iconos. El artefacto es de CI y **no es una release publicada**.
 
 ## Próximos trabajos recomendados
 
