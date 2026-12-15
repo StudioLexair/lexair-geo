@@ -248,14 +248,19 @@ Primera tanda del catálogo de mejoras (`VIG-06`, `VIG-11`, `VIG-13`,
   de refresco manual recarga las personas de la vista cuando el usuario
   lo necesita, sin esperar al siguiente movimiento del mapa.
 
-Verificación en sandbox: `flutter analyze` limpio y **44/44** pruebas
+Verificación sobre el commit de código `7dc9193`:
+[CI 49527816610](https://github.com/StudioLexair/lexair-geo/actions/runs/49527816610)
+(success), [integración PostGIS 49527820944](https://github.com/StudioLexair/lexair-geo/actions/runs/49527820944)
+(success) y [build Windows 49527824148](https://github.com/StudioLexair/lexair-geo/actions/runs/49527824148)
+(success; artefacto `lexair-geo-windows` 16871744422, 1.978.887.832 bytes,
+expira 2027-01-14). En sandbox: `flutter analyze` limpio, **44/44** pruebas
 Flutter (nuevas: desplazamiento del pin por teclado y cancelación,
 confirmación/`Deshacer` del movimiento, foto entregada por el servidor en
-la ficha, frescura de clústeres tras el refresco manual); API con lint,
-tipos y build limpios y 45/45 unitarias (la integración con
-PostgreSQL/PostGIS y la compilación Windows quedan para GitHub Actions,
-sin afirmarlas como probadas). El deshacer conserva el texto y los ids
-anteriores, pero no la marca de verificación exacta (ver arriba).
+la ficha, frescura de clústeres tras el refresco manual) y API con lint,
+tipos y build limpios y 45/45 unitarias. La captura de CI muestra la app
+en Windows con el estado de clústeres en el overlay del mapa. El artefacto
+es de CI y **no es una release publicada**. El deshacer conserva el texto
+y los ids anteriores, pero no la marca de verificación exacta (ver arriba).
 
 ## Próximos trabajos recomendados
 
