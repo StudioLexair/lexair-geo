@@ -51,7 +51,7 @@ const DUPLICATES_CTE = `
              + name_sim * 30
              + (CASE WHEN addr_sim >= 0.5 THEN addr_sim * 15 ELSE 0 END)
              + (CASE WHEN code_sim >= 0.7 THEN 10 ELSE 0 END)
-           ))::int AS score
+           )))::int AS score
       FROM candidates
   ), filtered AS (
     SELECT * FROM scored WHERE score >= ${DUPLICATE_MIN_SCORE}
