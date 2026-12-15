@@ -13,24 +13,30 @@ const Id = z.uuid().transform((v) => v.toLowerCase());
 const Context = z.object({
   evidenceId: Id,
   actorId: Id,
+  keyId: Id,
   survivorId: Id,
   otherId: Id,
 }).strict().refine((v) => v.survivorId !== v.otherId, { message: 'Las fichas deben ser distintas' });
 
 export type EvidenceContext = z.input<typeof Context>;
 export type EncryptedEvidence = {
-  version: 1;
+  version: 2;
   algorithm: 'AES-256-GCM';
   nonce: string;
   tag: string;
   ciphertext: string;
 };
 
+export function normalizeEvidenceContext(context: EvidenceContext): EvidenceContext {
+  return Context.parse(context);
+}
+
 function aad(context: EvidenceContext): Buffer {
-  const c = Context.parse(context);
+  const c = normalizeEvidenceContext(context);
   // Orden explícito, versión y dominio separados de otros usos criptográficos.
-  return Buffer.from(JSON.stringify({ domain: 'vigia-merge-evidence', version: 1,
-    evidenceId: c.evidenceId, actorId: c.actorId, survivorId: c.survivorId, otherId: c.otherId }), 'utf8');
+  return Buffer.from(JSON.stringify({ domain: 'vigia-merge-evidence', version: 2,
+    evidenceId: c.evidenceId, actorId: c.actorId, keyId: c.keyId,
+    survivorId: c.survivorId, otherId: c.otherId }), 'utf8');
 }
 
 function assertKey(key: Buffer): void {
@@ -56,7 +62,7 @@ export function encryptMergeEvidence(json: string, key: Buffer, context: Evidenc
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   cipher.setAAD(additionalData);
   const ciphertext = Buffer.concat([cipher.update(json, 'utf8'), cipher.final()]);
-  return { version: 1, algorithm: 'AES-256-GCM', nonce: nonce.toString('base64url'),
+  return { version: 2, algorithm: 'AES-256-GCM', nonce: nonce.toString('base64url'),
     tag: cipher.getAuthTag().toString('base64url'), ciphertext: ciphertext.toString('base64url') };
 }
 
@@ -64,7 +70,7 @@ export function encryptMergeEvidence(json: string, key: Buffer, context: Evidenc
 export function decryptMergeEvidence(box: EncryptedEvidence, key: Buffer, context: EvidenceContext): string {
   assertKey(key);
   const additionalData = aad(context);
-  if (!box || box.version !== 1 || box.algorithm !== 'AES-256-GCM') {
+  if (!box || box.version !== 2 || box.algorithm !== 'AES-256-GCM') {
     throw new Error('Formato de evidencia inválido');
   }
   const nonce = decodeBase64Url(box.nonce, 12, 12);

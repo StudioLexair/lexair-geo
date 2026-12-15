@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withTransaction } from '../../src/db/pool.js';
 import { decryptMergeEvidence, encryptMergeEvidence } from '../../src/modules/quality/merge-evidence-crypto.js';
+import { loadMergeEvidence, storeMergeEvidence } from '../../src/modules/quality/merge-evidence-store.js';
 import { captureMergeSnapshot } from '../../src/modules/quality/merge-snapshot.js';
 import { auth, integrationEnabled, ORIGIN, setupHarness, teardown, type Harness } from './helpers.js';
 
@@ -139,11 +141,12 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
       url: `/api/v1/quality/duplicates/review?a=${a.id}&b=${a.id}`,
       headers: auth(h.tokens.superadmin!) })).statusCode).toBe(400);
     // Captura interna experimental: compara fotos, geometría y pase cruzado.
-    // No se expone por HTTP ni se conserva en la base.
+    // No se expone por HTTP; más abajo se prueba persistencia sintética aislada.
     const captured = await captureMergeSnapshot(h.apiDb, a.id, b.id);
     const actor = await h.db.query<{ id: string }>("SELECT id FROM identity.users WHERE username = 't_superadmin'");
-    const context = { evidenceId: randomUUID(), actorId: actor.rows[0]!.id, survivorId: a.id, otherId: b.id };
-    const key = randomBytes(32); // Solo para esta prueba: no se guarda ninguna clave o evidencia.
+    const context = { evidenceId: randomUUID(), actorId: actor.rows[0]!.id, keyId: randomUUID(),
+      survivorId: a.id, otherId: b.id };
+    const key = randomBytes(32); // Clave efímera para esta prueba; nunca se guarda.
     const encrypted = encryptMergeEvidence(captured.json, key, context);
     expect(JSON.stringify(encrypted)).not.toContain('TST-D1');
     expect(decryptMergeEvidence(encrypted, key, context)).toBe(captured.json);
@@ -178,6 +181,44 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect(snapshot.passes).toHaveLength(1); // pase cruzado: una sola fila, sin duplicar
     expect(snapshot.passes[0]).toMatchObject({ person_id: a.id, intern_id: b.id });
     await expect(captureMergeSnapshot(h.apiDb, a.id, b.id, 128)).rejects.toThrow('supera el límite');
+
+    // Almacenamiento experimental: solo clave efímera, transacción y datos ficticios.
+    const evidenceInput = { actorId: context.actorId, keyId: context.keyId, survivorId: a.id, otherId: b.id };
+    // La migración no concede acceso a la API. Solo para este ensayo, el
+    // administrador concede SELECT/INSERT al login de prueba, nunca al rol general.
+    await expect(h.apiDb.query('SELECT id FROM audit.person_merge_evidence LIMIT 1'))
+      .rejects.toThrow(/permission denied/i);
+    await h.db.query('GRANT SELECT, INSERT ON audit.person_merge_evidence TO lexair_api_test');
+    try {
+      const stored = await withTransaction(h.apiDb, (client) => storeMergeEvidence(client, key, evidenceInput));
+      expect(stored.sizeBytes).toBe(captured.sizeBytes);
+      const storedRow = await h.db.query<{ ciphertext: Buffer; nonce: Buffer; auth_tag: Buffer }>(
+        'SELECT ciphertext, nonce, auth_tag FROM audit.person_merge_evidence WHERE id = $1', [stored.evidenceId]);
+      expect(storedRow.rows).toHaveLength(1);
+      expect(storedRow.rows[0]!.ciphertext.includes(Buffer.from('TST-D1'))).toBe(false);
+      expect(storedRow.rows[0]!.nonce).toHaveLength(12);
+      expect(storedRow.rows[0]!.auth_tag).toHaveLength(16);
+      expect(await loadMergeEvidence(h.apiDb, stored.evidenceId, key)).toBe(captured.json);
+      await expect(loadMergeEvidence(h.apiDb, stored.evidenceId, randomBytes(32))).rejects.toThrow('integridad');
+      await expect(h.apiDb.query('DELETE FROM audit.person_merge_evidence WHERE id = $1', [stored.evidenceId]))
+        .rejects.toThrow(/permission denied/i);
+      await expect(h.apiDb.query('UPDATE audit.person_merge_evidence SET key_id = $2 WHERE id = $1',
+        [stored.evidenceId, randomUUID()])).rejects.toThrow(/permission denied/i);
+      // Hasta un cambio administrativo de metadatos hace fallar la autenticación.
+      await h.db.query('UPDATE audit.person_merge_evidence SET key_id = $2 WHERE id = $1',
+        [stored.evidenceId, randomUUID()]);
+      await expect(loadMergeEvidence(h.apiDb, stored.evidenceId, key)).rejects.toThrow('integridad');
+      let rolledId = '';
+      await expect(withTransaction(h.apiDb, async (client) => {
+        rolledId = (await storeMergeEvidence(client, key, evidenceInput)).evidenceId;
+        throw new Error('fallo simulado después de guardar');
+      })).rejects.toThrow('fallo simulado');
+      const rolled = await h.db.query('SELECT 1 FROM audit.person_merge_evidence WHERE id = $1', [rolledId]);
+      expect(rolled.rowCount).toBe(0);
+
+    } finally {
+      await h.db.query('REVOKE ALL ON audit.person_merge_evidence FROM lexair_api_test');
+    }
 
     const after = await h.db.query<{ id: string; updated_at: Date; is_active: boolean }>(
       'SELECT id, updated_at, is_active FROM directory.persons WHERE id = ANY($1::uuid[])', [[a.id, b.id]]);

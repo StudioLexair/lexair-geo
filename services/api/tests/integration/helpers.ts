@@ -35,6 +35,8 @@ export async function setupHarness(): Promise<Harness> {
   // Grupos con nombre creados por pruebas anteriores (migración 0016): la
   // membresía ya se truncó arriba, así que se pueden borrar y repetir.
   await admin.query("DELETE FROM directory.person_groups WHERE code NOT IN ('A', 'B')");
+  // Solo datos sintéticos de la base de integración; la evidencia no se usa en producción.
+  await admin.query('TRUNCATE audit.person_merge_evidence');
   await admin.query('ALTER TABLE audit.audit_logs DISABLE TRIGGER audit_logs_append_only');
   await admin.query('TRUNCATE audit.audit_logs');
   await admin.query('ALTER TABLE audit.audit_logs ENABLE TRIGGER audit_logs_append_only');
@@ -57,6 +59,8 @@ export async function setupHarness(): Promise<Harness> {
       END IF; END $$`);
   await admin.query(`ALTER ROLE lexair_api_test PASSWORD '${apiPassword}'`);
   await admin.query('GRANT lexair_api TO lexair_api_test');
+  // Limpieza defensiva si una ejecución anterior de la prueba se interrumpió.
+  await admin.query('REVOKE ALL ON audit.person_merge_evidence FROM lexair_api_test');
   await admin.end();
   const apiUrl = new URL(url);
   apiUrl.username = 'lexair_api_test';

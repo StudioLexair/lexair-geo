@@ -5,6 +5,7 @@ import { decryptMergeEvidence, encryptMergeEvidence, type EncryptedEvidence } fr
 const context = {
   evidenceId: '00000000-0000-4000-8000-000000000001',
   actorId: '00000000-0000-4000-8000-000000000002',
+  keyId: '00000000-0000-4000-8000-000000000005',
   survivorId: '00000000-0000-4000-8000-000000000003',
   otherId: '00000000-0000-4000-8000-000000000004',
 };
@@ -37,6 +38,7 @@ describe('cifrado interno experimental de evidencias de fusión', () => {
     expect(() => decryptMergeEvidence(box, randomBytes(32), context)).toThrow('integridad');
     expect(() => decryptMergeEvidence(box, key, { ...context, actorId: context.evidenceId })).toThrow('integridad');
     expect(() => decryptMergeEvidence(box, key, { ...context, evidenceId: context.actorId })).toThrow('integridad');
+    expect(() => decryptMergeEvidence(box, key, { ...context, keyId: context.actorId })).toThrow('integridad');
     expect(() => decryptMergeEvidence(box, key, { ...context, survivorId: context.otherId,
       otherId: context.survivorId })).toThrow('integridad');
   });
@@ -47,7 +49,7 @@ describe('cifrado interno experimental de evidencias de fusión', () => {
     expect(() => encryptMergeEvidence('{}', Buffer.alloc(16), context)).toThrow('Clave');
     expect(() => encryptMergeEvidence('', key, context)).toThrow('Tamaño');
     expect(() => encryptMergeEvidence('{}', key, { ...context, otherId: context.survivorId })).toThrow();
-    expect(() => decryptMergeEvidence({ ...box, version: 2 } as unknown as EncryptedEvidence, key, context))
+    expect(() => decryptMergeEvidence({ ...box, version: 1 } as unknown as EncryptedEvidence, key, context))
       .toThrow('Formato');
     expect(() => decryptMergeEvidence({ ...box, tag: box.tag + '=' }, key, context)).toThrow('Formato');
     expect(() => decryptMergeEvidence({ ...box, nonce: 'a' }, key, context)).toThrow('Formato');

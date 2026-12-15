@@ -36,6 +36,10 @@ En `1169b1f` el saneador de auditoría se amplió a estructuras anidadas: elimin
 
 En el código `0135daa` se añadió una captura interna experimental de las dos fichas y relaciones para estudiar la futura recuperación, sin exposición por API ni persistencia. Captura también bytes de fotos, geometrías y pases cruzados; los datos son sensibles y la captura original queda en claro en memoria. CI `49579217259` y PostGIS `49579221037` pasaron. Después se añadió una primitiva experimental de cifrado autenticado: en `1c04fb2` pasaron CI `49581034251` y PostGIS `49581038778`, sin almacenamiento ni gestión de claves. **No es un respaldo ni existe restauración**. Ver límites y responsabilidades en `VIG-09_FASE_2_DISENO.md`.
 
+## Avance local pendiente de verificación
+
+Se ha preparado almacenamiento interno experimental de evidencia cifrada con migración cerrada por defecto al rol de API y pruebas unitarias con base simulada. Pasaron localmente 67 unitarias, tipos, lint y build. La migración y los ensayos de permisos, alteración y rollback están **pendientes de ejecución en PostGIS real**; los cambios no tienen CI remoto en esta sesión. El formato experimental de cifrado cambia de 1 a 2 y autentica también el identificador de clave. No existe gestión de claves ni restauración y la fusión continúa deshabilitada; detalles en `VIG-09_FASE_2_DISENO.md`.
+
 ## Pendientes priorizados
 
 1. **Seguridad P0:** sustituir `trust` de PostgreSQL, definir secretos y privilegios, restringir API y firewall y ofrecer TLS verificable para clientes. Probar en red aislada con datos ficticios.
