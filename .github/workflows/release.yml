@@ -1,5 +1,5 @@
 # LEXAIR GEO · Publicación: SOLO con etiqueta vX.Y.Z o ejecución manual autorizada.
-# Crea un borrador de Release en este repositorio privado (sin despliegue público).
+# Crea un borrador de Release en este repositorio público; publicarlo requiere revisión.
 # Los mapas MBTiles y el catálogo NO se incluyen (se generan fuera de git; ver docs/MAP_DATA.md).
 name: release
 on:
@@ -90,10 +90,15 @@ jobs:
           tag_name: v${{ needs.meta.outputs.version }}
           name: VIGÍA (Lexair Geo) ${{ needs.meta.outputs.version }}
           draft: true
-          prerelease: false
+          prerelease: true
           files: artifacts/*
           body: |
-            Borrador generado por CI. Revise y pruebe antes de publicar internamente.
+            Versión preliminar para pruebas con datos ficticios en una red aislada.
+            No apta para producción: PostgreSQL local utiliza trust y no se ha
+            validado TLS ni la recuperación de respaldos en el equipo de destino.
+            La fusión de duplicados no está habilitada. Antes de actualizar, haga
+            una copia independiente: no se ha demostrado la actualización desde
+            0.7.0 intacta. Ver docs/ESTADO_DESARROLLO.md en el código de esta versión.
 
             Contenido: instaladores Windows (Vigia-{versión}-Cliente-x64.exe,
             Vigia-{versión}-Servidor-x64.exe y Vigia-{versión}-TodoEnUno-x64.exe),

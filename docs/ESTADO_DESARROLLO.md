@@ -4,9 +4,9 @@ Documento de continuidad: resume lo revisado en el repositorio y las evidencias 
 
 ## Punto de partida
 
-- Línea verificada: **0.8.6+14**, con tablero de calidad y detector de duplicados en modo informe. La comparación preliminar posterior y el ajuste de permisos están en desarrollo sobre `feat/fusion-duplicados-087`, sin publicación nueva.
-- Verificación de 0.8.6 (código `b4699e5`): CI `49553756011`, PostGIS `49553413577` y Windows `49553752019` correctos en GitHub Actions; no equivalen a pruebas en los equipos finales.
-- La única release publicada desde el punto de partida sigue siendo la de prueba `v0.8.0`; no crear releases ni etiquetas nuevas sin autorización.
+- Candidata actual: **0.8.7+15**, con tablero de calidad, informe de duplicados, comparación preliminar y ajuste de permisos en `feat/fusion-duplicados-087`. Su compilación y verificación se deben comprobar para el commit exacto.
+- Verificación anterior de 0.8.6 (código `b4699e5`): CI `49553756011`, PostGIS `49553413577` y Windows `49553752019` correctos en GitHub Actions; no equivalen a pruebas en los equipos finales.
+- El usuario autorizó preparar una **pre-release 0.8.7 para pruebas**. La 0.8.0 era la última release publicada al preparar este documento; consultar el estado de la release 0.8.7 y sus activos antes de considerarla publicada.
 - **No apto para producción**: usar únicamente datos ficticios en entorno aislado hasta resolver seguridad y validación.
 
 ## Hecho o corregido en la línea verificada
