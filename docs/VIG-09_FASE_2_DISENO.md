@@ -1,0 +1,35 @@
+# VIG-09 · Fase 2: fusión asistida — diseño en revisión
+
+**Estado: no habilitada.** La versión 0.8.6 únicamente informa de posibles duplicados. Este documento inicia la siguiente fase; no representa una fusión ya implementada o probada. No ejecutar el borrador de implementación guardado fuera del repositorio sin corregir y verificar los riesgos identificados.
+
+## Resultado buscado
+
+Desde el informe de parejas, un usuario autorizado revisa ambas fichas, elige la superviviente, revisa una vista previa de datos y conflictos y confirma con un motivo obligatorio. El servidor vuelve a validar permisos, estado y versión de la vista previa, aplica todos los cambios en una transacción y registra la operación. La ficha absorbida se desactiva y se conserva su trazabilidad; las búsquedas y fichas muestran coherentemente el resultado.
+
+## Reglas que deben resolverse antes de habilitar escritura
+
+1. **Sin pérdida de datos:** inventariar todos los campos y relaciones, incluidos nombres, códigos, consentimiento, fuente, retención, notas y los metadatos de creación/verificación. Los valores diferentes deben aparecer como conflictos; no basta con rellenar campos vacíos. No afirmar reversibilidad sin guardar evidencia suficiente y probar una restauración.
+2. **Foto y ubicación:** cada tabla admite una sola fila por persona. Si ambas fichas las tienen, conservar ambas en un historial protegido o bloquear la fusión hasta una resolución explícita que no descarte ninguna. No exponer coordenadas a roles no autorizados; respetar permisos específicos de ubicación y foto.
+3. **Internos y pases:** `passes.intern_id` referencia a `inmates.person_id`; cambiar el identificador de un interno referenciado puede fallar y existen casos en que ambas fichas tienen interno. Diseñar una secuencia que mantenga las claves foráneas, preserve campos y pases de ambos, y bloquee conflictos no resueltos. Probarlos con PostGIS real.
+4. **Membresías y zonas:** unir sin duplicar conservando procedencia. Una persona visible puede tener grupos que el usuario no ve; no trasladar grupos ocultos ni hacerlos visibles inadvertidamente. Definir autorización explícita sobre **todos** los recursos afectados.
+5. **Vista previa consistente:** calcular en el servidor los campos, conflictos, grupos, fotos, ubicaciones, zonas, internos y pases afectados. Entregar un token o versión ligada a ambas fichas y sus dependencias. Al confirmar, bloquear filas en orden estable y volver a comprobar versiones, permisos y estado; si algo cambió, cancelar y pedir nueva vista previa. Una vista previa en el cliente basada en datos parciales no es suficiente.
+6. **Auditoría y recuperación:** registrar identificadores, motivo, usuario, fecha, decisiones, versiones y resumen no sensible; no incluir coordenadas ni secretos. El saneador actual elimina claves que contienen `pass`, por lo que hay que elegir nombres de auditoría permitidos y comprobarlos. Diseñar y probar un mecanismo de reversión completo; un mero puntero a la ficha superviviente no revierte relaciones transferidas.
+7. **Ciclo de vida:** impedir auto-fusión, fusiones repetidas, cadenas/ciclos y reactivación inconsistente de una ficha absorbida. Definir el comportamiento para referencias externas y búsquedas por códigos anteriores.
+
+## Incidencias detectadas en el primer borrador
+
+- Cambiar la clave del interno directamente puede violar la FK de los pases; la consulta propuesta tampoco trasladaba todos los casos de pases.
+- La regla de «mantener la foto/ubicación superviviente» dejaba las otras asociadas a una ficha inactiva, sin una vista clara ni una política de recuperación; no equivale a una fusión sin pérdida.
+- Copiar todas las membresías con solo comprobar visibilidad de ambas fichas podría ampliar acceso a datos de grupos no autorizados.
+- La vista previa del cliente no incluía información completa y su texto afirmaba que todos los pases se trasladaban. Tampoco había control de concurrencia sobre dependencias.
+- El motivo era opcional y el puntero `merged_into` no bastaba para revertir la operación. El endpoint de escritura y su botón se retiraron del código activo; se conserva un borrador fuera del repositorio solo como referencia de trabajo.
+
+## Plan y pruebas mínimas de aceptación
+
+1. Acordar y documentar permisos y resolución de conflictos; crear esquema de historial y trazabilidad con migración y estrategia de rollback.
+2. Implementar vista previa de solo lectura, autorizada, sin revelar datos protegidos; probar ausencia de efectos laterales y cambios concurrentes.
+3. Implementar confirmación transaccional atómica con motivo obligatorio, token vigente, bloqueos, auditoría y gestión explícita de conflictos.
+4. Probar en PostgreSQL/PostGIS real: dos fotos/ubicaciones/internos; pases en ambos lados; grupos ocultos; operaciones concurrentes; fallo intermedio y rollback; reintento; usuario sin permisos; relaciones sin pérdida; integridad y restauración.
+5. Añadir UI y pruebas de selección, vista previa completa, cancelación, errores y confirmación. Ejecutar CI, integración y build/captura Windows sobre el commit final.
+
+Hasta superar estos pasos, la fusión debe permanecer deshabilitada. No hay release ni etiqueta nueva autorizada.
