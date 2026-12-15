@@ -43,7 +43,7 @@ El almacenamiento interno experimental de evidencia cifrada tiene una migración
 
 ## Continuación posterior a 0.8.7
 
-En la rama de desarrollo se amplía la comparación preliminar: clasifica valores visibles como iguales, ausentes, solo en A/B o diferentes, y permite filtrar campos por revisar. Es comparación exacta y parcial, sin normalizar ni resolver conflictos; no cambia ni fusiona fichas. Localmente pasaron 69 unitarias API y tres pruebas de la pantalla de calidad, además de lint, tipos, build API y análisis Flutter. CI, PostGIS y build Windows de este cambio requieren confirmación. La release 0.8.7 publicada **no incluye** esta mejora posterior.
+En la rama de desarrollo se amplía la comparación preliminar: clasifica valores visibles como iguales, ausentes, solo en A/B o diferentes, y permite filtrar campos por revisar. Es comparación exacta y parcial, sin normalizar ni resolver conflictos; no cambia ni fusiona fichas. Para el código `3c4fa4e` pasaron 69 unitarias API, tres pruebas de la pantalla de calidad, lint, tipos, build API y análisis Flutter; también CI `49598237238` y PostGIS `49598241494`. El build Windows `49598245539` estaba en curso al redactar. Se amplió y aprobó localmente un ensayo del filtro con diagnóstico en pantalla pequeña; no es prueba visual en Windows. La release 0.8.7 publicada **no incluye** esta mejora posterior.
 
 ## Pendientes priorizados
 

@@ -102,6 +102,16 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final fake = FakeApi();
+    fake.routes['GET /quality/duplicates/review'] = (_) => http.Response(jsonEncode({
+      'canMerge': false, 'complete': false, 'reviewFlags': [], 'plan': null,
+      'fields': [
+        {'field': 'phone', 'a': '555', 'b': null, 'different': true, 'comparison': 'only-a'},
+      ],
+      'a': {'hasPhoto': false, 'hasLocation': false, 'hasInmate': false,
+        'zoneCount': 0, 'relatedPassCount': 0},
+      'b': {'hasPhoto': false, 'hasLocation': false, 'hasInmate': false,
+        'zoneCount': 0, 'relatedPassCount': 0},
+    }), 200, headers: {'content-type': 'application/json'});
     final pair = DuplicatePair(score: 90, reasons: const [],
       a: Person.fromJson(_personJson('p-1', 'TST-D1', 'María Pérez')),
       b: Person.fromJson(_personJson('p-2', 'TST-D2', 'Maria Perez')));
@@ -112,6 +122,13 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('quality-simulate-b')));
     await tester.tap(find.byKey(const Key('quality-simulate-b')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('quality-server-review')));
+    await tester.tap(find.byKey(const Key('quality-server-review')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('quality-review-only-differences')));
+    await tester.tap(find.byKey(const Key('quality-review-only-differences')));
+    await tester.pump();
+    expect(find.text('Solo A tiene dato'), findsOneWidget);
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('quality-compare-close')), findsOneWidget);
   });
