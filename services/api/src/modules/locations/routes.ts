@@ -4,11 +4,12 @@ import { withTransaction } from '../../db/pool.js';
 import { notFound } from '../../lib/errors.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
-import { toPersonDto } from '../persons/dto.js';
-import { findPersonById } from '../persons/repo.js';
+import { buildPage } from '../../lib/pagination.js';
+import { PERSON_JOINS, PERSON_VISIBLE, toPersonDto } from '../persons/dto.js';
+import { COUNT_CAP, findPersonById, searchVerificationQueue } from '../persons/repo.js';
 import { visibilityFor } from '../persons/routes.js';
-import { LocationInput, VerifyBody } from '../persons/schemas.js';
-import { upsertLocation, verifyLocation } from './location-service.js';
+import { LocationInput, VerificationQueueQuery, VerifyBatchBody, VerifyBody } from '../persons/schemas.js';
+import { upsertLocation, verifyLocation, verifyLocationsBatch } from './location-service.js';
 
 const IdParams = z.object({ id: z.uuid() });
 
@@ -42,14 +43,50 @@ export async function locationRoutes(app: FastifyInstance): Promise<void> {
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     await withTransaction(ctx.db, async (c) => {
-      const ok = await verifyLocation(c, id, user.id, body.status, body.precisionLevel);
+      const ok = await verifyLocation(c, id, user.id, body.status, body.precisionLevel, body.reason);
       if (!ok) throw notFound('La persona no tiene ubicación registrada');
       await writeAudit(c, req, {
         action: 'location.verify', entityType: 'person', entityId: id,
-        details: { status: body.status, precisionLevel: body.precisionLevel },
+        details: { status: body.status, precisionLevel: body.precisionLevel,
+          ...(body.reason ? { reason: body.reason } : {}) },
       });
     });
     return toPersonDto((await findPersonById(ctx.db, id, v))!, user);
+  });
+
+  /** Cola de verificación (VIG-10): pendientes/rechazadas visibles, lo más antiguo primero. */
+  app.get('/locations/verification-queue', { preHandler: guard('locations.verify') }, async (req) => {
+    const q = VerificationQueueQuery.parse(req.query);
+    const v = visibilityFor(ctx, req);
+    const { rows, total, pending, rejected } = await searchVerificationQueue(ctx.db, q, v);
+    const user = requireUser(req);
+    return { ...buildPage(rows.map((r) => toPersonDto(r, user)), q, total, COUNT_CAP), pending, rejected };
+  });
+
+  /** Verificación o rechazo en bloque (VIG-10/VIG-16): lote auditable persona a persona. */
+  app.post('/locations/verify-batch', { preHandler: guard('locations.verify') }, async (req) => {
+    const body = VerifyBatchBody.parse(req.body);
+    const user = requireUser(req);
+    const v = visibilityFor(ctx, req);
+    const uniqueIds = [...new Set(body.ids)];
+    const result = await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<{ id: string }>(
+        `SELECT p.id ${PERSON_JOINS} WHERE p.id = ANY($3::uuid[]) AND ${PERSON_VISIBLE}`,
+        [v.groupIds, v.restricted, uniqueIds],
+      );
+      const visibleIds = rows.map((r) => r.id);
+      const updatedIds = await verifyLocationsBatch(c, visibleIds, user.id, body.status,
+        body.precisionLevel, body.reason);
+      for (const updatedId of updatedIds) {
+        await writeAudit(c, req, {
+          action: 'location.verify', entityType: 'person', entityId: updatedId,
+          details: { status: body.status, precisionLevel: body.precisionLevel, batch: true,
+            ...(body.reason ? { reason: body.reason } : {}) },
+        });
+      }
+      return updatedIds;
+    });
+    return { updated: result.length, skipped: uniqueIds.length - result.length, ids: result };
   });
 
   app.delete('/persons/:id/location', { preHandler: guard('locations.write') }, async (req) => {

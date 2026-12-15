@@ -17,6 +17,7 @@ import 'person.dart';
 import 'person_form_dialog.dart';
 import 'photo_cache.dart';
 import 'proximity_section.dart';
+import 'verification_queue_panel.dart';
 
 /// Ficha de la persona seleccionada: cabecera con identidad y grupos,
 /// datos personales en campos claros (nombres, apellidos, código,
@@ -171,6 +172,21 @@ class PersonDetailPanel extends StatelessWidget {
                 label: const Text('Verificar'),
                 onPressed: () => _act(context, () => ws.persons.verifyLocation(p.id), 'Ubicación verificada'),
               ),
+            if (can('locations.verify') && loc != null && loc.validationStatus != 'rejected')
+              TextButton.icon(
+                key: const Key('detail-reject-location'),
+                icon: const Icon(Icons.cancel_outlined, size: 18),
+                label: const Text('Rechazar'),
+                onPressed: () async {
+                  final reason = await showVerificationRejectReasonDialog(context);
+                  if (reason == null || !context.mounted) return;
+                  await _act(
+                      context,
+                      () => ws.persons
+                          .verifyLocation(p.id, status: 'rejected', reason: reason),
+                      'Ubicación rechazada');
+                },
+              ),
             if (can('persons.write'))
               TextButton(
                 onPressed: () => _act(context, () => ws.persons.setActive(p.id, !p.isActive),
@@ -317,7 +333,54 @@ class PersonDetailPanel extends StatelessWidget {
             value: Labels.of(Labels.coordSource, l.coordSource)),
         _Field(icon: Icons.update_outlined, label: 'Actualizada',
             value: _fmtDate(l.updatedAt)),
+        if (l.geocodeConfidence != null)
+          _Field(
+            icon: Icons.gps_not_fixed_outlined,
+            label: 'Confianza',
+            value: '${(l.geocodeConfidence! * 100).round()} % (dirección automática)',
+          ),
       ]),
+      if (l.verifiedAt != null) ...[
+        const SizedBox(height: 8),
+        Container(
+          key: const Key('detail-verification-info'),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: l.validationStatus == 'validated'
+                ? LexairColors.ok.withValues(alpha: 0.08)
+                : LexairColors.danger.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: l.validationStatus == 'validated'
+                    ? LexairColors.ok.withValues(alpha: 0.4)
+                    : LexairColors.danger.withValues(alpha: 0.4)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(l.validationStatus == 'validated' ? Icons.verified : Icons.cancel_outlined,
+                  size: 16,
+                  color: l.validationStatus == 'validated'
+                      ? LexairColors.ok
+                      : LexairColors.danger),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${l.validationStatus == 'validated' ? 'Verificada' : 'Rechazada'} por '
+                  '${l.verifiedBy ?? '—'} · ${_fmtDate(l.verifiedAt)}',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ]),
+            if (l.verificationReason != null && l.verificationReason!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Motivo: ${l.verificationReason}',
+                    key: const Key('detail-verification-reason'),
+                    style: const TextStyle(fontSize: 12)),
+              ),
+          ]),
+        ),
+      ],
     ]);
   }
 
@@ -618,11 +681,13 @@ class _Field extends StatelessWidget {
             Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 12, color: LexairColors.muted),
               const SizedBox(width: 4),
-              Text(
-                label.toUpperCase(),
-                style: const TextStyle(
-                    fontSize: 10, fontWeight: FontWeight.w600, color: LexairColors.muted,
-                    letterSpacing: 0.4),
+              Flexible(
+                child: Text(
+                  label.toUpperCase(),
+                  style: const TextStyle(
+                      fontSize: 10, fontWeight: FontWeight.w600, color: LexairColors.muted,
+                      letterSpacing: 0.4),
+                ),
               ),
             ]),
             const SizedBox(height: 3),

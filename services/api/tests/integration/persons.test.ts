@@ -131,6 +131,73 @@ describe.skipIf(!integrationEnabled)('personas y grupos', () => {
     expect(ok.json().location.validationStatus).toBe('validated');
   });
 
+  it('la cola de verificación lista pendientes y exige el permiso', async () => {
+    for (const code of ['TST-Q1', 'TST-Q2']) {
+      const res = await post(h.tokens.admin!, base(code, ['B'], {
+        location: { ...ORIGIN, coordSource: 'map_pick', precisionLevel: 'high',
+          addressGranularity: 'dwelling', addressText: `Dirección ${code}` } }));
+      expect(res.statusCode).toBe(201);
+    }
+    const denied = await h.app.inject({ method: 'GET', url: '/api/v1/locations/verification-queue',
+      headers: auth(h.tokens.operator!) });
+    expect(denied.statusCode).toBe(403);
+    const res = await h.app.inject({ method: 'GET', url: '/api/v1/locations/verification-queue?status=pending',
+      headers: auth(h.tokens.admin!) });
+    expect(res.statusCode).toBe(200);
+    const codes = (res.json().items as Array<{ code: string }>).map((p) => p.code);
+    expect(codes).toContain('TST-Q1');
+    expect(codes).toContain('TST-Q2');
+    expect(res.json().pending).toBeGreaterThanOrEqual(2);
+    expect(typeof res.json().rejected).toBe('number');
+  });
+
+  it('el lote verifica, omite ids desconocidos, audita y el rechazo en lote exige motivo', async () => {
+    const queue = await h.app.inject({ method: 'GET',
+      url: '/api/v1/locations/verification-queue?status=pending', headers: auth(h.tokens.admin!) });
+    const items = queue.json().items as Array<{ id: string; code: string }>;
+    const id1 = items.find((p) => p.code === 'TST-Q1')!.id;
+    const id2 = items.find((p) => p.code === 'TST-Q2')!.id;
+
+    const noReason = await h.app.inject({ method: 'POST', url: '/api/v1/locations/verify-batch',
+      headers: auth(h.tokens.admin!), payload: { ids: [id1], status: 'rejected' } });
+    expect(noReason.statusCode).toBe(400);
+
+    const res = await h.app.inject({ method: 'POST', url: '/api/v1/locations/verify-batch',
+      headers: auth(h.tokens.admin!), payload: {
+        ids: [id1, id2, '00000000-0000-4000-8000-000000000099'],
+        status: 'validated', reason: 'Revisada en campo' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ updated: 2, skipped: 1 });
+
+    const person = await h.app.inject({ method: 'GET', url: `/api/v1/persons/${id1}`,
+      headers: auth(h.tokens.admin!) });
+    expect(person.json().location.validationStatus).toBe('validated');
+    expect(person.json().location.verifiedBy).toBe('Prueba admin');
+    expect(person.json().location.verificationReason).toBe('Revisada en campo');
+    expect(person.json().location.verifiedAt).toBeTruthy();
+
+    const audit = await h.db.query(
+      "SELECT count(*)::int AS n FROM audit.audit_logs WHERE action = 'location.verify' AND entity_id = ANY($1::uuid[])",
+      [[id1, id2]]);
+    expect(audit.rows[0].n).toBe(2);
+
+    // Rechazo individual con motivo: aparece en la cola de rechazadas.
+    const created = await post(h.tokens.admin!, base('TST-Q3', ['B'], {
+      location: { ...ORIGIN, coordSource: 'geocoded_address', precisionLevel: 'approximate',
+        addressGranularity: 'street', addressText: 'Calle sintética de TST-Q3' } }));
+    expect(created.statusCode).toBe(201);
+    const rejected = await h.app.inject({ method: 'POST',
+      url: `/api/v1/persons/${created.json().id}/location/verify`, headers: auth(h.tokens.admin!),
+      payload: { status: 'rejected', reason: 'Pin en otra manzana' } });
+    expect(rejected.statusCode).toBe(200);
+    expect(rejected.json().location.verificationReason).toBe('Pin en otra manzana');
+    const queueRejected = await h.app.inject({ method: 'GET',
+      url: '/api/v1/locations/verification-queue?status=rejected', headers: auth(h.tokens.admin!) });
+    const codes = (queueRejected.json().items as Array<{ code: string }>).map((p) => p.code);
+    expect(codes).toContain('TST-Q3');
+    expect(queueRejected.json().rejected).toBeGreaterThanOrEqual(1);
+  });
+
   it('exporta CSV autorizado y lo audita', async () => {
     const denied = await h.app.inject({ method: 'GET', url: '/api/v1/exports/persons.csv', headers: auth(h.tokens.operator!) });
     expect(denied.statusCode).toBe(403);

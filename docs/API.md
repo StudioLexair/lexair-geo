@@ -27,13 +27,17 @@ Mientras `mustChangePassword` sea verdadero, el resto de rutas responden 403.
 | `POST /persons/:id/deactivate` · `/reactivate` | `persons.write` |
 | `PUT /persons/:id/groups` `{groups: ["A","B"]}` | `groups.manage` |
 | `PUT /persons/:id/location` · `DELETE …/location` | `locations.write` |
-| `POST /persons/:id/location/verify` | `locations.verify` |
+| `POST /persons/:id/location/verify` `{status, precisionLevel, reason?}` | `locations.verify` |
+| `GET /locations/verification-queue?status=pending\|rejected&municipalityId&coordSource&maxConfidence&q&page&pageSize` → página de personas + `{pending, rejected}` (lo más antiguo primero) | `locations.verify` |
+| `POST /locations/verify-batch` `{ids[≤100], status, precisionLevel, reason?}` → `{updated, skipped, ids}` (rechazo en lote exige `reason`; cada persona queda auditada) | `locations.verify` |
 | `GET /groups` | `persons.read` |
 
 Visibilidad aplicada en el servidor:
 
 - Sin `locations.exact.read` no se devuelven coordenadas, dirección, teléfono ni
   notas; las distancias se redondean a 50 m.
+- `verifiedAt`/`verifiedBy`/`verificationReason` de la ubicación solo viajan con
+  `locations.verify`; el resto ve el estado (`validationStatus`) sin nombres.
 - Personas marcadas como restringidas solo para roles de rango ≥ 80.
 - Cada usuario solo ve los grupos que su rol permite.
 

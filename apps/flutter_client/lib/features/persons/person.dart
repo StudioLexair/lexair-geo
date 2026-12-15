@@ -15,6 +15,10 @@ class PersonLocation {
     this.localityId,
     this.locality,
     this.updatedAt,
+    this.geocodeConfidence,
+    this.verifiedAt,
+    this.verifiedBy,
+    this.verificationReason,
   });
 
   final String precisionLevel;
@@ -30,6 +34,14 @@ class PersonLocation {
   final int? localityId;
   final String? locality;
   final String? updatedAt;
+
+  /// Confianza 0–1 de la geocodificación inversa automática, si la hubo.
+  final double? geocodeConfidence;
+
+  /// Quién verificó/rechazó y cuándo (solo con `locations.verify`).
+  final String? verifiedAt;
+  final String? verifiedBy;
+  final String? verificationReason;
 
   /// Solo existe si el usuario tiene permiso de ubicación exacta.
   LatLng? get point => lat != null && lon != null ? LatLng(lat!, lon!) : null;
@@ -48,6 +60,10 @@ class PersonLocation {
     localityId: j['localityId'] as int?,
     locality: j['locality'] as String?,
     updatedAt: j['updatedAt'] as String?,
+    geocodeConfidence: (j['geocodeConfidence'] as num?)?.toDouble(),
+    verifiedAt: j['verifiedAt'] as String?,
+    verifiedBy: j['verifiedBy'] as String?,
+    verificationReason: j['verificationReason'] as String?,
   );
 }
 

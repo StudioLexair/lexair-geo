@@ -14,6 +14,21 @@ class NearbyResult {
   final bool distancesRounded;
 }
 
+/// Página de la cola de verificación con los conteos de ambos estados.
+class VerificationQueuePage {
+  const VerificationQueuePage({required this.page, required this.pending, required this.rejected});
+  final PageResult<Person> page;
+  final int pending;
+  final int rejected;
+}
+
+/// Resultado de verificar/rechazar en lote.
+class VerifyBatchResult {
+  const VerifyBatchResult({required this.updated, required this.skipped});
+  final int updated;
+  final int skipped;
+}
+
 class RadiusOptions {
   const RadiusOptions({required this.presets, required this.customAllowed, required this.maxCustom});
   final List<int> presets;
@@ -88,9 +103,54 @@ class PersonsRepository {
       Person.fromJson(await _api.putJson('/persons/$id/location', body));
 
   Future<Person> verifyLocation(String id, {String status = 'validated',
-      String precision = 'exact_verified'}) async =>
-      Person.fromJson(await _api.postJson('/persons/$id/location/verify',
-          {'status': status, 'precisionLevel': precision}));
+      String precision = 'exact_verified', String? reason}) async =>
+      Person.fromJson(await _api.postJson('/persons/$id/location/verify', {
+        'status': status,
+        'precisionLevel': precision,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      }));
+
+  /// Cola de verificación (VIG-10): pendientes o rechazadas, lo más antiguo
+  /// primero. Requiere `locations.verify`.
+  Future<VerificationQueuePage> verificationQueue({
+    String status = 'pending',
+    int? municipalityId,
+    String? coordSource,
+    double? maxConfidence,
+    String? q,
+    int page = 1,
+    int pageSize = 50,
+  }) async {
+    final j = await _api.getJson('/locations/verification-queue', {
+      'status': status,
+      'municipalityId': municipalityId,
+      'coordSource': coordSource,
+      'maxConfidence': maxConfidence,
+      'q': q,
+      'page': page,
+      'pageSize': pageSize,
+    });
+    return VerificationQueuePage(
+      page: PageResult.fromJson(j, Person.fromJson),
+      pending: (j['pending'] as num?)?.toInt() ?? 0,
+      rejected: (j['rejected'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Verifica o rechaza en bloque (máx. 100 por envío, VIG-10/VIG-16).
+  Future<VerifyBatchResult> verifyBatch(List<String> ids,
+      {String status = 'validated', String precision = 'exact_verified', String? reason}) async {
+    final j = await _api.postJson('/locations/verify-batch', {
+      'ids': ids,
+      'status': status,
+      'precisionLevel': precision,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    return VerifyBatchResult(
+      updated: (j['updated'] as num?)?.toInt() ?? 0,
+      skipped: (j['skipped'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   Future<RadiusOptions> radii() async {
     final j = await _api.getJson('/proximity/radii');

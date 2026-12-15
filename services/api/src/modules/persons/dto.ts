@@ -31,6 +31,10 @@ export type PersonRow = {
   municipality: string | null;
   locality_id: number | null;
   locality: string | null;
+  geocode_confidence: string | null;
+  verified_at: Date | null;
+  verified_by: string | null;
+  verification_reason: string | null;
   distance_m?: number;
   score?: number;
   total?: number;
@@ -48,14 +52,16 @@ export const PERSON_SELECT = `
          ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon, l.address_text,
          l.precision_level, l.validation_status, l.address_granularity, l.coord_source,
          l.updated_at AS loc_updated_at, l.municipality_id, mu.name AS municipality,
-         l.locality_id, lo.name AS locality`;
+         l.locality_id, lo.name AS locality, l.geocode_confidence,
+         l.verified_at, vu.display_name AS verified_by, l.verification_reason`;
 
 export const PERSON_JOINS = `
   FROM directory.persons p
   LEFT JOIN geo.person_locations l ON l.person_id = p.id
   LEFT JOIN directory.person_photos pp ON pp.person_id = p.id
   LEFT JOIN geo.municipalities mu ON mu.id = l.municipality_id
-  LEFT JOIN geo.localities lo ON lo.id = l.locality_id`;
+  LEFT JOIN geo.localities lo ON lo.id = l.locality_id
+  LEFT JOIN identity.users vu ON vu.id = l.verified_by`;
 
 /** Visible si pertenece a algún grupo permitido y respeta la visibilidad. */
 export const PERSON_VISIBLE = `
@@ -65,6 +71,9 @@ export const PERSON_VISIBLE = `
 
 export function toPersonDto(r: PersonRow, user: AuthUser) {
   const exact = user.permissions.has('locations.exact.read');
+  // Quién verificó/rechazó y con qué motivo solo importa a quien trabaja
+  // la verificación; el resto ve el estado validado/pendiente sin nombres.
+  const canVerify = user.permissions.has('locations.verify');
   const location = r.precision_level
     ? {
         precisionLevel: r.precision_level,
@@ -76,6 +85,10 @@ export function toPersonDto(r: PersonRow, user: AuthUser) {
         municipality: r.municipality,
         localityId: r.locality_id,
         locality: r.locality,
+        geocodeConfidence: r.geocode_confidence === null ? null : Number(r.geocode_confidence),
+        verifiedAt: canVerify ? (r.verified_at?.toISOString() ?? null) : null,
+        verifiedBy: canVerify ? r.verified_by : null,
+        verificationReason: canVerify ? r.verification_reason : null,
         exact: exact,
         lat: exact ? r.lat : null,
         lon: exact ? r.lon : null,

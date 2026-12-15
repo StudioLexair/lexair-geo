@@ -17,7 +17,7 @@ import '../zones/zones_repository.dart';
 import 'map_repository.dart';
 import 'map_drawing.dart';
 
-enum ToolTab { persons, addresses, zones }
+enum ToolTab { persons, addresses, zones, verification }
 
 /// Estado del espacio de trabajo GIS: estilo de mapa, capas (personas, zonas
 /// dibujadas, pases activos, personal), persona/zona seleccionada,

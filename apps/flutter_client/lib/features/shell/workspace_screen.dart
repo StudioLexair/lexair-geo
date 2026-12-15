@@ -8,6 +8,7 @@ import '../geocoding/address_search_panel.dart';
 import '../map/map_view.dart';
 import '../map/workspace_controller.dart';
 import '../persons/person_search_panel.dart';
+import '../persons/verification_queue_panel.dart';
 import '../zones/zone_list_panel.dart';
 
 /// Espacio de trabajo GIS: panel de herramientas a la izquierda y mapa.
@@ -54,7 +55,7 @@ class WorkspaceScreen extends StatelessWidget {
             const SizedBox(height: 8),
             IconButton(
               key: const Key('panel-expand'),
-              tooltip: 'Mostrar panel de Personas, Direcciones y Zonas',
+              tooltip: 'Mostrar panel de Personas, Direcciones, Zonas y Verificar',
               icon: const Icon(Icons.chevron_right),
               onPressed: () => ws.setPanelCollapsed(false),
             ),
@@ -131,6 +132,7 @@ class WorkspaceScreen extends StatelessWidget {
                         PersonSearchPanel(),
                         AddressSearchPanel(),
                         ZoneListPanel(),
+                        VerificationQueuePanel(),
                       ],
                     )
                   : const Center(child: Text('Su rol no permite consultar personas.')),

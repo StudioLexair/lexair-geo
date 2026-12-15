@@ -79,4 +79,37 @@ export const NearbyQuery = PaginationQuery.extend({
 export const VerifyBody = z.object({
   precisionLevel: z.enum(PRECISION_LEVELS).default('exact_verified'),
   status: z.enum(['validated', 'rejected']).default('validated'),
+  /** Motivo breve de la verificación o el rechazo (visible en la ficha). */
+  reason: z.string().trim().max(300).optional(),
 });
+export type VerifyBody = z.infer<typeof VerifyBody>;
+
+/** Lote de la cola de verificación: como mucho 100 ubicaciones por envío. */
+export const VerifyBatchBody = z
+  .object({
+    ids: z.array(z.uuid()).min(1).max(100),
+    precisionLevel: z.enum(PRECISION_LEVELS).default('exact_verified'),
+    status: z.enum(['validated', 'rejected']).default('validated'),
+    reason: z.string().trim().max(300).optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.status === 'rejected' && !(b.reason && b.reason.length > 0)) {
+      ctx.addIssue({
+        code: 'custom', path: ['reason'],
+        message: 'Para rechazar en lote hace falta un motivo',
+      });
+    }
+  });
+export type VerifyBatchBody = z.infer<typeof VerifyBatchBody>;
+
+/** Filtros de la cola de verificación (lo más antiguo primero). */
+export const VerificationQueueQuery = PaginationQuery.extend({
+  status: z.enum(['pending', 'rejected']).default('pending'),
+  municipalityId: z.coerce.number().int().positive().optional(),
+  coordSource: z.enum(COORD_SOURCES).optional(),
+  /** Solo confianza calculada hasta este valor (las manuales sin
+   *  confianza también entran: no tienen a qué aferrarse). */
+  maxConfidence: z.coerce.number().min(0).max(1).optional(),
+  q: z.string().trim().max(160).optional(),
+});
+export type VerificationQueueQuery = z.infer<typeof VerificationQueueQuery>;

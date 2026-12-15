@@ -98,6 +98,77 @@ export async function searchPersons(
   return { rows, total };
 }
 
+export type VerificationQueueFilters = Pagination & {
+  status: 'pending' | 'rejected';
+  municipalityId?: number | undefined;
+  coordSource?: string | undefined;
+  maxConfidence?: number | undefined;
+  q?: string | undefined;
+};
+
+/**
+ * Cola de verificación (VIG-10): ubicaciones pendientes o rechazadas de
+ * las personas visibles, lo más antiguo primero, con los conteos de ambos
+ * estados bajo los mismos filtros (sin el filtro de estado).
+ */
+export async function searchVerificationQueue(
+  db: DbClient,
+  f: VerificationQueueFilters,
+  v: Visibility,
+): Promise<{ rows: PersonRow[]; total: number; pending: number; rejected: number }> {
+  const params: unknown[] = [v.groupIds, v.restricted];
+  const where: string[] = [PERSON_VISIBLE, 'l.person_id IS NOT NULL'];
+  const add = (sql: string, value: unknown) => {
+    params.push(value);
+    where.push(sql.replaceAll('?', `$${params.length}`));
+  };
+  if (f.municipalityId) add('l.municipality_id = ?', f.municipalityId);
+  if (f.coordSource) add('l.coord_source = ?', f.coordSource);
+  if (f.maxConfidence !== undefined) add('(l.geocode_confidence IS NULL OR l.geocode_confidence <= ?)', f.maxConfidence);
+  const q = f.q?.trim() ?? '';
+  if (q.length > 0) {
+    const norm = normalizeText(q);
+    params.push(norm, likeContains(norm), q.toUpperCase());
+    const [l, c] = [params.length - 1, params.length];
+    where.push(`(p.code = $${c} OR p.full_name_norm LIKE $${l} OR l.address_norm LIKE $${l})`);
+  }
+  const baseWhere = where.join(' AND ');
+  const baseParamCount = params.length;
+  params.push(f.status);
+  const statusParam = `$${params.length}`;
+  const whereSql = `${baseWhere} AND l.validation_status = ${statusParam}`;
+
+  const countParams = [...params];
+  params.push(f.pageSize, offsetOf(f));
+  const sql = `${PERSON_SELECT} ${PERSON_JOINS}
+    WHERE ${whereSql}
+    ORDER BY l.updated_at ASC, p.family_names, p.given_names, p.id
+    LIMIT $${params.length - 1} OFFSET $${params.length}`;
+  const { rows } = await db.query<PersonRow>(sql, params);
+
+  let total = offsetOf(f) + rows.length;
+  if (rows.length === f.pageSize || (rows.length === 0 && f.page > 1)) {
+    const c = await db.query<{ total: number }>(
+      `SELECT count(*)::int AS total FROM (SELECT 1 ${PERSON_JOINS} WHERE ${whereSql} LIMIT ${COUNT_CAP}) t`,
+      countParams,
+    );
+    total = c.rows[0]?.total ?? total;
+  }
+  const counts = await db.query<{ validation_status: string; n: number }>(
+    `SELECT l.validation_status, count(*)::int AS n ${PERSON_JOINS}
+      WHERE ${baseWhere} AND l.validation_status IN ('pending', 'rejected')
+      GROUP BY l.validation_status`,
+    countParams.slice(0, baseParamCount),
+  );
+  let pending = 0;
+  let rejected = 0;
+  for (const row of counts.rows) {
+    if (row.validation_status === 'pending') pending = row.n;
+    if (row.validation_status === 'rejected') rejected = row.n;
+  }
+  return { rows, total, pending, rejected };
+}
+
 export async function setMemberships(
   db: DbClient,
   personId: string,

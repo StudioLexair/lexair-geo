@@ -262,6 +262,48 @@ en Windows con el estado de clústeres en el overlay del mapa. El artefacto
 es de CI y **no es una release publicada**. El deshacer conserva el texto
 y los ids anteriores, pero no la marca de verificación exacta (ver arriba).
 
+## Cola de verificación de ubicaciones (2026-12-15, sin publicar)
+
+Rama `feat/cola-verificacion-084`, versión candidata `0.8.4+12` en
+`pubspec.yaml`. **No hay release nueva**: ningún activo publicado
+corresponde a estos cambios hasta que el usuario lo autorice.
+Segunda tanda de operación del catálogo (`VIG-10`, y la parte de
+ubicaciones de `VIG-16`).
+
+- **Pestaña «Verificar» en el panel lateral:** lista las ubicaciones
+  pendientes (o rechazadas) de las personas visibles, **lo más antiguo
+  primero**, con conteos de ambos estados bajo los mismos filtros:
+  municipio (del catálogo), origen de la coordenada, confianza máxima de
+  la geocodificación y búsqueda por nombre/código/dirección. Cada tarjeta
+  muestra la dirección, origen, granularidad, confianza si la hubo y la
+  antigüedad en cola («hace 3 d»); las rechazadas enseñan quién las
+  rechazó y el motivo. Solo aparece con sentido para roles con
+  `locations.verify`; sin el permiso el panel lo explica y no llama.
+- **Verificar/rechazar sin abrir fichas:** cada tarjeta verifica al
+  instante o rechaza pidiendo un **motivo** breve (obligatorio). Con las
+  casillas se procesa un **lote** (vista previa y confirmación; máx. 100
+  por envío) que devuelve cuántas se actualizaron y cuántas se omitieron
+  (sin ubicación o fuera de la vista del operador). «Abrir ficha» salta a
+  la persona seleccionada en el mapa. La ficha gana el botón «Rechazar»
+  junto a «Verificar», la confianza de la dirección automática y una
+  tarjeta «Verificada/Rechazada por … · fecha» con el motivo.
+- **API:** `GET /locations/verification-queue` y
+  `POST /locations/verify-batch` (rechazo en lote sin motivo → 400; cada
+  persona procesada queda auditada como `location.verify` con
+  `batch: true`). El DTO de persona expone ahora en `location`:
+  `geocodeConfidence`, `verifiedAt`, `verifiedBy` (nombre visible) y
+  `verificationReason` (estos tres últimos solo con `locations.verify`).
+  Migración `0017`: columna `verification_reason` (≤300 caracteres) e
+  índice de la cola por estado/antigüedad; sustituir la ubicación borra
+  motivo y verificación, como hasta ahora.
+
+Verificación en sandbox: `flutter analyze` limpio, **48/48** pruebas
+Flutter (nuevas en `verification_queue_test.dart`: lote con recarga,
+rechazo con motivo obligatorio, ficha con verificador/motivo/confianza,
+`Labels.ageOf`) y API con lint, tipos y build limpios y 45/45 unitarias;
+la integración PostGIS de la cola y el lote y la compilación Windows
+quedan para GitHub Actions, sin afirmarlas como probadas.
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;

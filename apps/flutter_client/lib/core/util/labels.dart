@@ -101,4 +101,17 @@ class Labels {
   }
 
   static String date(DateTime d) => d.toString().substring(0, 10);
+
+  /// Antigüedad legible («hace 3 d», «hace 5 h», «hace 12 min», «ahora»)
+  /// para colas de trabajo ordenadas de lo más viejo a lo más nuevo.
+  static String ageOf(DateTime? d, {DateTime? now}) {
+    if (d == null) return 'sin fecha';
+    final diff = (now ?? DateTime.now()).difference(d);
+    if (diff.inMinutes < 1) return 'ahora';
+    if (diff.inMinutes < 60) return 'hace ${diff.inMinutes} min';
+    if (diff.inHours < 24) return 'hace ${diff.inHours} h';
+    if (diff.inDays < 30) return 'hace ${diff.inDays} d';
+    if (diff.inDays < 365) return 'hace ${(diff.inDays / 30).floor()} meses';
+    return 'hace ${(diff.inDays / 365).floor()} años';
+  }
 }

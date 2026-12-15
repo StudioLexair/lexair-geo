@@ -32,7 +32,8 @@ export async function upsertLocation(
         coord_source = EXCLUDED.coord_source, precision_level = EXCLUDED.precision_level,
         address_granularity = EXCLUDED.address_granularity, validation_status = 'pending',
         geocode_confidence = EXCLUDED.geocode_confidence, updated_at = now(),
-        updated_by = EXCLUDED.updated_by, verified_at = NULL, verified_by = NULL`,
+        updated_by = EXCLUDED.updated_by, verified_at = NULL, verified_by = NULL,
+        verification_reason = NULL`,
     [
       personId,
       input.lat,
@@ -55,14 +56,41 @@ export async function verifyLocation(
   userId: string,
   status: 'validated' | 'rejected',
   precisionLevel: string,
+  reason?: string,
 ): Promise<boolean> {
   const res = await db.query(
     `UPDATE geo.person_locations
         SET validation_status = $2,
             precision_level = CASE WHEN $2 = 'validated' THEN $3 ELSE 'unverified' END,
-            verified_at = now(), verified_by = $4
+            verified_at = now(), verified_by = $4, verification_reason = $5
       WHERE person_id = $1`,
-    [personId, status, precisionLevel, userId],
+    [personId, status, precisionLevel, userId, reason?.trim() ? reason.trim() : null],
   );
   return (res.rowCount ?? 0) > 0;
+}
+
+/**
+ * Verifica o rechaza en bloque las ubicaciones indicadas (cola de
+ * verificación). Devuelve los ids efectivamente actualizados; quien llame
+ * decide qué hacer con los que falten (sin ubicación o fuera de su vista).
+ */
+export async function verifyLocationsBatch(
+  db: DbClient,
+  personIds: string[],
+  userId: string,
+  status: 'validated' | 'rejected',
+  precisionLevel: string,
+  reason?: string,
+): Promise<string[]> {
+  if (personIds.length === 0) return [];
+  const { rows } = await db.query<{ person_id: string }>(
+    `UPDATE geo.person_locations
+        SET validation_status = $2,
+            precision_level = CASE WHEN $2 = 'validated' THEN $3 ELSE 'unverified' END,
+            verified_at = now(), verified_by = $4, verification_reason = $5
+      WHERE person_id = ANY($1::uuid[])
+      RETURNING person_id`,
+    [personIds, status, precisionLevel, userId, reason?.trim() ? reason.trim() : null],
+  );
+  return rows.map((r) => r.person_id);
 }
