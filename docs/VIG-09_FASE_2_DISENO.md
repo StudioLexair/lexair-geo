@@ -54,6 +54,8 @@ Verificación sobre `0135daa`: 62 pruebas unitarias de API, lint, tipos y build 
 
 No existe todavía una instalación de claves, almacenamiento persistente, autorización de lectura, política de retención, rotación, respaldo de claves ni restauración de datos. La captura original sigue existiendo en memoria en texto claro, y la primitiva no elimina ese texto ni actúa como token. No está conectada a rutas ni a una fusión. Antes de usarla habrá que diseñar y verificar toda la gestión de claves (independientes del JWT), recuperación y permisos, incluida la posible pérdida de claves; no afirmar que los datos ya se guarden cifrados.
 
+Sobre `1c04fb2` pasaron 65 pruebas unitarias de API locales, lint, tipos y build; CI `49581034251` e integración PostGIS `49581038778` pasaron, incluyendo cifrado y descifrado de la captura sintética con clave efímera. El build Windows `49581336453` estaba en curso al registrar estos datos.
+
 ## Plan y pruebas mínimas de aceptación
 
 1. Acordar y documentar permisos y resolución de conflictos; crear esquema de historial y trazabilidad con migración y estrategia de rollback.

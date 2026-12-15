@@ -34,7 +34,7 @@ En `1169b1f` el saneador de auditoría se amplió a estructuras anidadas: elimin
 
 ## Preparación para conservación de fichas
 
-En el código `0135daa` se añadió una captura interna experimental de las dos fichas y relaciones para estudiar la futura recuperación, sin exposición por API ni persistencia. Captura también bytes de fotos, geometrías y pases cruzados; los datos son sensibles y la captura original queda en claro en memoria. CI `49579217259` y PostGIS `49579221037` pasaron; esas pruebas no verifican una restauración. Se añadió después una primitiva experimental de cifrado autenticado, todavía sin almacenamiento ni gestión de claves: **no es un respaldo ni existe restauración**. Ver límites y responsabilidades en `VIG-09_FASE_2_DISENO.md`.
+En el código `0135daa` se añadió una captura interna experimental de las dos fichas y relaciones para estudiar la futura recuperación, sin exposición por API ni persistencia. Captura también bytes de fotos, geometrías y pases cruzados; los datos son sensibles y la captura original queda en claro en memoria. CI `49579217259` y PostGIS `49579221037` pasaron. Después se añadió una primitiva experimental de cifrado autenticado: en `1c04fb2` pasaron CI `49581034251` y PostGIS `49581038778`, sin almacenamiento ni gestión de claves. **No es un respaldo ni existe restauración**. Ver límites y responsabilidades en `VIG-09_FASE_2_DISENO.md`.
 
 ## Pendientes priorizados
 
@@ -48,6 +48,6 @@ En el código `0135daa` se añadió una captura interna experimental de las dos 
 
 ## Verificaciones y próximos pasos
 
-- El build Windows `49576136495` del código anterior `519f54e` terminó correctamente; la captura general revisada muestra mapa y panel, no el diálogo de duplicados. Consultar el build `49579510253` del código intermedio `0135daa` y ejecutar/verificar Windows sobre el código final; no confundirlo con Windows real. El build `49578060158` corresponde al código `1169b1f`.
+- El build Windows `49576136495` del código anterior `519f54e` terminó correctamente; la captura general revisada muestra mapa y panel, no el diálogo de duplicados. Consultar el build `49581336453` del código `1c04fb2` e inspeccionar su captura; no confundirlo con Windows real. Los builds `49579510253` y `49578060158` corresponden a código intermedio.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
