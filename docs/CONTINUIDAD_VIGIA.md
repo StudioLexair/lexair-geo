@@ -354,6 +354,45 @@ publicada**. Quedan fuera, como siguientes pasos naturales: compartir
 vistas entre cuentas y guardar también los filtros de búsqueda de cada
 pestaña.
 
+## Calidad de datos y duplicados probables en informe (2026-12-15, sin publicar)
+
+Rama `feat/calidad-duplicados-086`, versión candidata `0.8.6+14` en
+`pubspec.yaml`. **No hay release nueva**: ningún activo publicado
+corresponde a estos cambios hasta que el usuario lo autorice.
+Cuarta tanda del catálogo (`VIG-31` completa y `VIG-09` en su primera
+parte: detector en modo informe, sin fusionar todavía).
+
+- **Pestaña «Calidad»:** tablero sobre las personas **activas** que la
+  cuenta puede consultar, donde cada cifra enlaza a su lista accionable:
+  ubicaciones verificadas (con su porcentaje) y pendientes/rechazadas
+  llevan a la cola de verificación; sin teléfono, sin dirección textual,
+  sin foto y sin ubicación abren su lista de personas (con «Abrir ficha»
+  a cada una); duplicados probables abre el informe. Abajo van los
+  desgloses de pendientes por municipio, por origen y por antigüedad
+  (menos de 8 días, 8–30, más de 30) y, si las hubo, las importaciones
+  con errores de los últimos 30 días.
+- **Detector de duplicados (informe):** parejas de fichas visibles cuya
+  puntuación (0–100) combina teléfono normalizado igual a dígitos
+  (45 puntos), similitud trigramática del nombre normalizado (hasta 30),
+  de la dirección normalizada (hasta 15) y del código (10), con umbral
+  60. Cada pareja enseña puntuación, motivos («Mismo teléfono», «Nombre
+  parecido»…) y ambas fichas con botón «Abrir». **No fusiona ni borra
+  nada**: la fusión asistida de `VIG-09` (conservar grupos, foto,
+  ubicación, pases y auditoría, con vista previa) queda como tanda
+  siguiente sobre este mismo informe.
+- **API:** `GET /quality/summary`, `GET /quality/duplicates` y
+  `GET /quality/persons?kind=…`, todos con `persons.read` y con la
+  visibilidad de grupos aplicada también dentro del detector (nadie ve
+  parejas de personas que no puede consultar). Sin migración nueva: se
+  apoya en `pg_trgm` y las columnas normalizadas existentes.
+
+Verificación en sandbox: `flutter analyze` limpio, **53/53** pruebas
+Flutter (parseo del resumen y navegación resumen → lista de faltas →
+informe de duplicados con apertura de ficha) y API con lint, tipos,
+build limpios y 45/45 unitarias; la integración PostGIS del detector y
+la compilación Windows quedan para GitHub Actions, sin afirmarlas como
+probadas.
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;

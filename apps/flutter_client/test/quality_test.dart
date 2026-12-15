@@ -1,0 +1,204 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:lexair_geo/core/app_services.dart';
+import 'package:lexair_geo/core/config/app_config.dart';
+import 'package:lexair_geo/core/config/config_store.dart';
+import 'package:lexair_geo/core/theme/app_theme.dart';
+import 'package:lexair_geo/features/geocoding/geocoding_repository.dart';
+import 'package:lexair_geo/features/map/map_repository.dart';
+import 'package:lexair_geo/features/map/workspace_controller.dart';
+import 'package:lexair_geo/features/personnel/personnel_repository.dart';
+import 'package:lexair_geo/features/passes/passes_repository.dart';
+import 'package:lexair_geo/features/persons/persons_repository.dart';
+import 'package:lexair_geo/features/quality/quality_panel.dart';
+import 'package:lexair_geo/features/quality/quality_repository.dart';
+import 'package:lexair_geo/features/zones/zones_repository.dart';
+import 'package:provider/provider.dart';
+
+import 'fakes.dart';
+
+Map<String, dynamic> _personJson(String id, String code, String fullName) {
+  final parts = fullName.split(' ');
+  return {
+    'id': id,
+    'code': code,
+    'givenNames': parts.first,
+    'familyNames': parts.skip(1).join(' '),
+    'groups': ['B'],
+    'isActive': true,
+    'isSynthetic': true,
+    'visibility': 'normal',
+    'consentStatus': 'granted',
+    'dataSource': 'pruebas',
+    'location': {
+      'precisionLevel': 'high',
+      'validationStatus': 'pending',
+      'addressGranularity': 'dwelling',
+      'coordSource': 'map_pick',
+      'exact': true,
+      'lat': 22.4000,
+      'lon': -79.9300,
+      'addressText': 'Calle Una 1',
+      'municipality': 'Santa Clara',
+    },
+  };
+}
+
+WorkspaceController _controller(FakeApi fake) {
+  final api = fake.client();
+  return WorkspaceController(
+    maps: MapRepository(api),
+    persons: PersonsRepository(api),
+    geocoding: GeocodingRepository(api),
+    zones: ZonesRepository(api),
+    personnel: PersonnelRepository(api),
+    passes: PassesRepository(api),
+  );
+}
+
+void main() {
+  test('QualitySummary parsea conteos y desgloses', () {
+    final s = QualitySummary.fromJson({
+      'total': 10,
+      'withLocation': 8,
+      'validated': 6,
+      'pending': 2,
+      'rejected': 0,
+      'missingPhone': 3,
+      'missingAddress': 1,
+      'missingPhoto': 4,
+      'noLocation': 2,
+      'duplicatePairs': 1,
+      'pendingByMunicipality': [
+        {'municipalityId': 7, 'name': 'Santa Clara', 'n': 2},
+      ],
+      'pendingBySource': [
+        {'coordSource': 'map_pick', 'n': 2},
+      ],
+      'pendingByAge': {'lt8': 1, '8to30': 1, 'gt30': 0},
+      'failedImportJobs30d': 0,
+      'importErrorRows30d': 0,
+    });
+    expect(s.validated, 6);
+    expect(s.missingPhone, 3);
+    expect(s.pendingByMunicipality.single.name, 'Santa Clara');
+    expect(s.pendingByAge8to30, 1);
+  });
+
+  testWidgets('el tablero enlaza a la lista de faltas y al informe de duplicados',
+      (tester) async {
+    tester.view.physicalSize = const Size(600, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final fake = FakeApi();
+    String? lastKind;
+    fake.routes['GET /quality/summary'] = (_) => http.Response(
+        jsonEncode({
+          'total': 10,
+          'withLocation': 8,
+          'validated': 6,
+          'pending': 2,
+          'rejected': 1,
+          'missingPhone': 3,
+          'missingAddress': 1,
+          'missingPhoto': 4,
+          'noLocation': 2,
+          'duplicatePairs': 1,
+          'pendingByMunicipality': [
+            {'municipalityId': 7, 'name': 'Santa Clara', 'n': 2},
+          ],
+          'pendingBySource': [
+            {'coordSource': 'map_pick', 'n': 2},
+          ],
+          'pendingByAge': {'lt8': 1, '8to30': 1, 'gt30': 0},
+          'failedImportJobs30d': 0,
+          'importErrorRows30d': 0,
+        }),
+        200,
+        headers: {'content-type': 'application/json'});
+    fake.routes['GET /quality/persons'] = (req) {
+      lastKind = req.url.queryParameters['kind'];
+      return http.Response(
+          jsonEncode({
+            'items': [_personJson('p-3', 'TST-3', 'Carlos Ruiz')],
+            'page': 1,
+            'pageSize': 50,
+            'total': 1,
+            'totalIsCapped': false,
+          }),
+          200,
+          headers: {'content-type': 'application/json'});
+    };
+    fake.routes['GET /quality/duplicates'] = (_) => http.Response(
+        jsonEncode({
+          'items': [
+            {
+              'score': 92,
+              'reasons': ['same-phone', 'similar-name'],
+              'a': _personJson('p-1', 'TST-D1', 'María Pérez'),
+              'b': _personJson('p-2', 'TST-D2', 'Maria Perez'),
+            },
+          ],
+          'page': 1,
+          'pageSize': 50,
+          'total': 1,
+          'totalIsCapped': false,
+        }),
+        200,
+        headers: {'content-type': 'application/json'});
+
+    final services = AppServices(
+        config: const AppConfig(serverUrl: 'https://geo.test'),
+        api: fake.client(),
+        configStore: ConfigStore());
+    final ws = _controller(fake);
+    addTearDown(ws.dispose);
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<AppServices>.value(value: services),
+        ChangeNotifierProvider<WorkspaceController>.value(value: ws),
+      ],
+      child: MaterialApp(
+        theme: buildLexairTheme(),
+        home: const Scaffold(body: QualityPanel()),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byKey(const Key('quality-card-verified')), findsOneWidget);
+    expect(find.text('75 %'), findsOneWidget);
+    expect(find.byKey(const Key('quality-card-duplicates')), findsOneWidget);
+    expect(find.text('Pendientes por municipio'), findsOneWidget);
+
+    // La cifra «Sin teléfono» abre su lista accionable.
+    await tester.tap(find.byKey(const Key('quality-card-missing-phone')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(lastKind, 'missing-phone');
+    expect(find.byKey(const Key('quality-person-p-3')), findsOneWidget);
+    expect(find.text('Carlos Ruiz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('quality-back')));
+    await tester.pump();
+
+    // El informe de duplicados muestra puntuación, motivos y ambas fichas.
+    await tester.tap(find.byKey(const Key('quality-card-duplicates')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('quality-pair-TST-D1-TST-D2')), findsOneWidget);
+    expect(find.textContaining('92 % coincidencia'), findsOneWidget);
+    expect(find.text('Mismo teléfono'), findsOneWidget);
+    expect(find.byKey(const Key('quality-duplicates-note')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('quality-pair-open-b-p-2')));
+    await tester.pump();
+    expect(ws.selected?.id, 'p-2');
+    expect(ws.tab, ToolTab.persons);
+  });
+}

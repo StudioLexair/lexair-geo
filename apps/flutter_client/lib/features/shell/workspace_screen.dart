@@ -9,6 +9,7 @@ import '../map/map_view.dart';
 import '../map/workspace_controller.dart';
 import '../persons/person_search_panel.dart';
 import '../persons/verification_queue_panel.dart';
+import '../quality/quality_panel.dart';
 import '../views/saved_views_dialog.dart';
 import '../zones/zone_list_panel.dart';
 
@@ -24,6 +25,7 @@ extension _ToolTabUi on ToolTab {
         ToolTab.addresses => Icons.signpost_outlined,
         ToolTab.zones => Icons.shape_line_outlined,
         ToolTab.verification => Icons.fact_check_outlined,
+        ToolTab.quality => Icons.analytics_outlined,
       };
 
   String get label => switch (this) {
@@ -31,6 +33,7 @@ extension _ToolTabUi on ToolTab {
         ToolTab.addresses => 'Dirección',
         ToolTab.zones => 'Zonas',
         ToolTab.verification => 'Verificar',
+        ToolTab.quality => 'Calidad',
       };
 }
 
@@ -63,6 +66,7 @@ class WorkspaceScreen extends StatelessWidget {
       AddressSearchPanel(),
       ZoneListPanel(),
       VerificationQueuePanel(),
+      QualityPanel(),
     ].length == ToolTab.values.length);
     return Row(children: [
       if (ws.panelCollapsed)
@@ -77,7 +81,7 @@ class WorkspaceScreen extends StatelessWidget {
             const SizedBox(height: 8),
             IconButton(
               key: const Key('panel-expand'),
-              tooltip: 'Mostrar panel de Personas, Direcciones, Zonas y Verificar',
+              tooltip: 'Mostrar panel de Personas, Direcciones, Zonas, Verificar y Calidad',
               icon: const Icon(Icons.chevron_right),
               onPressed: () => ws.setPanelCollapsed(false),
             ),
@@ -161,6 +165,7 @@ class WorkspaceScreen extends StatelessWidget {
                         AddressSearchPanel(),
                         ZoneListPanel(),
                         VerificationQueuePanel(),
+                        QualityPanel(),
                       ],
                     )
                   : const Center(child: Text('Su rol no permite consultar personas.')),

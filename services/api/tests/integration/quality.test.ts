@@ -1,0 +1,71 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auth, integrationEnabled, ORIGIN, setupHarness, teardown, type Harness } from './helpers.js';
+
+const base = (code: string, extra: Record<string, unknown> = {}) => ({
+  code, groups: ['B'], dataSource: 'pruebas automáticas', consentStatus: 'not_required', ...extra,
+});
+
+describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', () => {
+  let h: Harness;
+  beforeAll(async () => { h = await setupHarness(); });
+  afterAll(async () => teardown(h));
+
+  const post = (payload: Record<string, unknown>) =>
+    h.app.inject({ method: 'POST', url: '/api/v1/persons', headers: auth(h.tokens.admin!), payload });
+
+  it('el resumen cuenta faltas y pendientes sobre las personas visibles', async () => {
+    const dup1 = await post(base('TST-D1', {
+      givenNames: 'María', familyNames: 'Pérez Gato', phone: '555-1234',
+      location: { ...ORIGIN, coordSource: 'map_pick', precisionLevel: 'high',
+        addressGranularity: 'dwelling', addressText: 'Calle Una 1' } }));
+    expect(dup1.statusCode).toBe(201);
+    const dup2 = await post(base('TST-D2', {
+      givenNames: 'Maria', familyNames: 'Perez Gato', phone: '5551234',
+      location: { ...ORIGIN, coordSource: 'geocoded_address', precisionLevel: 'approximate',
+        addressGranularity: 'street', addressText: 'Calle Una 1' } }));
+    expect(dup2.statusCode).toBe(201);
+    const bare = await post(base('TST-D3', { givenNames: 'Carlos', familyNames: 'Ruiz Díaz' }));
+    expect(bare.statusCode).toBe(201);
+
+    const denied = await h.app.inject({ method: 'GET', url: '/api/v1/quality/summary' });
+    expect(denied.statusCode).toBe(401);
+
+    const res = await h.app.inject({ method: 'GET', url: '/api/v1/quality/summary',
+      headers: auth(h.tokens.admin!) });
+    expect(res.statusCode).toBe(200);
+    const s = res.json();
+    expect(s.total).toBeGreaterThanOrEqual(3);
+    expect(s.missingPhone).toBeGreaterThanOrEqual(1);
+    expect(s.noLocation).toBeGreaterThanOrEqual(1);
+    expect(s.missingPhoto).toBeGreaterThanOrEqual(3);
+    expect(s.pending).toBeGreaterThanOrEqual(2);
+    expect(s.duplicatePairs).toBeGreaterThanOrEqual(1);
+    expect(s.pendingByAge.lt8 + s.pendingByAge['8to30'] + s.pendingByAge.gt30).toBeGreaterThanOrEqual(2);
+
+    const noPhone = await h.app.inject({ method: 'GET', url: '/api/v1/quality/persons?kind=missing-phone',
+      headers: auth(h.tokens.admin!) });
+    const noPhoneCodes = (noPhone.json().items as Array<{ code: string }>).map((p) => p.code);
+    expect(noPhoneCodes).toContain('TST-D3');
+    expect(noPhoneCodes).not.toContain('TST-D1');
+
+    const noLoc = await h.app.inject({ method: 'GET', url: '/api/v1/quality/persons?kind=no-location',
+      headers: auth(h.tokens.admin!) });
+    expect((noLoc.json().items as Array<{ code: string }>).map((p) => p.code)).toContain('TST-D3');
+  });
+
+  it('el detector señala la pareja duplicada con puntuación y motivos', async () => {
+    const res = await h.app.inject({ method: 'GET', url: '/api/v1/quality/duplicates',
+      headers: auth(h.tokens.admin!) });
+    expect(res.statusCode).toBe(200);
+    const items = res.json().items as Array<{
+      score: number; reasons: string[]; a: { code: string }; b: { code: string };
+    }>;
+    const pair = items.find((i) => [i.a.code, i.b.code].sort().join() === 'TST-D1,TST-D2');
+    expect(pair).toBeTruthy();
+    expect(pair!.score).toBeGreaterThanOrEqual(75);
+    expect(pair!.reasons).toContain('same-phone');
+    expect(pair!.reasons).toContain('similar-name');
+    // Una persona sin relación no aparece emparejada con ellas.
+    expect(items.some((i) => i.a.code === 'TST-D3' || i.b.code === 'TST-D3')).toBe(false);
+  });
+});
