@@ -339,13 +339,20 @@ Tercera tanda del catálogo (`VIG-15`).
   ella no existe). Alta, cambio y borrado quedan en auditoría
   (`view.create/update/delete`, solo el nombre; nunca el payload).
 
-Verificación en sandbox: `flutter analyze` limpio, **51/51** pruebas
+Verificación sobre el commit de código `b116071`:
+[CI 49543888402](https://github.com/StudioLexair/lexair-geo/actions/runs/49543888402)
+(success), [integración PostGIS 49543892236](https://github.com/StudioLexair/lexair-geo/actions/runs/49543892236)
+(success; incluye el aislamiento por usuario, el duplicado de nombre y la
+validación del payload) y [build Windows 49543895792](https://github.com/StudioLexair/lexair-geo/actions/runs/49543895792)
+(success; artefacto `lexair-geo-windows` 16882973522, 1.979.043.232 bytes,
+expira 2027-01-14). En sandbox: `flutter analyze` limpio, **51/51** pruebas
 Flutter (captura/aplicación de vista, serialización y diálogo completo
-con API falsa) y API con lint, tipos y build limpios y 45/45 unitarias;
-la integración PostGIS de las vistas y la compilación Windows quedan
-para GitHub Actions, sin afirmarlas como probadas. Quedan fuera, como
-siguientes pasos naturales: compartir vistas entre cuentas y guardar
-también los filtros de búsqueda de cada pestaña.
+con API falsa) y API con lint, tipos y build limpios y 45/45 unitarias.
+La captura de CI muestra las cuatro pestañas del panel y el nuevo botón
+de vistas guardadas. El artefacto es de CI y **no es una release
+publicada**. Quedan fuera, como siguientes pasos naturales: compartir
+vistas entre cuentas y guardar también los filtros de búsqueda de cada
+pestaña.
 
 ## Próximos trabajos recomendados
 
