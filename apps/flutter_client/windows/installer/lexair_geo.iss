@@ -92,6 +92,7 @@ Name: "trustca"; Description: "Confiar en la CA interna de VIGÍA (si se indica 
 ; Los archivos temporales van primero en el bloque sólido: así el asistente
 ; no necesita descomprimir todo el servidor para empezar a sonar o comparar.
 Source: "musica.wav"; DestDir: "{tmp}"; Flags: deleteafterinstall dontcopy
+Source: "cerrar-vigia.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall dontcopy
 Source: "{#ManifiestoFile}"; DestDir: "{tmp}"; Flags: deleteafterinstall dontcopy
 ; Programa. CI prepara SourceDir SIN la carpeta servidor (robocopy /XD), así
 ; el servidor solo entra por su propia entrada según el rol elegido.
@@ -136,6 +137,9 @@ var
   NuevosN, CambiadosN, ObsoletosN: Integer;
   ObsoletosLista: TStringList;
   FijoFinal: Boolean;
+
+function WindowsGetFileAttributes(const FileName: string): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
 
 function ParamValue(const Name: string): string;
 var I: Integer; P: string;
@@ -242,6 +246,7 @@ var NuevosR, NuevosH, ViejosR, ViejosH, NuevosIndice, ViejosIndice, NuevosValore
 begin
   Result := False;
   NuevosN := 0; CambiadosN := 0; ObsoletosN := 0;
+  ObsoletosLista.Clear;
   if not FileExists(RutaNueva) then Exit;
   NuevosR := TStringList.Create; NuevosH := TStringList.Create;
   ViejosR := TStringList.Create; ViejosH := TStringList.Create;
@@ -369,7 +374,8 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
-var U, Msg, Vieja: string;
+var U, Msg, Vieja, Datos, Argumentos: string;
+    Codigo: Integer; Borrar: Boolean;
 begin
   Result := True;
   if (RolePage <> nil) and (CurPageID = RolePage.ID) then begin
@@ -403,6 +409,62 @@ begin
       Msg := Msg + '· ' + IntToStr(ObsoletosN) + ' de la versión anterior ya no se usan (se retirarán)';
       if not WizardSilent then MsgBox(Msg, mbInformation, MB_OK);
     end;
+
+    // Preguntar ANTES de comenzar a instalar y nunca borrar en silencioso.
+    Datos := ExpandConstant('{localappdata}\VIGIA\datos');
+    Borrar := False;
+    if DirExists(Datos) and not WizardSilent then begin
+      Msg := 'Se han encontrado datos de VIGÍA en este equipo.' #13#10#13#10 +
+        '¿Desea CONSERVAR la base de datos, las fichas y las ubicaciones?' #13#10#13#10 +
+        'Sí: conservar. No: solicitar borrar la base y empezar de cero.';
+      if MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then begin
+        Msg := '¿Eliminar PERMANENTEMENTE la base de datos de este usuario?' #13#10#13#10 +
+          'Se perderán las fichas, cuentas y ubicaciones guardadas en ella. ' +
+          'Esta acción no se puede deshacer. Haga primero una copia de seguridad.';
+        Borrar := MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+        if not Borrar then begin
+          Result := False;
+          Exit;
+        end;
+      end;
+    end;
+    if not WizardSilent then begin
+      Msg := 'Para continuar se cerrarán VIGÍA y el servidor de esta instalación. ' +
+        'Las personas conectadas serán desconectadas. Guarde antes su trabajo.' #13#10#13#10 +
+        '¿Continuar?';
+      if MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then begin
+        Result := False;
+        Exit;
+      end;
+    end;
+    ExtractTemporaryFile('cerrar-vigia.ps1');
+    Argumentos := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+      ExpandConstant('{tmp}\cerrar-vigia.ps1') + '" -InstallDir "' +
+      ExpandConstant('{app}') + '" -DataDir "' + Datos + '"';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      Argumentos, '', SW_HIDE, ewWaitUntilTerminated, Codigo) or (Codigo <> 0) then begin
+      Log('No se pudo verificar el cierre seguro de VIGÍA.');
+      if not WizardSilent then
+        MsgBox('No se pudo cerrar o verificar el servidor de VIGÍA con seguridad. ' +
+          'No se han borrado los datos. Compruebe la instalación seleccionada, ' +
+          'cierre VIGÍA y pulse Instalar para reintentar.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    if Borrar and DirExists(Datos) then begin
+      // Nunca borrar si persiste un PID o el directorio es un enlace/junction.
+      if FileExists(Datos + '\postmaster.pid') or
+         ((WindowsGetFileAttributes(Datos) and $400) <> 0) then begin
+        if not WizardSilent then MsgBox('No se puede comprobar que la base esté detenida o la carpeta es un enlace. No se han borrado los datos.', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+      if not DelTree(Datos, True, True, True) then begin
+        if not WizardSilent then MsgBox('No se pudo borrar por completo la base; puede haber datos parcialmente eliminados. Revise la carpeta antes de reintentar.', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+    end;
   end;
 end;
 
@@ -414,37 +476,10 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var Cfg, Url, CaDest, Term, Datos, Mensaje, I: string;
+var Cfg, Url, CaDest, Term, I: string;
     N: Integer;
 begin
-  // Versiones anteriores: preguntar si se conservan los datos existentes.
   if CurStep = ssInstall then begin
-    Datos := ExpandConstant('{localappdata}\VIGIA\datos');
-    // En modo silencioso siempre se conservan los datos, sin preguntas.
-    if DirExists(Datos) and not WizardSilent then begin
-      Mensaje := 'Se ha detectado una instalación anterior con datos guardados.' #13#10#13#10 +
-        '¿Desea CONSERVAR los datos existentes? (Recomendado: conserva la base, ' +
-        'las zonas y las ubicaciones marcadas.)' #13#10#13#10 +
-        'Elija «No» solo si quiere empezar de cero; en ese caso los datos ' +
-        'anteriores se eliminarán.';
-      if MsgBox(Mensaje, mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then begin
-        Mensaje := '¿Confirma la eliminación permanente de los datos de este equipo?' #13#10#13#10 +
-          'Esta acción no se puede deshacer. Antes de continuar, haga una copia de seguridad.';
-        if MsgBox(Mensaje, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
-          // Un postmaster.pid puede ser de una instancia activa o de un cierre
-          // incorrecto: nunca borrar automáticamente en ninguno de los casos.
-          if FileExists(Datos + '\postmaster.pid') then begin
-            MsgBox('No se pueden eliminar los datos mientras la base de datos pueda estar en uso. ' +
-              'Cierre VIGÍA y detenga su servidor de forma segura antes de volver a intentarlo.', mbError, MB_OK);
-            Abort;
-          end;
-          if not DelTree(Datos, True, True, True) then begin
-            MsgBox('No se pudieron eliminar los datos. La instalación se ha detenido.', mbError, MB_OK);
-            Abort;
-          end;
-        end;
-      end;
-    end;
     // Retirar los ficheros de la versión anterior que esta versión no usa.
     for N := 0 to ObsoletosLista.Count - 1 do begin
       I := ExpandConstant('{app}\') + ObsoletosLista[N];

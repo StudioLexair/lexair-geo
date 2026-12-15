@@ -66,3 +66,18 @@ El diálogo rechaza coordenadas no finitas y bloquea cambios de coordenadas cuan
 - El build Windows `49576136495` del código anterior `519f54e` terminó correctamente; la captura general revisada muestra mapa y panel, no el diálogo de duplicados. Consultar el build `49581336453` del código `1c04fb2` e inspeccionar su captura; no confundirlo con Windows real. Los builds `49579510253` y `49578060158` corresponden a código intermedio.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
+
+### Corrección de reinstalación posterior a 0.8.7 (en verificación)
+
+La 0.8.7 podía abortar al solicitar borrar la base mientras PostgreSQL seguía
+activo; no intentaba cerrar los procesos. El candidato 0.8.8 pide confirmación
+antes de cerrar VIGÍA y sus servicios, limita el cierre a la instalación
+seleccionada e intenta parar PostgreSQL mediante `pg_ctl` únicamente tras
+verificar PID, ruta de ejecutable y carpeta de datos. En instalación silenciosa
+se conservan los datos. La opción interactiva de borrado exige confirmación y
+no debe continuar si no se verifica el cierre; el borrado no es reversible y
+un fallo de sistema puede dejarlo parcial. El borrado afecta a la base del
+usuario actual, no garantiza borrar configuración, registros, copias ni datos
+externos. En caso de PID huérfano o instalación distinta se bloquea de forma
+conservadora. Falta prueba Windows de los dos caminos interactivos y de las
+condiciones de error. No modificar ni reemplazar el instalador 0.8.7 publicado.

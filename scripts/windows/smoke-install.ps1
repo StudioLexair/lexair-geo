@@ -25,6 +25,7 @@ New-Item -ItemType Directory -Force $localDir | Out-Null
 . (Join-Path $env:GITHUB_WORKSPACE 'scripts\windows\create-initial-account-ci.ps1')
 $oldPath = $env:PATH
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+$readyForReinstall = $false
 try {
   $process = Start-Process -FilePath $app -WorkingDirectory $root -PassThru
   New-VigiaCiAccount $process $localDir 'ci-operator' 'Temporary-CI-8192'
@@ -100,6 +101,7 @@ public static class VigiaCiWindow {
   if (-not $guiOk) { throw 'No se pudo confirmar el acceso mediante la ventana de VIGÍA' }
   Start-Sleep -Seconds 5
   Write-Host 'Acceso interactivo confirmado en la ventana con una cuenta ficticia.'
+  $readyForReinstall = $true
 } finally {
   $env:PATH = $oldPath
   Write-Host 'Diagnóstico de dependencias PE de PostGIS instalado:'
@@ -118,19 +120,25 @@ public static class VigiaCiWindow {
   if (Test-Path $bootstrapLog) { Write-Host 'Detalle del arranque:'; Get-Content $bootstrapLog -Tail 100 }
   $log = Join-Path $localDir 'logs\postgresql.log'
   if (Test-Path $log) { Get-Content $log -Tail 100 }
-  if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
-  $pgctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
-  $data = Join-Path $localDir 'datos'
-  if ((Test-Path $pgctl) -and (Test-Path (Join-Path $data 'PG_VERSION'))) { & $pgctl -D $data -m fast -w stop 2>&1 | Out-Host }
-  # Solo procesos ejecutados desde esta instalación de prueba desechable.
-  $node = Join-Path $root 'servidor\node\node.exe'
-  Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $node } | ForEach-Object {
-    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+  if (-not $readyForReinstall) {
+    if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+    $pgctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
+    $data = Join-Path $localDir 'datos'
+    if ((Test-Path $pgctl) -and (Test-Path (Join-Path $data 'PG_VERSION'))) { & $pgctl -D $data -m fast -w stop 2>&1 | Out-Host }
+    # Solo procesos ejecutados desde esta instalación de prueba desechable.
+    $node = Join-Path $root 'servidor\node\node.exe'
+    Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $node } | ForEach-Object {
+      Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
   }
 }
 
 # Reinstalar sobre la misma ruta, sin borrar datos, y comprobar la cuenta y
 # contraseña modificada del ensayo anterior (no hay datos de producción).
+$pgctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
+$data = Join-Path $localDir 'datos'
+# La aplicación y PostgreSQL siguen activos: debe cerrarlos el instalador.
+if (-not (Test-Path (Join-Path $data 'postmaster.pid'))) { throw 'La base no estaba activa para probar el cierre' }
 $updateLog = Join-Path $env:RUNNER_TEMP 'vigia-ci-reinstalacion.log'
 Write-Host 'Iniciando reinstalación silenciosa sobre los datos de prueba…'
 $again = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=red',"/DIR=$root", "/LOG=$updateLog") -PassThru
@@ -147,6 +155,8 @@ $comparison = Get-Content $updateLog | Where-Object { $_ -match '0 nuevos, 0 cam
 if (-not $comparison) { throw 'La comparación de manifiestos idénticos no fue correcta' }
 Write-Host 'Manifiestos idénticos comparados sin cambios.'
 if (-not (Test-Path (Join-Path $data 'PG_VERSION'))) { throw 'La reinstalación no conservó la base de datos' }
+if (Test-Path (Join-Path $data 'postmaster.pid')) { throw 'El instalador no detuvo PostgreSQL' }
+if (-not $process.HasExited) { throw 'El instalador no cerró VIGÍA' }
 try {
   $process2 = Start-Process -FilePath $app -WorkingDirectory $root -PassThru
   $ok = $false
