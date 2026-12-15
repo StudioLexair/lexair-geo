@@ -196,6 +196,17 @@ void main() {
     expect(find.text('Mismo teléfono'), findsOneWidget);
     expect(find.byKey(const Key('quality-duplicates-note')), findsOneWidget);
 
+    // Comparación preliminar sin escritura ni promesa de fusión.
+    await tester.tap(find.byKey(const Key('quality-pair-compare-TST-D1-TST-D2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quality-compare-dialog')), findsOneWidget);
+    expect(find.byKey(const Key('quality-compare-limitations')), findsOneWidget);
+    expect(find.text('Valores distintos'), findsWidgets);
+    expect(find.textContaining('A: TST-D1'), findsOneWidget);
+    expect(find.textContaining('B: TST-D2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quality-compare-close')));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const Key('quality-pair-open-b-p-2')));
     await tester.pump();
     expect(ws.selected?.id, 'p-2');

@@ -24,6 +24,10 @@ Desde el informe de parejas, un usuario autorizado revisa ambas fichas, elige la
 - La vista previa del cliente no incluía información completa y su texto afirmaba que todos los pases se trasladaban. Tampoco había control de concurrencia sobre dependencias.
 - El motivo era opcional y el puntero `merged_into` no bastaba para revertir la operación. El endpoint de escritura y su botón se retiraron del código activo; se conserva un borrador fuera del repositorio solo como referencia de trabajo.
 
+## Avance local: comparación preliminar
+
+Se añadió al informe de duplicados el botón «Comparar fichas». Presenta lado a lado datos ya entregados por el informe, con una indicación de valores distintos. Es **solo lectura**, usa la visibilidad aplicada previamente por la API y advierte que la información puede estar desactualizada y no incluye todas las relaciones. No constituye una vista previa de fusión ni selecciona superviviente o modifica datos. Pruebas locales: `flutter analyze` sin incidencias y suite Flutter 53/53; falta comprobar este cambio en CI y en Windows. La fusión sigue deshabilitada.
+
 ## Plan y pruebas mínimas de aceptación
 
 1. Acordar y documentar permisos y resolución de conflictos; crear esquema de historial y trazabilidad con migración y estrategia de rollback.

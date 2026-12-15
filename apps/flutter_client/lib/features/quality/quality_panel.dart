@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/util/labels.dart';
 import '../map/workspace_controller.dart';
 import '../persons/person.dart';
+import 'duplicate_comparison_dialog.dart';
 import 'quality_repository.dart';
 
 enum _View { summary, list, duplicates }
@@ -498,6 +499,18 @@ class _QualityPanelState extends State<QualityPanel> {
           personRow(pair.a, 'a'),
           const Divider(height: 12),
           personRow(pair.b, 'b'),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: Key('quality-pair-compare-${pair.a.code}-${pair.b.code}'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => DuplicateComparisonDialog(pair: pair),
+              ),
+              icon: const Icon(Icons.compare_arrows, size: 18),
+              label: const Text('Comparar fichas'),
+            ),
+          ),
         ]),
       ),
     );
