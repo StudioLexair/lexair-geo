@@ -36,7 +36,7 @@ El diagnóstico incorpora señales conservadoras cuando ambas fichas tienen foto
 
 Se puede proponer A o B como ficha principal de una **simulación descriptiva** (`survivor` opcional en la consulta): muestra la unión de grupos que habría que revisar y en qué ficha existe foto, ubicación e interno, sin decidir qué conservar ni trasladar. Los pases relacionados se cuentan por ficha y un pase cruzado puede aparecer en ambos conteos. Al cambiar la selección se descarta el resultado anterior y se exige consultar de nuevo. El plan declara `hypothetical: true` y `canExecute: false`; no persiste la elección, no genera token, no verifica concurrencia y no equivale a una vista previa completa ni a una fusión.
 
-Sobre el código `12c2bc3`, que incluye estas señales: 53 pruebas Flutter y 52 pruebas unitarias API locales, `flutter analyze`, lint y tipos sin incidencias; CI `49573735467` e integración PostGIS `49573741307` correctos en GitHub Actions. El build Windows `49574029863` se solicitó y está pendiente de resultado y revisión de captura. Esto no equivale a prueba en Windows real.
+Sobre el código `519f54e`, que incluye la simulación: 54 pruebas Flutter y 54 pruebas unitarias API locales, `flutter analyze`, lint y tipos sin incidencias; CI `49575761009` e integración PostGIS `49575765529` correctos en GitHub Actions. El build Windows `49576136495` se solicitó y está pendiente de resultado y revisión de captura. Esto no equivale a prueba en Windows real.
 
 Para comparación, el build Windows `49568273683` del código anterior `80bbb00` terminó correctamente y su captura general muestra la aplicación y el mapa, no el diálogo de duplicados. El build `49572278347` corresponde al código intermedio `2606bf8`, no a las señales nuevas.
 

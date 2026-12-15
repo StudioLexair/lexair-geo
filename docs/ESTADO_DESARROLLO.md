@@ -20,7 +20,7 @@ Documento de continuidad: resume lo revisado en el repositorio y las evidencias 
 | Calidad | Tablero de faltantes y detector de parejas con puntuación y motivos. | Detección no demuestra identidad; no fusiona fichas. |
 | Instalación | Ensayos automatizados de instalación y arranque en Windows. | No prueban todo el instalador ni sustituyen una prueba en Windows real. |
 
-La comparación de dos fichas añadida después de 0.8.6 es preliminar y de solo lectura. Incluye una consulta opcional de diagnóstico al servidor, reservada al superadministrador, con inventario parcial de datos relacionados. No es vista previa completa ni confirmación de fusión.
+La comparación de dos fichas añadida después de 0.8.6 es preliminar y de solo lectura. Incluye una consulta opcional de diagnóstico al servidor, reservada al superadministrador, con inventario parcial de datos relacionados y simulación de cuál ficha sería la principal. No es vista previa completa ni confirmación de fusión; no guarda la selección ni modifica fichas.
 
 ## Corrección actual de seguridad del tablero
 
@@ -40,6 +40,6 @@ También se protege el conteo global de importaciones: sin `imports.run` los cam
 
 ## Verificaciones y próximos pasos
 
-- Sobre el diagnóstico y las señales del código `12c2bc3`, CI `49573735467` e integración PostGIS `49573741307` pasaron. Consultar el build Windows `49574029863` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. El build `49568273683` terminó correctamente pero corresponde al código anterior `80bbb00`, no al diagnóstico más reciente.
+- Sobre el diagnóstico y simulación del código `519f54e`, CI `49575761009` e integración PostGIS `49575765529` pasaron. Consultar el build Windows `49576136495` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. El build `49568273683` terminó correctamente pero corresponde al código anterior `80bbb00`, no a la simulación más reciente.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
