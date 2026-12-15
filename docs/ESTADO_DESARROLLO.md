@@ -32,6 +32,10 @@ También se protege el conteo global de importaciones: sin `imports.run` los cam
 
 En `1169b1f` el saneador de auditoría se amplió a estructuras anidadas: elimina claves sensibles conocidas y limita profundidad y cantidad de elementos; no detecta secretos o coordenadas incrustados en texto libre ni modifica registros previos. Se probaron localmente 59 pruebas unitarias de API y, en GitHub Actions, CI `49577760002` y PostGIS `49577764727`; este último comprueba también que un fallo de transacción revierte la entrada de auditoría. El build Windows de ese código `49578060158` está pendiente. Sigue siendo obligatorio que cada operación envíe únicamente metadatos autorizados, y falta diseñar y probar recuperación de fusiones.
 
+## Preparación para conservación de fichas
+
+En el código `0135daa` se añadió una captura interna experimental de las dos fichas y relaciones para estudiar la futura recuperación, sin exposición por API ni persistencia. Captura también bytes de fotos, geometrías y pases cruzados; los datos son sensibles y no se cifran en memoria. **No es un respaldo ni existe restauración.** CI `49579217259` y PostGIS `49579221037` pasaron; las pruebas de PostGIS verifican los datos de ejemplo, no una restauración. Ver límites y responsabilidades en `VIG-09_FASE_2_DISENO.md`.
+
 ## Pendientes priorizados
 
 1. **Seguridad P0:** sustituir `trust` de PostgreSQL, definir secretos y privilegios, restringir API y firewall y ofrecer TLS verificable para clientes. Probar en red aislada con datos ficticios.
@@ -44,6 +48,6 @@ En `1169b1f` el saneador de auditoría se amplió a estructuras anidadas: elimin
 
 ## Verificaciones y próximos pasos
 
-- Consultar el build Windows `49578060158` del código `1169b1f` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. Los builds `49574029863` y `49576136495` corresponden a código anterior. El build `49568273683` terminó correctamente pero corresponde al código anterior `80bbb00`.
+- Consultar el build Windows `49579510253` del código `0135daa` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. El build `49574029863` terminó correctamente pero corresponde al código anterior `12c2bc3`. Los builds `49576136495` y `49578060158` corresponden a código intermedio.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
