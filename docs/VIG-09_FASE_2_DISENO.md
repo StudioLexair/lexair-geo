@@ -30,7 +30,9 @@ Se añadió al informe de duplicados el botón «Comparar fichas». Presenta lad
 
 ## Diagnóstico preliminar desde servidor
 
-Se implementó `GET /quality/duplicates/review?a=<uuid>&b=<uuid>` y un botón en la comparación. En una única consulta de solo lectura reúne las diferencias de algunos campos y presencia/conteos de grupos, fotos, ubicación, interno, zonas y pases relacionados tanto por `person_id` como por `intern_id`. Exige superadministrador, permisos explícitos y visibilidad de ambas fichas y de todos sus grupos. No cambia datos, no compara el contenido de todas las relaciones y no emite token; responde explícitamente `complete: false` y `canMerge: false`. La interfaz advierte que puede quedar desactualizado. No es la vista previa completa y consistente necesaria para autorizar la fusión. Se agregaron pruebas de integración PostGIS; el resultado de CI y de Windows debe verificarse para el commit correspondiente.
+Se implementó `GET /quality/duplicates/review?a=<uuid>&b=<uuid>` y un botón en la comparación. En una única consulta de solo lectura reúne las diferencias de algunos campos y presencia/conteos de grupos, fotos, ubicación, interno, zonas y pases relacionados tanto por `person_id` como por `intern_id`. Exige superadministrador, permisos explícitos y visibilidad de ambas fichas y de todos sus grupos. No cambia datos, no compara el contenido de todas las relaciones y no emite token; responde explícitamente `complete: false` y `canMerge: false`. La interfaz advierte que puede quedar desactualizado. No es la vista previa completa y consistente necesaria para autorizar la fusión.
+
+Sobre el código `2606bf8`: 53 pruebas Flutter y 49 pruebas unitarias API locales, `flutter analyze`, lint y tipos sin incidencias; CI `49571979035` e integración PostGIS `49571982581` correctos en GitHub Actions. Build Windows `49572278347` solicitado, pendiente de resultado y revisión de captura. Nada de esto equivale a prueba en Windows real.
 
 ## Plan y pruebas mínimas de aceptación
 

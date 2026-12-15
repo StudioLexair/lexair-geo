@@ -40,6 +40,6 @@ También se protege el conteo global de importaciones: sin `imports.run` los cam
 
 ## Verificaciones y próximos pasos
 
-- Consultar el resultado del build Windows `49568273683` sobre el código `80bbb00` e inspeccionar la captura antes de dar por cerrada la comprobación visual. CI e integración PostGIS del mismo código ya pasaron; no confundirlo con Windows real.
+- Sobre el diagnóstico del código `2606bf8`, CI `49571979035` e integración PostGIS `49571982581` pasaron. Consultar el build Windows `49572278347` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. El build anterior `49568273683` corresponde al código `80bbb00`, no al diagnóstico más reciente.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
