@@ -88,6 +88,9 @@ jobs:
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: v${{ needs.meta.outputs.version }}
+          # En ejecución manual la etiqueta debe apuntar al commit compilado,
+          # no a la rama predeterminada, que puede estar desactualizada.
+          target_commitish: ${{ github.sha }}
           name: VIGÍA (Lexair Geo) ${{ needs.meta.outputs.version }}
           draft: true
           prerelease: true
