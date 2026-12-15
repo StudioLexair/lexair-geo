@@ -195,12 +195,13 @@ export async function qualityRoutes(app: FastifyInstance): Promise<void> {
     if (pairs.length === 0) return buildPage([], q, total, COUNT_CAP);
 
     const ids = [...new Set(pairs.flatMap((p) => [p.id1, p.id2]))];
-    // Sin PERSON_VISIBLE en esta consulta: los ids son el único parámetro
-    // (pasar grupo/restringido sin usarlos deja a PG sin tipo para $1/$2).
+    // PERSON_SELECT usa $1::smallint[] (grupos) y PERSON_VISIBLE $1/$2, así
+    // que los ids van en $3: PG no puede inferir el tipo de un parámetro
+    // que la consulta no referencia.
     const { rows: people } = await ctx.db.query<PairRow>(
       `${PERSON_SELECT}, p.id AS match_id ${PERSON_JOINS}
-        WHERE p.id = ANY($1::uuid[])`,
-      [ids],
+        WHERE ${PERSON_VISIBLE} AND p.id = ANY($3::uuid[])`,
+      [...params, ids],
     );
     const byId = new Map(people.map((r) => [r.match_id, toPersonDto(r, user)]));
     const items = pairs.map((p) => ({
