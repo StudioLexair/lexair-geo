@@ -22,11 +22,13 @@ function Click-Button($window, [string]$pattern) {
   }
   return $false
 }
-function Run-Choice([bool]$keep) {
+function Run-Choice([bool]$keep, [bool]$testRetry = $false) {
   New-Item -ItemType Directory -Force $data | Out-Null
   'ficticio' | Set-Content -LiteralPath $marker
+  $fakePid = Join-Path $data 'postmaster.pid'
+  if ($testRetry) { @([string]$PID, $data) | Set-Content -LiteralPath $fakePid }
   $p = Start-Process -FilePath $exe -ArgumentList @('/NORESTART','/ROLE=cliente',"/DIR=$root") -PassThru
-  $chosen = $false; $confirmed = $false; $closed = $false
+  $chosen = $false; $confirmed = $false; $closed = $false; $blocked = $false
   try {
     $until = (Get-Date).AddMinutes(5)
     while ((Get-Date) -lt $until -and -not $p.HasExited) {
@@ -47,7 +49,11 @@ function Run-Choice([bool]$keep) {
           $closed = $true
           [void](Click-Button $w '^S[ií]$')
         } elseif ($text -match 'No se pudo cerrar o verificar|No se pudo borrar|No se puede comprobar') {
-          throw "El instalador mostró un error: $text"
+          if (-not $testRetry -or $blocked -or -not (Test-Path -LiteralPath $marker)) { throw "Error inesperado o datos perdidos: $text" }
+          # El PID es falso y solo existe en este runner: simular corrección para reintentar.
+          $blocked = $true; $chosen = $false; $confirmed = $false; $closed = $false
+          Remove-Item -LiteralPath $fakePid
+          [void](Click-Button $w '^Aceptar$')
         } elseif ($text -match 'Resumen de la instalaci') {
           foreach ($el in $els) {
             if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::CheckBox -and $el.Current.Name -match 'Abrir VIG') {
@@ -73,7 +79,7 @@ function Run-Choice([bool]$keep) {
       $p.Refresh()
     }
     if (-not $p.HasExited) { throw 'El asistente interactivo no terminó' }
-    if ($p.ExitCode -ne 0 -or -not $chosen -or -not $closed -or (-not $keep -and -not $confirmed)) { throw "No se completó la ruta interactiva: exit=$($p.ExitCode), elección=$chosen, confirmación=$confirmed, cierre=$closed" }
+    if ($p.ExitCode -ne 0 -or -not $chosen -or -not $closed -or (-not $keep -and -not $confirmed) -or ($testRetry -and -not $blocked)) { throw "No se completó la ruta interactiva: exit=$($p.ExitCode), elección=$chosen, confirmación=$confirmed, cierre=$closed" }
     if ((Test-Path -LiteralPath $marker) -ne $keep) { throw 'El resultado de conservación/borrado no coincide con la elección' }
     Write-Host "Opción interactiva verificada: conservar=$keep"
   } finally {
@@ -82,3 +88,4 @@ function Run-Choice([bool]$keep) {
 }
 Run-Choice $true
 Run-Choice $false
+Run-Choice $false $true
