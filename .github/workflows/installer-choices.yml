@@ -1,0 +1,44 @@
+name: installer-choices
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/installer-choices.yml', 'scripts/windows/test-installer-choices.ps1', 'apps/flutter_client/windows/installer/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  choices:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Compilar instalador de cliente mínimo para ensayo UI aislado
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command iscc.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --version=6.7.1 -y --no-progress
+            $env:PATH += ';C:\Program Files (x86)\Inno Setup 6'
+          }
+          $stage = Join-Path $env:RUNNER_TEMP 'app-stage'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'out'
+          New-Item -ItemType Directory -Force $stage, $out | Out-Null
+          Copy-Item "$env:SystemRoot\System32\notepad.exe" (Join-Path $stage 'lexair_geo.exe')
+          $man = Join-Path $env:RUNNER_TEMP 'manifiesto.txt'
+          $hash = (Get-FileHash (Join-Path $stage 'lexair_geo.exe') -Algorithm SHA256).Hash.ToLower()
+          "$hash  lexair_geo.exe" | Set-Content -Encoding ascii $man
+          iscc.exe /Qp /DAppVersion=0.8.8 "/DSourceDir=$stage" "/DOutDir=$out" /DModo=cliente "/DManifiestoFile=$man" apps\flutter_client\windows\installer\lexair_geo.iss
+          if ($LASTEXITCODE -ne 0) { throw 'No compiló el instalador' }
+      - name: Probar conservar y borrar en la interfaz con datos ficticios
+        shell: pwsh
+        run: ./scripts/windows/test-installer-choices.ps1
+      - name: Rechazar un PID no verificable sin borrar datos
+        shell: pwsh
+        run: |
+          $fake = Join-Path $env:RUNNER_TEMP 'pid-incierto'
+          New-Item -ItemType Directory -Force $fake | Out-Null
+          @("$PID", $fake) | Set-Content (Join-Path $fake 'postmaster.pid')
+          'no borrar' | Set-Content (Join-Path $fake 'marcador.txt')
+          $helper = Join-Path $env:GITHUB_WORKSPACE 'apps\flutter_client\windows\installer\cerrar-vigia.ps1'
+          $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $p = Start-Process $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$helper`"",'-InstallDir',"`"$env:RUNNER_TEMP\otra-instalacion`"",'-DataDir',"`"$fake`"") -Wait -PassThru
+          if ($p.ExitCode -eq 0 -or -not (Test-Path (Join-Path $fake 'marcador.txt'))) { throw 'El PID incierto no se bloqueó de forma segura' }

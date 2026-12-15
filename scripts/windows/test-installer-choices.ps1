@@ -1,0 +1,84 @@
+# Solo en runner CI desechable. Comprueba las dos opciones con datos ficticios.
+$ErrorActionPreference = 'Stop'
+if ($env:CI -ne 'true' -or -not $env:RUNNER_TEMP) { throw 'Solo debe ejecutarse en un runner CI efímero' }
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$exe = (Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'out') -Filter '*Cliente-x64.exe' | Select-Object -First 1).FullName
+if (-not $exe) { throw 'Falta el instalador de cliente' }
+$root = Join-Path $env:RUNNER_TEMP 'VigiaChoices'
+$data = Join-Path $env:LOCALAPPDATA 'VIGIA\datos'
+$marker = Join-Path $data 'solo-datos-ficticios.txt'
+$trueCondition = [System.Windows.Automation.Condition]::TrueCondition
+$tree = [System.Windows.Automation.TreeScope]::Descendants
+$buttonType = [System.Windows.Automation.ControlType]::Button
+
+function Click-Button($window, [string]$pattern) {
+  foreach ($el in $window.FindAll($tree, $trueCondition)) {
+    if ($el.Current.ControlType -eq $buttonType -and $el.Current.Name -match $pattern -and $el.Current.IsEnabled) {
+      $invoke = $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+      $invoke.Invoke()
+      return $true
+    }
+  }
+  return $false
+}
+function Run-Choice([bool]$keep) {
+  New-Item -ItemType Directory -Force $data | Out-Null
+  'ficticio' | Set-Content -LiteralPath $marker
+  $p = Start-Process -FilePath $exe -ArgumentList @('/NORESTART','/ROLE=cliente',"/DIR=$root") -PassThru
+  $chosen = $false; $confirmed = $false; $closed = $false
+  try {
+    $until = (Get-Date).AddMinutes(5)
+    while ((Get-Date) -lt $until -and -not $p.HasExited) {
+      $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $trueCondition)
+      foreach ($w in $windows) {
+        if ($w.Current.Name -notmatch '^Instalar( - VIGÍA \(Lexair Geo\))?$') { continue }
+        $els = $w.FindAll($tree, $trueCondition)
+        $text = ($els | ForEach-Object { $_.Current.Name }) -join ' '
+        if ($text -match 'Desea CONSERVAR la base de datos') {
+          if ($chosen) { throw 'La pregunta de conservación apareció más de una vez' }
+          $chosen = $true
+          if ($keep) { [void](Click-Button $w '^S[ií]$') } else { [void](Click-Button $w '^No$') }
+        } elseif ($text -match 'Eliminar PERMANENTEMENTE la base') {
+          if ($keep) { throw 'Se pidió borrar durante la prueba de conservación' }
+          $confirmed = $true
+          [void](Click-Button $w '^S[ií]$')
+        } elseif ($text -match 'Para continuar se cerrar') {
+          $closed = $true
+          [void](Click-Button $w '^S[ií]$')
+        } elseif ($text -match 'No se pudo cerrar o verificar|No se pudo borrar|No se puede comprobar') {
+          throw "El instalador mostró un error: $text"
+        } elseif ($text -match 'Resumen de la instalaci') {
+          foreach ($el in $els) {
+            if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::CheckBox -and $el.Current.Name -match 'Abrir VIG') {
+              $toggle = $el.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+              if ($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
+            }
+          }
+          [void](Click-Button $w '^Finalizar$')
+        } elseif (Click-Button $w '^Finalizar$') {
+          # El proceso puede tardar unos segundos en salir.
+        } elseif (Click-Button $w '^Instalar$') {
+        } else {
+          # La página de licencia requiere marcar «Acepto» antes de Siguiente.
+          foreach ($el in $els) {
+            if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::RadioButton -and $el.Current.Name -match '^Acepto') {
+              $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            }
+          }
+          [void](Click-Button $w '^Siguiente')
+        }
+      }
+      Start-Sleep -Milliseconds 500
+      $p.Refresh()
+    }
+    if (-not $p.HasExited) { throw 'El asistente interactivo no terminó' }
+    if ($p.ExitCode -ne 0 -or -not $chosen -or -not $closed -or (-not $keep -and -not $confirmed)) { throw "No se completó la ruta interactiva: exit=$($p.ExitCode), elección=$chosen, confirmación=$confirmed, cierre=$closed" }
+    if ((Test-Path -LiteralPath $marker) -ne $keep) { throw 'El resultado de conservación/borrado no coincide con la elección' }
+    Write-Host "Opción interactiva verificada: conservar=$keep"
+  } finally {
+    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  }
+}
+Run-Choice $true
+Run-Choice $false
