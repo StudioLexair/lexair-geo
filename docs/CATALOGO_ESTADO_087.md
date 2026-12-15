@@ -18,7 +18,7 @@
 | Calidad | Tablero de faltantes y duplicados probables, con puntuación y motivos. Corrección de errores SQL en la recuperación de parejas. | Una coincidencia no confirma identidad. Permisos restringidos para evitar inferencias de teléfono/dirección; los conteos no autorizados se muestran como `null`. |
 | Duplicados | Comparación lado a lado, diagnóstico parcial y simulación de ficha principal A/B, sin escrituras. | La fusión no está habilitada. No es vista previa completa ni prueba de conservación. |
 | Auditoría | Saneamiento recursivo de claves sensibles conocidas y límites de estructuras. | No detecta todos los secretos en texto libre ni corrige registros anteriores. |
-| Investigación de conservación | Prototipos internos de captura y cifrado autenticado y una tabla cerrada al rol API por defecto. | No hay gestión de claves, restauración ni respaldo. La persistencia experimental requiere integración PostGIS; no usar con datos reales. |
+| Investigación de conservación | Prototipos internos de captura y cifrado autenticado y una tabla cerrada al rol API por defecto. | No hay gestión de claves, restauración ni respaldo. La integración PostGIS pasó con datos ficticios; no usar con datos reales. |
 | Distribución | Automatización de compilación de cliente, servidor, portable e instaladores; sumas SHA-256 y pruebas de arranque en runners. | Comprobar activos de la ejecución concreta; CI no es prueba física ni firma digital. |
 
 ## 2. Bloqueantes antes de uso real — P0

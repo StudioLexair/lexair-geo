@@ -79,12 +79,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Mantener los artefactos separados: fusionar el directorio web por
+      # glob publicaba solo archivos raíz, sin assets/ ni canvaskit/.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: lexair-geo-windows-${{ needs.meta.outputs.version }}
           path: artifacts
-          pattern: lexair-geo-*-${{ needs.meta.outputs.version }}
-          merge-multiple: true
-      - run: ls -la artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lexair-geo-server-${{ needs.meta.outputs.version }}
+          path: artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lexair-geo-web-${{ needs.meta.outputs.version }}
+          path: web-stage
+      - name: Empaquetar cliente web completo
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -f web-stage/index.html && test -f web-stage/main.dart.js
+          test -d web-stage/assets && test -d web-stage/canvaskit
+          (cd web-stage && zip -qr "../artifacts/Vigia-$VERSION-web.zip" .)
+          unzip -tq "artifacts/Vigia-$VERSION-web.zip"
+          (cd artifacts && sha256sum "Vigia-$VERSION-web.zip" > SHA256SUMS-web.txt)
+          ls -la artifacts
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: v${{ needs.meta.outputs.version }}

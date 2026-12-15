@@ -56,13 +56,13 @@ No existe todavía una instalación de claves, almacenamiento persistente, autor
 
 Sobre `1c04fb2` pasaron 65 pruebas unitarias de API locales, lint, tipos y build; CI `49581034251` e integración PostGIS `49581038778` pasaron, incluyendo cifrado y descifrado de la captura sintética con clave efímera. El build Windows `49581336453` estaba en curso al registrar estos datos.
 
-## Almacenamiento de evidencia: prototipo local pendiente de integración
+## Almacenamiento de evidencia: prototipo interno experimental
 
 Se prepara `0019_merge_evidence.sql` y funciones internas de captura, cifrado e inserción/lectura. La tabla guarda ciphertext AES-256-GCM, nonce, etiqueta y UUID de contexto, pero no guarda la clave. El contexto autenticado incluye ahora `keyId`; se usa **formato 2**, incompatible con el formato 1 anterior, que era experimental y no se persistía. Los identificadores y fechas siguen siendo metadatos sensibles. La unicidad `(key_id, nonce)` solo ayuda si cada identificador representa de forma consistente una clave: todavía no hay un gestor que lo garantice.
 
 La migración **no concede acceso** a la tabla a `lexair_api` ni a `PUBLIC`; otros roles privilegiados o heredados deben revisarse. El código no tiene rutas ni está conectado a la interfaz o a una fusión. `storeMergeEvidence` requiere que el llamador abra una transacción, pero el tipo del cliente no demuestra que se haya ejecutado `BEGIN`; no resuelve autorización ni auditoría y no bloquea escrituras concurrentes. La lectura no restaura datos. No habilitar permisos ni utilizar datos reales antes de resolver autorización fina, auditoría, custodia/rotación/recuperación de claves, retención, respaldo y restauración verificable. La captura sensible permanece en memoria en claro; su límite de salida tampoco evita que PostgreSQL materialice una consulta grande.
 
-**Verificación actual:** 67 pruebas unitarias de API, lint, tipos y build locales correctos, con base simulada para las nuevas funciones. Se escribieron pruebas PostGIS con datos y claves sintéticas, que contemplan permisos por defecto, una concesión temporal al usuario de prueba, descifrado, alteración y rollback, pero **no se han ejecutado**. La migración tampoco se ha probado en PostgreSQL real. Sin credenciales de escritura al repositorio remoto en esta sesión, no se han lanzado CI ni integración sobre estos cambios. No confundir este prototipo con respaldo, recuperación, fusión atómica o capacidad preparada para producción.
+**Verificación:** 67 pruebas unitarias de API, lint, tipos y build locales correctos, con base simulada para las nuevas funciones. La integración PostGIS `49585140651` pasó sobre el commit `e35fe28` con datos y claves sintéticos; comprueba la migración, permisos por defecto, concesión temporal al usuario de prueba, descifrado, alteración y rollback. CI `49585135495` también pasó. No confundir este prototipo con respaldo, recuperación, fusión atómica o capacidad preparada para producción.
 
 ## Plan y pruebas mínimas de aceptación
 

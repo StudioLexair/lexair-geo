@@ -1,6 +1,6 @@
 # VIGÍA 0.8.7 · Candidata para pruebas
 
-**Estado:** compilación y validación en curso. Solo para datos ficticios en una red aislada; no apta para producción. No instalar sobre una base de datos real ni actualizar una instalación existente sin respaldo independiente y procedimientos probados.
+**Estado:** pre-release publicada sobre `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`: [descargas](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7). CI `49585135495`, PostGIS `49585140651` y distribución `49585144627` correctos. El instalador Servidor y el ZIP portable pasaron los ensayos automáticos en runner; los demás instaladores no se probaron individualmente. Solo para datos ficticios en una red aislada; no apta para producción. No instalar sobre una base de datos real ni actualizar una instalación existente sin respaldo independiente y procedimientos probados.
 
 ## Novedades desde la última release pública de prueba 0.8.0
 
@@ -20,4 +20,4 @@
 
 Los instaladores Windows y el ZIP portable que produzca el workflow incluyen el mapa que valida ese build; el paquete de servidor independiente no incluye mapas y requiere generarlos aparte. Consultar `MAP_DATA.md`. Los mapas incluyen datos © OpenStreetMap contributors (ODbL).
 
-Esta candidata debe publicarse como **pre-release**, solo después de comprobar CI, PostGIS, compilación y los activos generados para el commit exacto. Ver `ESTADO_DESARROLLO.md` y `CATALOGO_ESTADO_087.md` para estado y pendientes.
+La candidata se publicó como **pre-release**, tras comprobar CI, PostGIS, compilación y activos del commit exacto. El ZIP web se reconstruyó desde el artefacto íntegro y reemplazó archivos sueltos que el workflow había subido por error. Ver `ESTADO_DESARROLLO.md` y `CATALOGO_ESTADO_087.md` para estado y pendientes.
