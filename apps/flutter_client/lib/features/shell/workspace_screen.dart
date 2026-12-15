@@ -14,14 +14,27 @@ import '../zones/zone_list_panel.dart';
 /// Espacio de trabajo GIS: panel de herramientas a la izquierda y mapa.
 /// El panel se puede encoger a una tira de iconos (botón ««») para ver el
 /// mapa casi completo, y se expande tocando el icono de la pestaña.
+/// Icono y etiqueta de cada pestaña. Al derivar la lista de
+/// `ToolTab.values` con un `switch` exhaustivo, añadir un valor al enum
+/// sin darle su pestaña es un error de compilación, no una pestaña muda.
+extension _ToolTabUi on ToolTab {
+  IconData get icon => switch (this) {
+        ToolTab.persons => Icons.people_outline,
+        ToolTab.addresses => Icons.signpost_outlined,
+        ToolTab.zones => Icons.shape_line_outlined,
+        ToolTab.verification => Icons.fact_check_outlined,
+      };
+
+  String get label => switch (this) {
+        ToolTab.persons => 'Personas',
+        ToolTab.addresses => 'Dirección',
+        ToolTab.zones => 'Zonas',
+        ToolTab.verification => 'Verificar',
+      };
+}
+
 class WorkspaceScreen extends StatelessWidget {
   const WorkspaceScreen({super.key});
-
-  static const _tabs = [
-    (ToolTab.persons, Icons.people_outline, 'Personas'),
-    (ToolTab.addresses, Icons.signpost_outlined, 'Dirección'),
-    (ToolTab.zones, Icons.shape_line_outlined, 'Zonas'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +55,14 @@ class WorkspaceScreen extends StatelessWidget {
     // de casos quedan iconos con tooltip.
     final showLabels = panelWidth >= 400 && screenWidth > 1100;
     final canRead = user?.can('persons.read') ?? false;
+    // El orden del IndexedStack es el orden del enum: si se añade una
+    // pestaña, este assert salta hasta que tenga su panel.
+    assert(const [
+      PersonSearchPanel(),
+      AddressSearchPanel(),
+      ZoneListPanel(),
+      VerificationQueuePanel(),
+    ].length == ToolTab.values.length);
     return Row(children: [
       if (ws.panelCollapsed)
         Container(
@@ -60,11 +81,11 @@ class WorkspaceScreen extends StatelessWidget {
               onPressed: () => ws.setPanelCollapsed(false),
             ),
             const Divider(height: 12),
-            for (final (tab, icon, label) in _tabs)
+            for (final tab in ToolTab.values)
               IconButton(
                 key: Key('panel-tab-${tab.name}'),
-                tooltip: label,
-                icon: Icon(icon),
+                tooltip: tab.label,
+                icon: Icon(tab.icon),
                 color: ws.tab == tab ? LexairColors.primary : LexairColors.muted,
                 style: IconButton.styleFrom(
                   backgroundColor: ws.tab == tab ? LexairColors.primary.withValues(alpha: 0.12) : null,
@@ -96,16 +117,16 @@ class WorkspaceScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
                     segments: [
-                      for (final (tab, icon, label) in _tabs)
+                      for (final tab in ToolTab.values)
                         ButtonSegment(
                           value: tab,
-                          tooltip: label,
-                          icon: Icon(icon, size: 16),
+                          tooltip: tab.label,
+                          icon: Icon(tab.icon, size: 16),
                           // Con el panel estrecho (320 px) las etiquetas se
                           // truncaban («Pers…», «Direc…»): solo iconos, con el
                           // nombre como tooltip. Con panel ancho van completas.
                           label: showLabels
-                              ? Text(label,
+                              ? Text(tab.label,
                                   maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis)
                               : null,
                         ),
