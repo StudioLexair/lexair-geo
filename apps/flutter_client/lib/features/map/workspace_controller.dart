@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/net/api_exception.dart';
@@ -47,6 +47,13 @@ class WorkspaceController extends ChangeNotifier {
 
   List<MapFeature> features = const [];
   bool loadingFeatures = false;
+
+  /// Frescura de la agregación del mapa: modo ('points' es en vivo,
+  /// 'clusters' puede ir por detrás hasta el siguiente refresco).
+  String mapPointsMode = 'clusters';
+  DateTime? clustersAggregatedAt;
+  bool clustersPending = false;
+  bool mapTruncated = false;
   String groupFilter = 'all';
   bool showPersons = true;
   Timer? _debounce;
@@ -238,17 +245,27 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Recarga inmediata de las personas del mapa (botón de refresco).
+  Future<void> refreshFeatures() => _refetchFeatures();
+
   Future<void> _refetchFeatures() async {
     final v = _lastView;
     if (v == null || !showPersons) return;
     loadingFeatures = true;
     notifyListeners();
     try {
-      features = await maps.points(west: v.w, south: v.s, east: v.e, north: v.n, zoom: v.z,
+      final result = await maps.points(west: v.w, south: v.s, east: v.e, north: v.n, zoom: v.z,
           groups: _groupsParam);
+      features = result.features;
+      mapPointsMode = result.mode;
+      clustersAggregatedAt = result.aggregatedAt;
+      clustersPending = result.pendingChanges;
+      mapTruncated = result.truncated;
       mapError = null;
     } on ApiException catch (e) {
       features = const [];
+      clustersPending = false;
+      mapTruncated = false;
       if (!e.isForbidden) mapError = e.message;
     }
     loadingFeatures = false;
@@ -351,6 +368,45 @@ class WorkspaceController extends ChangeNotifier {
   /// sobre el mapa (la posición guardada no cambia hasta soltar).
   LatLng? pinDragPreview;
 
+  /// Foco de teclado del pin (flechas para ajustes finos, Enter/Esc).
+  final FocusNode pinFocusNode = FocusNode(debugLabel: 'selected-person-pin');
+  int pinFocusRequest = 0;
+
+  /// Último movimiento de pin, restaurable desde el aviso al guardar mientras
+  /// siga seleccionada la misma persona (solo memoria de la sesión).
+  String? lastPinUndoPersonId;
+  PersonLocation? lastPinUndoLocation;
+
+  /// A partir de esta distancia el mapa pide confirmación antes de guardar.
+  static const double largePinMoveWarningM = 100;
+
+  void focusSelectedPin() {
+    pinFocusRequest++;
+    pinFocusNode.requestFocus();
+    notifyListeners();
+  }
+
+  static double pinDistanceM(LatLng a, LatLng b) =>
+      const Distance().as(LengthUnit.Meter, a, b);
+
+  static LatLng offsetPinByMeters(LatLng base, {double northM = 0, double eastM = 0}) {
+    const metersPerDegLat = 110574.0;
+    final metersPerDegLon = 111320.0 * math.cos(base.latitude * math.pi / 180.0);
+    final lat = (base.latitude + northM / metersPerDegLat).clamp(-90.0, 90.0);
+    final lon = (base.longitude + eastM / metersPerDegLon).clamp(-180.0, 180.0);
+    return LatLng(lat, lon);
+  }
+
+  /// Desplaza la vista previa del pin en metros (teclado). La dirección
+  /// inversa se actualiza igual que al arrastrar con el ratón.
+  void nudgeSelectedPin({double northM = 0, double eastM = 0}) {
+    final base = pinDragPreview ?? selected?.location?.point;
+    if (base == null) return;
+    setPinDragPreview(offsetPinByMeters(base, northM: northM, eastM: eastM));
+  }
+
+  void cancelPinDrag() => setPinDragPreview(null);
+
   /// Dirección inversa del punto de arrastre, actualizada en vivo mientras
   /// se mueve el pin (con debounce para no saturar al servidor).
   ReverseGeocodeResult? pinReverse;
@@ -379,6 +435,9 @@ class WorkspaceController extends ChangeNotifier {
 
   void _resetPinDrag() {
     pinDragPreview = null;
+    pinFocusRequest = 0;
+    lastPinUndoPersonId = null;
+    lastPinUndoLocation = null;
     _clearPinReverseState();
   }
 
@@ -433,6 +492,7 @@ class WorkspaceController extends ChangeNotifier {
   Future<Person> moveSelectedPinTo(LatLng p) async {
     final sel = selected;
     if (sel == null) throw StateError('Sin persona seleccionada');
+    final previousLocation = sel.location;
     _pinReverseTimer?.cancel();
     _pinReverseTimer = null;
     _pinReverseSeq++;
@@ -464,6 +524,38 @@ class WorkspaceController extends ChangeNotifier {
       if (rev?.locality?.id != null) 'localityId': rev!.locality!.id,
       if (rev != null) 'geocodeConfidence': rev.confidence,
     });
+    // Se conserva la ubicación anterior (solo en memoria) para poder
+    // deshacer el movimiento desde el aviso de guardado.
+    if (previousLocation?.point != null && previousLocation!.point != p) {
+      lastPinUndoPersonId = sel.id;
+      lastPinUndoLocation = previousLocation;
+    }
+    _clearPinReverseState();
+    replaceSelected(updated);
+    return updated;
+  }
+
+  /// Restaura la ubicación anterior al último movimiento del pin de la
+  /// persona seleccionada. La precisión vuelve como pendiente de verificar
+  /// (el API no acepta restaurar directamente «exacta verificada»).
+  Future<Person> undoLastPinMove() async {
+    final sel = selected;
+    final loc = lastPinUndoLocation;
+    if (sel == null || loc == null || loc.point == null || lastPinUndoPersonId != sel.id) {
+      throw StateError('No hay un movimiento reciente para deshacer');
+    }
+    final updated = await persons.setLocation(sel.id, {
+      'lat': loc.lat,
+      'lon': loc.lon,
+      'coordSource': loc.coordSource,
+      'precisionLevel': loc.precisionLevel == 'exact_verified' ? 'high' : loc.precisionLevel,
+      'addressGranularity': loc.addressGranularity,
+      'addressText': loc.addressText,
+      if (loc.municipalityId != null) 'municipalityId': loc.municipalityId,
+      if (loc.localityId != null) 'localityId': loc.localityId,
+    });
+    lastPinUndoPersonId = null;
+    lastPinUndoLocation = null;
     _clearPinReverseState();
     replaceSelected(updated);
     return updated;
@@ -631,6 +723,7 @@ class WorkspaceController extends ChangeNotifier {
   void dispose() {
     _debounce?.cancel();
     _pinReverseTimer?.cancel();
+    pinFocusNode.dispose();
     unawaited(_center.close());
     drawing.dispose();
     super.dispose();

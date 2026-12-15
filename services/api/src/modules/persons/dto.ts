@@ -29,6 +29,7 @@ export type PersonRow = {
   loc_updated_at: Date | null;
   municipality_id: number | null;
   municipality: string | null;
+  locality_id: number | null;
   locality: string | null;
   distance_m?: number;
   score?: number;
@@ -47,7 +48,7 @@ export const PERSON_SELECT = `
          ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon, l.address_text,
          l.precision_level, l.validation_status, l.address_granularity, l.coord_source,
          l.updated_at AS loc_updated_at, l.municipality_id, mu.name AS municipality,
-         lo.name AS locality`;
+         l.locality_id, lo.name AS locality`;
 
 export const PERSON_JOINS = `
   FROM directory.persons p
@@ -73,6 +74,7 @@ export function toPersonDto(r: PersonRow, user: AuthUser) {
         updatedAt: r.loc_updated_at?.toISOString() ?? null,
         municipalityId: r.municipality_id,
         municipality: r.municipality,
+        localityId: r.locality_id,
         locality: r.locality,
         exact: exact,
         lat: exact ? r.lat : null,

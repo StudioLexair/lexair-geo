@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -67,6 +70,53 @@ List<Marker> buildFeatureMarkers(BuildContext context, WorkspaceController ws, M
   }).toList();
 }
 
+/// Teclado sobre el pin: flechas desplazan en metros (1 m; Mayús = 10 m;
+/// Ctrl = 25 m), Enter guarda como al soltar y Esc cancela el movimiento.
+KeyEventResult _handlePinKey(
+  FocusNode node,
+  KeyEvent event,
+  WorkspaceController ws,
+  LatLng saved,
+  Future<void> Function(LatLng point)? onPinDropped,
+) {
+  if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+  final keys = HardwareKeyboard.instance;
+  final step = keys.isControlPressed ? 25.0 : keys.isShiftPressed ? 10.0 : 1.0;
+  final key = event.logicalKey;
+  if (key == LogicalKeyboardKey.arrowUp) {
+    ws.nudgeSelectedPin(northM: step);
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.arrowDown) {
+    ws.nudgeSelectedPin(northM: -step);
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.arrowLeft) {
+    ws.nudgeSelectedPin(eastM: -step);
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.arrowRight) {
+    ws.nudgeSelectedPin(eastM: step);
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+    final p = ws.pinDragPreview;
+    ws.setPinDragPreview(null);
+    if (p != null && p != saved && onPinDropped != null) {
+      // Igual que soltar con el ratón: pasa por MapView (confirmación si el
+      // movimiento es grande y aviso con «Deshacer»).
+      unawaited(onPinDropped(p));
+    }
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.escape) {
+    ws.cancelPinDrag();
+    node.unfocus();
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
 /// Persona seleccionada, resultados de proximidad y marcador provisional.
 ///
 /// El pin de la persona seleccionada se puede ARRASTRAR sobre el mapa
@@ -114,22 +164,27 @@ List<Marker> buildSelectionMarkers(
       alignment: Alignment.topCenter,
       child: Tooltip(
         message: draggable
-            ? 'Residencia de ${ws.selected!.fullName}\nArrastre el pin hasta la vivienda exacta y suéltelo: quedará guardado ahí.'
+            ? 'Residencia de ${ws.selected!.fullName}\nArrastre el pin hasta la vivienda exacta y suéltelo, o selecciónelo y use las flechas (Enter guarda, Esc cancela).'
             : 'Residencia de ${ws.selected!.fullName}',
         child: draggable
-            ? GestureDetector(
-                key: const Key('selected-pin-draggable'),
-                behavior: HitTestBehavior.opaque,
-                onPanUpdate: (d) {
-                  final p = pointFromGlobal(d.globalPosition);
-                  if (p != null) ws.setPinDragPreview(p);
-                },
-                onPanEnd: (_) async {
-                  final p = ws.pinDragPreview;
-                  ws.setPinDragPreview(null);
-                  if (p != null && p != sel) await onPinDropped(p);
-                },
-                child: const MouseRegion(cursor: SystemMouseCursors.move, child: pin),
+            ? Focus(
+                focusNode: ws.pinFocusNode,
+                autofocus: ws.pinFocusRequest > 0,
+                onKeyEvent: (node, event) => _handlePinKey(node, event, ws, sel, onPinDropped),
+                child: GestureDetector(
+                  key: const Key('selected-pin-draggable'),
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: (d) {
+                    final p = pointFromGlobal(d.globalPosition);
+                    if (p != null) ws.setPinDragPreview(p);
+                  },
+                  onPanEnd: (_) async {
+                    final p = ws.pinDragPreview;
+                    ws.setPinDragPreview(null);
+                    if (p != null && p != sel) await onPinDropped(p);
+                  },
+                  child: const MouseRegion(cursor: SystemMouseCursors.move, child: pin),
+                ),
               )
             : pin,
       ),

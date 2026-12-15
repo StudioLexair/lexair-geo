@@ -18,6 +18,7 @@ import 'package:lexair_geo/features/persons/person.dart';
 import 'package:lexair_geo/features/persons/location_dialog.dart';
 import 'package:lexair_geo/features/persons/person_detail_panel.dart';
 import 'package:lexair_geo/features/persons/persons_repository.dart';
+import 'package:lexair_geo/features/persons/photo_cache.dart';
 import 'package:lexair_geo/features/shell/appearance_dialog.dart';
 import 'package:lexair_geo/features/zones/zones_repository.dart';
 import 'package:provider/provider.dart';
@@ -54,6 +55,7 @@ Map<String, dynamic> _personJson({String addressText = 'Calle Vieja 1'}) => {
         'addressText': addressText,
         'municipalityId': 7,
         'municipality': 'Santa Clara',
+        'localityId': 21,
         'locality': 'Reparto Viejo',
       },
     };
@@ -132,8 +134,8 @@ void main() {
     fake.routes['PUT /persons/p-1/location'] = (req) {
       savedBody = jsonDecode(req.body) as Map<String, dynamic>;
       final person = _personJson(addressText: savedBody!['addressText'] as String);
-      (person['location'] as Map<String, dynamic>)['lat'] = _dropPoint.latitude;
-      (person['location'] as Map<String, dynamic>)['lon'] = _dropPoint.longitude;
+      (person['location'] as Map<String, dynamic>)['lat'] = savedBody!['lat'];
+      (person['location'] as Map<String, dynamic>)['lon'] = savedBody!['lon'];
       (person['location'] as Map<String, dynamic>)['locality'] = 'Reparto Nuevo';
       return http.Response(jsonEncode(person), 200,
           headers: {'content-type': 'application/json'});
@@ -161,6 +163,61 @@ void main() {
     expect(savedBody!['addressGranularity'], 'dwelling');
     expect((savedBody!['geocodeConfidence'] as num).toDouble(), greaterThan(0.9));
     expect(updated.location?.addressText, 'Calle Nueva 9, Reparto Nuevo, Santa Clara');
+
+    // Deshacer restaura la ubicación anterior tal cual (texto, ids y origen).
+    expect(ws.lastPinUndoLocation?.addressText, 'Calle Vieja 1');
+    final restored = await ws.undoLastPinMove();
+    expect(savedBody?['lat'], 22.4000);
+    expect(savedBody?['addressText'], 'Calle Vieja 1');
+    expect(savedBody?['localityId'], 21);
+    expect(savedBody?['municipalityId'], 7);
+    expect(restored.location?.point, const LatLng(22.4000, -79.9300));
+    expect(ws.lastPinUndoLocation, isNull);
+    ws.dispose();
+  });
+
+  test('el pin se puede desplazar por teclado en metros y cancelar', () async {
+    final fake = FakeApi();
+    fake.routes['GET /geocoding/reverse'] = _reverseResponse;
+    final ws = _controller(fake);
+    ws.pinReverseDelay = const Duration(milliseconds: 10);
+    ws.selected = Person.fromJson(_personJson());
+
+    ws.nudgeSelectedPin(northM: 100, eastM: 0);
+    final preview = ws.pinDragPreview;
+    expect(preview, isNotNull);
+    expect(WorkspaceController.pinDistanceM(const LatLng(22.4000, -79.9300), preview!),
+        closeTo(100, 5));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(ws.pinReverseIsFresh, isTrue,
+        reason: 'al mover con teclado la dirección también se actualiza sola');
+    ws.focusSelectedPin();
+    expect(ws.pinFocusRequest, greaterThan(0));
+
+    ws.cancelPinDrag();
+    expect(ws.pinDragPreview, isNull);
+    ws.dispose();
+  });
+
+  test('el refresco del mapa conserva la frescura de los clústeres', () async {
+    final fake = FakeApi();
+    fake.on('GET /maps/points', {
+      'mode': 'clusters',
+      'aggregatedAt': '2026-12-14T12:00:00.000Z',
+      'pendingChanges': true,
+      'truncated': true,
+      'items': [
+        {'lat': 22.41, 'lon': -79.94, 'count': 3, 'hasA': true, 'hasB': false, 'hasCustom': false},
+      ],
+    });
+    final ws = _controller(fake);
+    ws.onViewChanged(-80, 22, -79, 23, 11);
+    await ws.refreshFeatures();
+    expect(ws.features, hasLength(1));
+    expect(ws.mapPointsMode, 'clusters');
+    expect(ws.clustersPending, isTrue);
+    expect(ws.mapTruncated, isTrue);
+    expect(ws.clustersAggregatedAt, DateTime.parse('2026-12-14T12:00:00.000Z'));
     ws.dispose();
   });
 
@@ -221,6 +278,57 @@ void main() {
         reason: 'la dirección debe actualizarse mientras se mueve el pin, sin soltar');
 
     ws.setPinDragPreview(null);
+    ws.dispose();
+  });
+
+  testWidgets('la ficha muestra la foto de la persona cuando el servidor la entrega',
+      (tester) async {
+    tester.view.physicalSize = const Size(500, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final fake = FakeApi();
+    final png1x1 = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=');
+    fake.routes['GET /persons/p-1/photo'] = (_) => http.Response.bytes(
+          png1x1,
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+    PhotoCache.I.bind(fake.client());
+    addTearDown(() => PhotoCache.I.invalidate('p-1', null));
+
+    final api = fake.client();
+    final auth = AuthController(api, clientKind: 'windows')
+      ..status = AuthStatus.signedIn
+      ..user = const UserProfile(
+        id: 'u-1',
+        username: 'operador1',
+        displayName: 'Operador Ficticio',
+        role: 'operator',
+        mustChangePassword: false,
+        permissions: {'persons.read', 'persons.write', 'locations.write'},
+        groups: [GroupInfo(code: 'B', name: 'Grupo B', colorHex: '#C62828')],
+      );
+    final ws = _controller(fake);
+    ws.selected = Person.fromJson(_personJson());
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthController>.value(value: auth),
+        ChangeNotifierProvider<WorkspaceController>.value(value: ws),
+      ],
+      child: MaterialApp(
+        theme: buildLexairTheme(),
+        home: const Scaffold(body: PersonDetailPanel()),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(Image), findsOneWidget,
+        reason: 'con foto entregada por el servidor se muestra la imagen, no solo iniciales');
+    expect(find.byKey(const Key('detail-change-photo')), findsOneWidget);
     ws.dispose();
   });
 

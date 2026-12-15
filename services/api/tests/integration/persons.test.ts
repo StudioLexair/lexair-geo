@@ -22,6 +22,7 @@ describe.skipIf(!integrationEnabled)('personas y grupos', () => {
     expect(p.groups).toEqual(['A']);
     expect(p.location.lat).toBeCloseTo(ORIGIN.lat, 6);
     expect(p.location.validationStatus).toBe('pending');
+    expect(p.location).toHaveProperty('localityId');
   });
 
   it('acepta la granularidad «poi» que devuelve el geocodificador', async () => {

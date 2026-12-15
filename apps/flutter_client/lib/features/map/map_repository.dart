@@ -42,6 +42,24 @@ class MapFeature {
   bool get isCluster => personId == null;
 }
 
+/// Resultado de `/maps/points`, con la frescura de la agregación cuando el
+/// servidor sirve clústeres precalculados (`aggregatedAt`/`pendingChanges`).
+class MapPointsResult {
+  const MapPointsResult({
+    required this.features,
+    required this.mode,
+    this.aggregatedAt,
+    this.pendingChanges = false,
+    this.truncated = false,
+  });
+
+  final List<MapFeature> features;
+  final String mode;
+  final DateTime? aggregatedAt;
+  final bool pendingChanges;
+  final bool truncated;
+}
+
 class MapRepository {
   MapRepository(this._api);
   final ApiClient _api;
@@ -66,15 +84,15 @@ class MapRepository {
     );
   }
 
-  Future<List<MapFeature>> points({required double west, required double south,
+  Future<MapPointsResult> points({required double west, required double south,
       required double east, required double north, required double zoom, String? groups}) async {
     final j = await _api.getJson('/maps/points', {
       'bbox': [west, south, east, north].map((v) => v.toStringAsFixed(5)).join(','),
       'zoom': zoom.toStringAsFixed(1),
       'groups': groups,
     });
-    final mode = j['mode'];
-    return ((j['items'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>().map((e) {
+    final mode = (j['mode'] as String?) ?? 'clusters';
+    final features = ((j['items'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>().map((e) {
       final p = LatLng((e['lat'] as num).toDouble(), (e['lon'] as num).toDouble());
       if (mode == 'points') {
         return MapFeature(point: p, count: 1, personId: e['id'] as String, code: e['code'] as String?,
@@ -84,5 +102,12 @@ class MapRepository {
       return MapFeature(point: p, count: (e['count'] as num).toInt(),
           hasA: e['hasA'] == true, hasB: e['hasB'] == true, hasCustom: e['hasCustom'] == true);
     }).toList();
+    return MapPointsResult(
+      features: features,
+      mode: mode,
+      aggregatedAt: DateTime.tryParse((j['aggregatedAt'] as String?) ?? ''),
+      pendingChanges: j['pendingChanges'] == true,
+      truncated: j['truncated'] == true,
+    );
   }
 }

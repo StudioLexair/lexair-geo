@@ -16,6 +16,7 @@ class PhotoCache {
     if (_api != api) {
       _api = api;
       _map.clear();
+      _inflight.clear();
     }
   }
 
@@ -31,14 +32,16 @@ class PhotoCache {
         bytes = null; // sin foto o sin permiso: iniciales.
       }
       _map[id] = bytes;
-      _quitarEnMarcha(id);
       return bytes;
     });
+    // La limpieza va DESPUÉS de guardar el futuro: si la petición falla al
+    // instante (p. ej. _api aún sin enlazar), el cierre síncrono anterior
+    // quitaba la entrada antes de que putIfAbsent la guardara y dejaba un
+    // futuro completado para siempre en el mapa.
+    fut.whenComplete(() {
+      if (identical(_inflight[id], fut)) _inflight.remove(id);
+    });
     return fut;
-  }
-
-  void _quitarEnMarcha(String id) {
-    _inflight.remove(id);
   }
 
   void invalidate(String id, Uint8List? bytes) {

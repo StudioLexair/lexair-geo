@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +15,7 @@ import '../personnel/nearby_personnel_section.dart';
 import 'location_dialog.dart';
 import 'person.dart';
 import 'person_form_dialog.dart';
+import 'photo_cache.dart';
 import 'proximity_section.dart';
 
 /// Ficha de la persona seleccionada: cabecera con identidad y grupos,
@@ -51,7 +55,7 @@ class PersonDetailPanel extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        _header(context, ws, p, groupNames),
+        _header(context, ws, p, groupNames, canEditPhoto: can('persons.write')),
         const SizedBox(height: 12),
         _SectionCard(
           icon: Icons.badge_outlined,
@@ -153,9 +157,11 @@ class PersonDetailPanel extends StatelessWidget {
                 label: const Text('Mover el pin en el mapa'),
                 onPressed: () {
                   ws.centerOn(loc!.point!, 17);
+                  ws.focusSelectedPin();
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Arrastre el pin naranja hasta la vivienda exacta: la dirección '
-                        'se actualizará al moverlo y quedará guardada al soltar.'),
+                    content: Text('Arrastre el pin naranja hasta la vivienda exacta o muévalo con '
+                        'las flechas (Mayús 10 m, Ctrl 25 m): la dirección se actualizará al '
+                        'moverlo, Enter guarda y Esc cancela.'),
                   ));
                 },
               ),
@@ -190,7 +196,7 @@ class PersonDetailPanel extends StatelessWidget {
   }
 
   Widget _header(BuildContext context, WorkspaceController ws, Person p,
-      Map<String, String> groupNames) {
+      Map<String, String> groupNames, {required bool canEditPhoto}) {
     final theme = Theme.of(context);
     return Container(
       key: const Key('detail-header'),
@@ -206,13 +212,10 @@ class PersonDetailPanel extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: Colors.white.withValues(alpha: 0.22),
-            child: Text(
-              _initials(p),
-              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-            ),
+          _PhotoAvatar(
+            person: p,
+            initials: _initials(p),
+            canEdit: canEditPhoto,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -393,7 +396,7 @@ class PersonDetailPanel extends StatelessWidget {
           ),
         const Padding(
           padding: EdgeInsets.only(top: 4),
-          child: Text('Al soltar el pin se guardará esta dirección.',
+          child: Text('Al soltar el pin —o con Enter tras moverlo con las flechas— se guardará esta dirección.',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         ),
       ]),
@@ -411,6 +414,125 @@ class PersonDetailPanel extends StatelessWidget {
     if (iso == null || iso.isEmpty) return '';
     final d = DateTime.tryParse(iso);
     return d == null ? iso : Labels.dateTime(d);
+  }
+}
+
+/// Avatar de la ficha: foto de la persona si el servidor la entrega al
+/// usuario actual; si no hay foto o no hay permiso, iniciales. Con
+/// `persons.write` ofrece cambiar la imagen (jpeg/png/webp ≤3 MB).
+class _PhotoAvatar extends StatefulWidget {
+  const _PhotoAvatar({required this.person, required this.initials, required this.canEdit});
+  final Person person;
+  final String initials;
+  final bool canEdit;
+
+  @override
+  State<_PhotoAvatar> createState() => _PhotoAvatarState();
+}
+
+class _PhotoAvatarState extends State<_PhotoAvatar> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_PhotoAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.person.id != widget.person.id) {
+      _bytes = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final id = widget.person.id;
+    final bytes = await PhotoCache.I.get(id);
+    if (!mounted || widget.person.id != id) return;
+    setState(() => _bytes = bytes);
+  }
+
+  Future<void> _changePhoto() async {
+    final ws = context.read<WorkspaceController>();
+    final messenger = ScaffoldMessenger.of(context);
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null || !mounted) return;
+    try {
+      final bytes = await f.readAsBytes();
+      if (bytes.length > 3 * 1024 * 1024) {
+        messenger.showSnackBar(const SnackBar(content: Text('La imagen supera 3 MB')));
+        return;
+      }
+      final path = (f.path ?? '').toLowerCase();
+      final mime = path.endsWith('.png')
+          ? 'image/png'
+          : path.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+      await ws.persons.uploadPhoto(widget.person.id, bytes, mime);
+      if (!mounted) return;
+      setState(() => _bytes = bytes);
+      messenger.showSnackBar(const SnackBar(content: Text('Foto actualizada')));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes;
+    final hasPhoto = bytes != null && bytes.isNotEmpty;
+    return Stack(clipBehavior: Clip.none, children: [
+      CircleAvatar(
+        radius: 24,
+        backgroundColor: Colors.white.withValues(alpha: 0.22),
+        child: hasPhoto
+            ? ClipOval(
+                child: Image.memory(
+                  bytes,
+                  width: 48,
+                  height: 48,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => Text(
+                    widget.initials,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              )
+            : Text(
+                widget.initials,
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+      ),
+      if (widget.canEdit)
+        Positioned(
+          right: -3,
+          bottom: -3,
+          child: Tooltip(
+            message: 'Cambiar foto',
+            child: Material(
+              color: Theme.of(context).colorScheme.secondary,
+              shape: const CircleBorder(),
+              child: InkWell(
+                key: const Key('detail-change-photo'),
+                customBorder: const CircleBorder(),
+                onTap: _changePhoto,
+                child: const Padding(
+                  padding: EdgeInsets.all(3),
+                  child: Icon(Icons.photo_camera_outlined, size: 12, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ]);
   }
 }
 

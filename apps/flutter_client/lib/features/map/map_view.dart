@@ -10,6 +10,7 @@ import '../../core/app_services.dart';
 import '../../core/net/api_exception.dart';
 import '../../core/net/http_client_factory.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/util/labels.dart';
 import '../auth/auth_controller.dart';
 import '../kardex/kardex_panel.dart';
 import '../persons/location_dialog.dart';
@@ -131,21 +132,82 @@ class _MapViewState extends State<MapView> {
     ws.setProvisional(null);
   }
 
-  /// Soltura del pin arrastrado: guarda la residencia en ese punto exacto y
-  /// la persona queda seleccionada ahí (con aviso visible del resultado).
+  /// Soltura (o Enter tras mover con teclado): guarda la residencia en ese
+  /// punto exacto. Si el movimiento es grande, pide confirmación antes; al
+  /// guardar ofrece «Deshacer» para restaurar la ubicación anterior.
   Future<void> _savePinDrag(LatLng p) async {
     final ws = context.read<WorkspaceController>();
     final messenger = ScaffoldMessenger.of(context);
+    final previous = ws.selected?.location;
+    final oldPoint = previous?.point;
+    if (oldPoint != null &&
+        WorkspaceController.pinDistanceM(oldPoint, p) >
+            WorkspaceController.largePinMoveWarningM) {
+      final ok = await _confirmLargePinMove(ws, p, oldPoint, previous?.addressText);
+      if (!mounted || ok != true) return;
+    }
     try {
       final updated = await ws.moveSelectedPinTo(p);
       final address = updated.location?.addressText;
-      messenger.showSnackBar(SnackBar(content: Text(
-          'Residencia de ${updated.fullName} guardada en '
-          '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}'
-          '${address == null || address.isEmpty ? '' : ' · $address'}. '
-          'Verifíquela en la ficha si la dirección es exacta.')));
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+            'Residencia de ${updated.fullName} guardada en '
+            '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}'
+            '${address == null || address.isEmpty ? '' : ' · $address'}. '
+            'Verifíquela en la ficha si la dirección es exacta.'),
+        action: previous?.point != null
+            ? SnackBarAction(
+                label: 'Deshacer',
+                onPressed: () => unawaited(_undoPinMove(ws, messenger)),
+              )
+            : null,
+      ));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('No se pudo guardar la nueva ubicación: ${e.userMessage}')));
+    }
+  }
+
+  Future<bool?> _confirmLargePinMove(
+      WorkspaceController ws, LatLng p, LatLng oldPoint, String? oldAddress) {
+    final distance = WorkspaceController.pinDistanceM(oldPoint, p);
+    final person = ws.selected;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Mover la residencia tan lejos?'),
+        content: Text(
+            '${person?.fullName ?? 'La persona seleccionada'} pasaría a '
+            '${Labels.coord(p.latitude)}, ${Labels.coord(p.longitude)}.\n\n'
+            'Distancia desde la ubicación actual: ${Labels.distance(distance)}\n'
+            'Dirección actual: ${oldAddress ?? '${Labels.coord(oldPoint.latitude)}, ${Labels.coord(oldPoint.longitude)}'}\n\n'
+            'Si fue un arrastre accidental, cancele: el pin vuelve a su sitio.'),
+        actions: [
+          TextButton(
+            key: const Key('pin-large-move-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('pin-large-move-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Guardar aquí'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _undoPinMove(WorkspaceController ws, ScaffoldMessengerState messenger) async {
+    try {
+      final restored = await ws.undoLastPinMove();
+      messenger.showSnackBar(SnackBar(
+          content: Text('Ubicación anterior de ${restored.fullName} restaurada.')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('No se pudo deshacer el movimiento: ${e.userMessage}')));
+    } on StateError {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Ya no se puede deshacer ese movimiento en esta ficha.')));
     }
   }
 

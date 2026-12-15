@@ -210,6 +210,53 @@ Verificación en GitHub Actions sobre el commit de código `2b12ad2`:
 expira 2027-01-13). En sandbox: `flutter analyze` limpio y 41/41 pruebas
 Flutter. El artefacto es de CI y **no es una release publicada**.
 
+## Mejoras de operación: pin por teclado, foto en ficha y frescura de clústeres (2026-12-14, sin publicar)
+
+Rama `feat/mejoras-operacion-083`, versión candidata `0.8.3+11` en
+`pubspec.yaml`. **No hay release nueva**: ningún activo publicado
+corresponde a estos cambios hasta que el usuario lo autorice.
+Primera tanda del catálogo de mejoras (`VIG-06`, `VIG-11`, `VIG-13`,
+`VIG-14`).
+
+- **Pin ajustable por teclado y protegido contra arrastres accidentales:**
+  el botón «Mover el pin en el mapa» de la ficha centra el pin naranja y le
+  da el foco; con las flechas se desplaza en metros (1 m por paso, Mayús
+  10 m, Ctrl/Cmd 25 m), Enter guarda y Esc cancela y devuelve el pin a su
+  sitio. La dirección inversa en vivo funciona igual que al arrastrar con
+  el ratón. Si el movimiento supera **100 m**, el mapa pide confirmación
+  («¿Mover la residencia tan lejos?» con distancia y dirección actual)
+  antes de guardar; al guardar, el aviso ofrece **«Deshacer»**, que
+  restaura la ubicación anterior (coordenadas, texto, municipio y
+  localidad) mientras siga seleccionada la misma persona. El deshacer
+  vive solo en memoria de sesión, y una precisión `exact_verified` vuelve
+  como `high` pendiente de verificar porque el API no acepta restaurarla
+  directamente. Para ello el DTO de persona ahora expone también
+  `localityId` junto a `municipalityId`.
+- **Foto en la ficha lateral:** la cabecera muestra la fotografía de la
+  persona cuando el servidor la entrega al usuario actual (vía la caché
+  de sesión `PhotoCache`); si no hay foto o no hay permiso, se ven las
+  iniciales, como antes. Con `persons.write` un botón de cámara sobre el
+  avatar permite cambiar la imagen (jpeg/png/webp, máx. 3 MB). De paso se
+  corrigió una carrera en `PhotoCache`: la limpieza del futuro en curso
+  podía ejecutarse antes de guardarlo en el mapa y dejar un resultado
+  vacío permanente para esa persona en la sesión.
+- **Frescura de clústeres en el mapa:** el cliente consume la metadata que
+  `GET /maps/points` ya devolvía (`mode`, `aggregatedAt`,
+  `pendingChanges`, `truncated`). El overlay del mapa muestra ahora si la
+  agregación está actualizada («clústeres actualizados ahora», «hace X
+  min/h» o fecha) o si hay **cambios pendientes de refresco**, y un botón
+  de refresco manual recarga las personas de la vista cuando el usuario
+  lo necesita, sin esperar al siguiente movimiento del mapa.
+
+Verificación en sandbox: `flutter analyze` limpio y **44/44** pruebas
+Flutter (nuevas: desplazamiento del pin por teclado y cancelación,
+confirmación/`Deshacer` del movimiento, foto entregada por el servidor en
+la ficha, frescura de clústeres tras el refresco manual); API con lint,
+tipos y build limpios y 45/45 unitarias (la integración con
+PostgreSQL/PostGIS y la compilación Windows quedan para GitHub Actions,
+sin afirmarlas como probadas). El deshacer conserva el texto y los ids
+anteriores, pero no la marca de verificación exacta (ver arriba).
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -23,6 +25,7 @@ class MapOverlayControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.watch<WorkspaceController>();
     final canDraw = context.watch<AuthController>().user?.can('zones.write') ?? false;
+    final clusterStatus = _clusterStatus(ws);
     return Stack(children: [
       if (canDraw)
         Positioned(
@@ -53,6 +56,13 @@ class MapOverlayControls extends StatelessWidget {
                 onPressed: () => map.move(map.camera.center, map.camera.zoom - 1),
               ),
             ])),
+            const SizedBox(height: 8),
+            overlayBox(IconButton(
+              key: const Key('map-refresh-features'),
+              tooltip: 'Actualizar las personas y los clústeres del mapa',
+              icon: const Icon(Icons.refresh),
+              onPressed: ws.loadingFeatures ? null : () => unawaited(ws.refreshFeatures()),
+            )),
           ],
         ),
       ),
@@ -91,6 +101,8 @@ class MapOverlayControls extends StatelessWidget {
                 if (ws.drawing.isDrawing && ws.drawing.tool == DrawTool.circle && (ws.drawing.radiusM ?? 0) > 1)
                   'radio ${Labels.distance(ws.drawing.radiusM!)}',
                 'zoom ${map.camera.zoom.toStringAsFixed(1)}',
+                ?clusterStatus,
+                if (ws.mapTruncated) 'vista truncada',
                 if (ws.loadingFeatures) 'cargando…',
                 if (ws.mapError != null) '⚠ ${ws.mapError}',
               ].join('  ·  '),
@@ -101,6 +113,19 @@ class MapOverlayControls extends StatelessWidget {
       ),
     ]);
   }
+}
+
+/// Estado legible de la agregación del mapa (solo en modo clústeres).
+String? _clusterStatus(WorkspaceController ws) {
+  if (ws.mapPointsMode != 'clusters') return null;
+  if (ws.clustersPending) return 'clústeres pendientes de refresco';
+  final at = ws.clustersAggregatedAt;
+  if (at == null) return null;
+  final diff = DateTime.now().difference(at);
+  if (diff.isNegative || diff.inSeconds < 60) return 'clústeres actualizados ahora';
+  if (diff.inMinutes < 60) return 'clústeres hace ${diff.inMinutes} min';
+  if (diff.inHours < 24) return 'clústeres hace ${diff.inHours} h';
+  return 'clústeres del ${Labels.date(at)}';
 }
 
 /// Panel flotante genérico (elevación y esquinas).

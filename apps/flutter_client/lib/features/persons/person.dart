@@ -12,6 +12,7 @@ class PersonLocation {
     this.addressText,
     this.municipalityId,
     this.municipality,
+    this.localityId,
     this.locality,
     this.updatedAt,
   });
@@ -26,6 +27,7 @@ class PersonLocation {
   final String? addressText;
   final int? municipalityId;
   final String? municipality;
+  final int? localityId;
   final String? locality;
   final String? updatedAt;
 
@@ -43,6 +45,7 @@ class PersonLocation {
     addressText: j['addressText'] as String?,
     municipalityId: j['municipalityId'] as int?,
     municipality: j['municipality'] as String?,
+    localityId: j['localityId'] as int?,
     locality: j['locality'] as String?,
     updatedAt: j['updatedAt'] as String?,
   );
