@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withTransaction } from '../../src/db/pool.js';
+import { writeAudit } from '../../src/modules/audit/audit-writer.js';
 import { integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
 
 describe.skipIf(!integrationEnabled)('restricciones de base de datos', () => {
@@ -38,6 +40,24 @@ describe.skipIf(!integrationEnabled)('restricciones de base de datos', () => {
     await h.db.query(`INSERT INTO audit.audit_logs (action, entity_type) VALUES ('test.insert', 'test')`);
     await expect(h.db.query('DELETE FROM audit.audit_logs')).rejects.toThrow(/solo inserción/);
     await expect(h.db.query("UPDATE audit.audit_logs SET action = 'x.y'")).rejects.toThrow(/solo inserción/);
+  });
+
+  it('auditoría sanea datos anidados y se revierte si falla la transacción', async () => {
+    const details = { context: { lat: 22.4, token: 'dato-que-no-se-guarda', code: 'DB-001' },
+      changes: [{ coordinates: [-79, 22], result: 'ok' }] };
+    await writeAudit(h.apiDb, null, { action: 'test.sanitized', entityType: 'test',
+      entityId: 'audit-safe', details });
+    const { rows } = await h.db.query<{ details: unknown }>(
+      "SELECT details FROM audit.audit_logs WHERE action = 'test.sanitized' AND entity_id = 'audit-safe'");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.details).toEqual({ context: { code: 'DB-001' }, changes: [{ result: 'ok' }] });
+
+    await expect(withTransaction(h.apiDb, async (client) => {
+      await writeAudit(client, null, { action: 'test.rollback', entityType: 'test', entityId: 'audit-rollback' });
+      throw new Error('fallo intencional');
+    })).rejects.toThrow('fallo intencional');
+    const reverted = await h.db.query("SELECT 1 FROM audit.audit_logs WHERE entity_id = 'audit-rollback'");
+    expect(reverted.rowCount).toBe(0);
   });
 
   it('una sola ubicación fija por persona', async () => {

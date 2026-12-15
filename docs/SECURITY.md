@@ -41,7 +41,7 @@ servidor rechazaría. Pruebas en `services/api/tests/integration/*.test.ts`.
 - Personas con visibilidad restringida solo para rango ≥ 80.
 - Exportación CSV limitada a 50 000 filas, auditada y protegida contra inyección de
   fórmulas (celdas que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno se prefijan con `'`).
-- Auditoría de solo inserción (trigger que impide `UPDATE`/`DELETE`).
+- Auditoría de solo inserción (trigger que impide `UPDATE`/`DELETE`). El saneador de detalles elimina de forma recursiva claves comunes de contraseñas, tokens, secretos y coordenadas, y limita profundidad y tamaño de listas/objetos. Es una defensa complementaria, no una detección universal: los llamadores deben enviar exclusivamente metadatos autorizados y no incluir secretos, coordenadas o datos personales en texto libre. No sanea registros ya existentes.
 - Registros sin datos sensibles: el API registra solo método, ruta **sin** parámetros
   de consulta e IP (nunca cuerpos ni cabeceras de autorización); PostgreSQL usa
   `log_parameter_max_length = 0`.

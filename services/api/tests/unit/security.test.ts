@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config.js';
-import { sanitizeDetails } from '../../src/modules/audit/audit-writer.js';
+import { sanitizeDetails, writeAudit } from '../../src/modules/audit/audit-writer.js';
+import type { DbClient } from '../../src/db/pool.js';
 import {
   checkPasswordPolicy, generateTemporaryPassword, hashPassword, verifyPassword,
 } from '../../src/modules/auth/password.js';
@@ -32,6 +33,50 @@ describe('auditoría', () => {
   it('elimina claves sensibles', () => {
     expect(sanitizeDetails({ password: 'x', lat: 1, lon: 2, token: 't', code: 'A1', fields: ['phone', 'lat'] }))
       .toEqual({ code: 'A1', fields: ['phone'] });
+  });
+  it('omite variantes frecuentes de claves de coordenadas y secretos', () => {
+    expect(sanitizeDetails({ latitud: 22, long: -79, geo_json: '{}', coords: [1, 2],
+      bounding_box: [1, 2], api_token: 'x', data: { geometry: {}, lat: 22 }, valid: true }))
+      .toEqual({ data: {}, valid: true });
+  });
+  it('sanea objetos y listas anidados sin modificar los originales', () => {
+    const source = { info: { code: 'A1', token: 'oculto', point: { lat: 22, lon: -79, label: 'punto' } },
+      changes: [{ password: 'x', name: 'ok' }, ['lat', 'phone', { secret: 'x', ok: true }]] };
+    expect(sanitizeDetails(source)).toEqual({
+      info: { code: 'A1', point: { label: 'punto' } },
+      changes: [{ name: 'ok' }, ['phone', { ok: true }]],
+    });
+    expect(source.info.token).toBe('oculto');
+  });
+  it('limita profundidad y longitud y soporta ciclos y referencias compartidas', () => {
+    const circular: Record<string, unknown> = { ok: true };
+    circular.self = circular;
+    const shared = { safe: 7, token: 'x' };
+    let deep: Record<string, unknown> = { secret: 'x' };
+    for (let i = 0; i < 10; i++) deep = { level: deep };
+    const result = sanitizeDetails({ circular, first: shared, second: shared,
+      many: Array.from({ length: 60 }, (_, i) => i), deep });
+    expect(result.circular).toEqual({ ok: true, self: '[circular]' });
+    expect(result.first).toEqual({ safe: 7 });
+    expect(result.second).toEqual({ safe: 7 });
+    expect(result.many).toHaveLength(50);
+    expect(JSON.stringify(result.deep)).not.toContain('secret');
+    expect(JSON.stringify(result.deep)).toContain('[truncado]');
+  });
+  it('no serializa objetos especiales ni propiedades peligrosas', () => {
+    const nested = JSON.parse('{"__proto__":{"polluted":true},"constructor":"x","ok":1}') as Record<string, unknown>;
+    const result = sanitizeDetails({ nested, bytes: Buffer.from('no registrar'), date: new Date('2026-01-01T00:00:00Z') });
+    expect(result).toEqual({ nested: { ok: 1 }, bytes: '[tipo no admitido]', date: '2026-01-01T00:00:00.000Z' });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+  it('escribe solo detalles saneados en la consulta de auditoría', async () => {
+    const query = vi.fn(async (_sql: string, _params: unknown[]) => ({ rows: [] }));
+    const db = { query } as unknown as DbClient;
+    await writeAudit(db, null, { action: 'person.test', entityType: 'person',
+      details: { context: { coordinates: [22, -79], token: 'x', result: 'ok' } } });
+    expect(query).toHaveBeenCalledTimes(1);
+    const params = query.mock.calls[0]![1] as unknown[];
+    expect(JSON.parse(params[7] as string)).toEqual({ context: { result: 'ok' } });
   });
 });
 

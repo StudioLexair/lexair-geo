@@ -11,20 +11,55 @@ export type AuditEntry = {
 };
 
 const FORBIDDEN_KEYS =
-  /^(.*pass(word)?.*|.*token.*|.*secret.*|lat|lon|lng|latitude|longitude|coordinates?|geom)$/i;
+  /^(.*pass(word)?.*|.*token.*|.*secret.*|lat|lon|lng|long|latitude|longitude|latitud|longitud|coord(?:inate)?s?|coordenadas?|geom(?:etry)?|geography|geografia|wkt|geojson|bbox|boundingbox)$/i;
 
-/** Elimina claves sensibles por si un llamador las incluye por error. */
+const forbiddenName = (key: string): boolean => FORBIDDEN_KEYS.test(key.replace(/[_\s-]/g, ''));
+
+const MAX_DEPTH = 8;
+const MAX_ITEMS = 50;
+const SKIP = Symbol('skip');
+
+/**
+ * Defensa en profundidad: elimina nombres sensibles también en objetos y
+ * listas anidadas. No detecta secretos o coordenadas escondidos en texto libre;
+ * los llamadores deben enviar solo metadatos explícitamente autorizados.
+ * Se limitan profundidad y longitud, y se bloquean ciclos y objetos especiales.
+ */
 export function sanitizeDetails(details: Record<string, unknown> = {}): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(details)) {
-    if (FORBIDDEN_KEYS.test(k)) continue;
-    if (Array.isArray(v)) {
-      out[k] = v.filter((x) => typeof x !== 'string' || !FORBIDDEN_KEYS.test(x)).slice(0, 50);
-    } else {
-      out[k] = v;
+  const active = new WeakSet<object>();
+  function clean(value: unknown, depth: number, inArray = false): unknown {
+    if (typeof value === 'string') return inArray && forbiddenName(value) ? SKIP : value;
+    if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
+    if (typeof value !== 'object') return SKIP;
+    if (depth >= MAX_DEPTH) return '[truncado]';
+    if (active.has(value)) return '[circular]';
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+    if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype &&
+        Object.getPrototypeOf(value) !== null) return '[tipo no admitido]';
+    active.add(value);
+    try {
+      if (Array.isArray(value)) {
+        const list: unknown[] = [];
+        for (const item of value) {
+          const safe = clean(item, depth + 1, true);
+          if (safe !== SKIP) list.push(safe);
+          if (list.length >= MAX_ITEMS) break;
+        }
+        return list;
+      }
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value)) {
+        if (forbiddenName(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) continue;
+        const safe = clean(item, depth + 1);
+        if (safe !== SKIP) out[key] = safe;
+        if (Object.keys(out).length >= MAX_ITEMS) break;
+      }
+      return out;
+    } finally {
+      active.delete(value);
     }
   }
-  return out;
+  return clean(details, 0) as Record<string, unknown>;
 }
 
 export async function writeAudit(db: DbClient, req: FastifyRequest | null, e: AuditEntry): Promise<void> {
