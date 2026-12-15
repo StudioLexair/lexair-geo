@@ -164,6 +164,10 @@ void main() {
       return http.Response(jsonEncode({
         'canMerge': false,
         'complete': false,
+        'reviewFlags': ['both-locations', 'related-passes'],
+        'fields': [
+          {'field': 'phone', 'a': '5550000', 'b': '5559999', 'different': true},
+        ],
         'a': {'hasPhoto': true, 'hasLocation': true, 'hasInmate': false,
           'zoneCount': 0, 'relatedPassCount': 1},
         'b': {'hasPhoto': false, 'hasLocation': true, 'hasInmate': true,
@@ -229,6 +233,10 @@ void main() {
     expect(reviewQuery, 'p-1,p-2');
     expect(find.byKey(const Key('quality-server-review-result')), findsOneWidget);
     expect(find.textContaining('Pases relacionados: 1'), findsWidgets);
+    expect(find.textContaining('Ambas fichas tienen ubicación'), findsOneWidget);
+    expect(find.textContaining('Hay pases relacionados'), findsOneWidget);
+    expect(find.text('A: 5550000'), findsOneWidget);
+    expect(find.text('B: 5559999'), findsOneWidget);
     await tester.tap(find.byKey(const Key('quality-compare-close')));
     await tester.pumpAndSettle();
 

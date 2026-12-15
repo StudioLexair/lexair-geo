@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { visibilityFor } from '../persons/routes.js';
+import { reviewFlags } from './review-flags.js';
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const Query = z.object({ a: uuid, b: uuid })
@@ -69,14 +70,19 @@ export async function duplicateReviewRoutes(app: FastifyInstance): Promise<void>
       hasPhoto: r.has_photo, hasLocation: r.has_location, hasInmate: r.has_inmate,
       zoneCount: r.zone_count, relatedPassCount: r.related_pass_count,
     });
+    const sideA = summary(a);
+    const sideB = summary(b);
+    // Se conservan valores nulos tal cual: no deben confundirse con datos ocultos.
+    const fields = FIELDS.map((field) => ({ field, a: a[field], b: b[field], different: a[field] !== b[field] }));
+    const differences = new Set(fields.filter((field) => field.different).map((field) => field.field));
     return {
       kind: 'preliminary-read-only',
       canMerge: false,
       complete: false,
-      a: summary(a),
-      b: summary(b),
-      // Se conservan valores nulos tal cual: no deben confundirse con datos ocultos.
-      fields: FIELDS.map((field) => ({ field, a: a[field], b: b[field], different: a[field] !== b[field] })),
+      a: sideA,
+      b: sideB,
+      fields,
+      reviewFlags: reviewFlags(sideA, sideB, differences),
       warnings: [
         'Solo lectura: este diagnóstico no permite fusionar ni garantiza conservación o reversión.',
         'No compara contenido de fotografías, ubicaciones, internos, zonas ni pases.',

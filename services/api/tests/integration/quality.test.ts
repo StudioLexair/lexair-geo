@@ -86,8 +86,12 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     const b = people.rows.find((r) => r.code === 'TST-D2')!;
     await h.db.query(
       `INSERT INTO directory.person_photos (person_id, mime, bytes, sha256)
-       VALUES ($1, 'image/png', $2, $3)`, [a.id, Buffer.alloc(64, 1), '0'.repeat(64)]);
-    await h.db.query("INSERT INTO directory.inmates (person_id, data_source) VALUES ($1, 'pruebas')", [b.id]);
+       VALUES ($1, 'image/png', $3, $4), ($2, 'image/png', $3, $4)`,
+      [a.id, b.id, Buffer.alloc(64, 1), '0'.repeat(64)]);
+    await h.db.query("INSERT INTO directory.inmates (person_id, data_source) VALUES ($1, 'pruebas'), ($2, 'pruebas')",
+      [a.id, b.id]);
+    await h.db.query(`INSERT INTO directory.person_memberships (person_id, group_id)
+      SELECT $1, id FROM directory.person_groups WHERE code = 'A'`, [a.id]);
     // Relación cruzada: el pase referencia A como persona y B como interno.
     await h.db.query(`INSERT INTO directory.passes (person_id, intern_id, starts_at, ends_at, data_source)
       VALUES ($1, $2, now(), now() + interval '1 day', 'pruebas')`, [a.id, b.id]);
@@ -104,6 +108,9 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect(body.b.hasInmate).toBe(true);
     expect(body.a.relatedPassCount).toBe(1);
     expect(body.b.relatedPassCount).toBe(1);
+    expect(body.reviewFlags).toEqual(expect.arrayContaining([
+      'both-photos', 'both-locations', 'both-inmates', 'related-passes', 'different-groups',
+    ]));
     expect(body.fields.find((f: { field: string }) => f.field === 'code').different).toBe(true);
     expect(body.fields.find((f: { field: string }) => f.field === 'phone').a).toBe('555-1234');
     expect((await h.app.inject({ method: 'GET',

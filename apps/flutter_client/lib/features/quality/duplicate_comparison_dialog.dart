@@ -46,8 +46,8 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     return groups.join(', ');
   }
 
-  Widget _field(String label, String a, String b) {
-    final different = a != b;
+  Widget _field(String label, String a, String b, {bool? different}) {
+    final valuesDiffer = different ?? (a != b);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: const BoxDecoration(
@@ -56,7 +56,7 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
-          if (different)
+          if (valuesDiffer)
             const Text('Valores distintos', style: TextStyle(fontSize: 11, color: Color(0xFF925D0C))),
         ]),
         const SizedBox(height: 6),
@@ -69,6 +69,26 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     );
   }
 
+  static const _flagLabels = <String, String>{
+    'both-photos': 'Ambas fichas tienen foto: revisar y conservar las dos.',
+    'both-locations': 'Ambas fichas tienen ubicación: revisar ambas.',
+    'both-inmates': 'Ambas fichas tienen registro de interno: revisar ambos.',
+    'related-passes': 'Hay pases relacionados: revisar todas sus referencias.',
+    'related-zones': 'Hay zonas relacionadas: revisar sus membresías.',
+    'different-groups': 'Los grupos son distintos: revisar permisos y membresías.',
+    'different-consent': 'El consentimiento o su fecha son distintos.',
+    'different-visibility': 'La visibilidad de las fichas es distinta.',
+    'different-retention': 'El plazo de conservación es distinto.',
+  };
+
+  static const _fieldLabels = <String, String>{
+    'code': 'Código', 'given_names': 'Nombres', 'family_names': 'Apellidos',
+    'phone': 'Teléfono', 'notes': 'Notas', 'cdr': 'CDR', 'defense_zone': 'Zona de defensa',
+    'is_synthetic': 'Datos sintéticos', 'visibility': 'Visibilidad',
+    'consent_status': 'Consentimiento', 'consent_recorded_at': 'Fecha de consentimiento',
+    'data_source': 'Origen', 'retention_until': 'Conservación hasta',
+  };
+
   Widget _reviewSummary(Map<String, dynamic> data) {
     String describe(String side) {
       final entry = data[side] as Map<String, dynamic>;
@@ -77,6 +97,9 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
           'Interno: ${yes('hasInmate')} · Zonas: ${entry['zoneCount']} · '
           'Pases relacionados: ${entry['relatedPassCount']}';
     }
+    final flags = ((data['reviewFlags'] as List<dynamic>?) ?? const []).cast<String>();
+    final fields = ((data['fields'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>();
+    String display(Object? value) => value == null ? 'Sin dato' : value.toString();
     return Column(key: const Key('quality-server-review-result'),
       crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Diagnóstico parcial del servidor', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -84,6 +107,17 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
         Text(describe('b')),
         const Text('No compara el contenido de fotos, ubicaciones, zonas, internos ni pases. '
             'No habilita una fusión y puede quedar desactualizado.', style: TextStyle(fontSize: 12)),
+        if (flags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          const Text('Aspectos que requieren revisión', style: TextStyle(fontWeight: FontWeight.bold)),
+          for (final flag in flags) Text('• ${_flagLabels[flag] ?? flag}'),
+        ],
+        const SizedBox(height: 8),
+        const Text('Datos en el momento de la consulta al servidor',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        for (final field in fields)
+          _field(_fieldLabels[field['field']] ?? field['field'].toString(),
+              display(field['a']), display(field['b']), different: field['different'] == true),
       ]);
   }
 
@@ -120,6 +154,8 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
                   style: const TextStyle(color: Colors.red)),
             if (_review != null) _reviewSummary(_review!),
             const SizedBox(height: 8),
+            const Text('Datos cargados anteriormente en el informe',
+                style: TextStyle(fontWeight: FontWeight.bold)),
             _field('Código', _value(a.code), _value(b.code)),
             _field('Nombres', _value(a.givenNames), _value(b.givenNames)),
             _field('Apellidos', _value(a.familyNames), _value(b.familyNames)),
