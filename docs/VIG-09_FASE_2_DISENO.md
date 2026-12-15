@@ -28,6 +28,10 @@ Desde el informe de parejas, un usuario autorizado revisa ambas fichas, elige la
 
 Se añadió al informe de duplicados el botón «Comparar fichas». Presenta lado a lado datos ya entregados por el informe, con una indicación de valores distintos. Es **solo lectura**, usa la visibilidad aplicada previamente por la API y advierte que la información puede estar desactualizada y no incluye todas las relaciones. No constituye una vista previa de fusión ni selecciona superviviente o modifica datos. Pruebas locales: `flutter analyze` sin incidencias y suite Flutter 53/53; falta comprobar este cambio en CI y en Windows. La fusión sigue deshabilitada.
 
+## Diagnóstico preliminar desde servidor
+
+Se implementó `GET /quality/duplicates/review?a=<uuid>&b=<uuid>` y un botón en la comparación. En una única consulta de solo lectura reúne las diferencias de algunos campos y presencia/conteos de grupos, fotos, ubicación, interno, zonas y pases relacionados tanto por `person_id` como por `intern_id`. Exige superadministrador, permisos explícitos y visibilidad de ambas fichas y de todos sus grupos. No cambia datos, no compara el contenido de todas las relaciones y no emite token; responde explícitamente `complete: false` y `canMerge: false`. La interfaz advierte que puede quedar desactualizado. No es la vista previa completa y consistente necesaria para autorizar la fusión. Se agregaron pruebas de integración PostGIS; el resultado de CI y de Windows debe verificarse para el commit correspondiente.
+
 ## Plan y pruebas mínimas de aceptación
 
 1. Acordar y documentar permisos y resolución de conflictos; crear esquema de historial y trazabilidad con migración y estrategia de rollback.

@@ -5,6 +5,7 @@ import { guard, requireUser } from '../../plugins/auth.js';
 import { PERSON_JOINS, PERSON_SELECT, PERSON_VISIBLE, toPersonDto, type PersonRow } from '../persons/dto.js';
 import { COUNT_CAP } from '../persons/repo.js';
 import { visibilityFor } from '../persons/routes.js';
+import { duplicateReviewRoutes } from './review.js';
 
 /**
  * Calidad de datos (VIG-31) y duplicados probables en modo informe
@@ -90,6 +91,7 @@ export async function qualityRoutes(app: FastifyInstance): Promise<void> {
   // la puntuación de duplicados se calcula con esos datos. No basta con
   // ocultar los valores en el DTO: también hay que proteger las inferencias.
   const read = { preHandler: guard('persons.read', 'locations.exact.read') };
+  await duplicateReviewRoutes(app);
 
   app.get('/quality/summary', read, async (req) => {
     const v = visibilityFor(ctx, req);

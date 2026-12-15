@@ -20,7 +20,7 @@ Documento de continuidad: resume lo revisado en el repositorio y las evidencias 
 | Calidad | Tablero de faltantes y detector de parejas con puntuación y motivos. | Detección no demuestra identidad; no fusiona fichas. |
 | Instalación | Ensayos automatizados de instalación y arranque en Windows. | No prueban todo el instalador ni sustituyen una prueba en Windows real. |
 
-La comparación de dos fichas añadida después de 0.8.6 es preliminar, de solo lectura, y muestra únicamente datos visibles ya cargados. No es vista previa completa ni confirmación de fusión.
+La comparación de dos fichas añadida después de 0.8.6 es preliminar y de solo lectura. Incluye una consulta opcional de diagnóstico al servidor, reservada al superadministrador, con inventario parcial de datos relacionados. No es vista previa completa ni confirmación de fusión.
 
 ## Corrección actual de seguridad del tablero
 

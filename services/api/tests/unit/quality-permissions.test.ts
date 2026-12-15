@@ -6,11 +6,11 @@ import { invalidateAllSessions } from '../../src/plugins/auth.js';
 import type { AppContext } from '../../src/types.js';
 
 /** Simula únicamente la BD; las rutas y sus prehandlers son los reales. */
-async function setup(perms: string[]) {
+async function setup(perms: string[], role = 'prueba') {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes('FROM security.sessions')) {
       return { rows: [{ id: 'user-1', username: 'prueba', display_name: 'Prueba',
-        must_change_password: false, role: 'prueba', rank: 60, perms }] };
+        must_change_password: false, role, rank: 60, perms }] };
     }
     if (sql.includes('FROM directory.import_jobs')) {
       return { rows: [{ failed_jobs: 4, error_rows: 9 }] };
@@ -45,6 +45,21 @@ describe('permisos del informe de calidad', () => {
         const response = await app.inject({ method: 'GET', url, headers });
         expect(response.statusCode, url).toBe(403);
       }
+      expect(query.mock.calls.every(([sql]) => sql.includes('FROM security.sessions'))).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('reserva el diagnóstico de fusión al superadministrador aun con permisos parciales', async () => {
+    const perms = ['persons.read', 'persons.write', 'locations.exact.read', 'groups.manage',
+      'zones.read', 'passes.read', 'groups.a.read'];
+    const { app, query, headers } = await setup(perms, 'admin');
+    try {
+      const response = await app.inject({ method: 'GET',
+        url: '/quality/duplicates/review?a=00000000-0000-4000-8000-000000000001&b=00000000-0000-4000-8000-000000000002',
+        headers });
+      expect(response.statusCode).toBe(403);
       expect(query.mock.calls.every(([sql]) => sql.includes('FROM security.sessions'))).toBe(true);
     } finally {
       await app.close();

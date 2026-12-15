@@ -505,7 +505,7 @@ class _QualityPanelState extends State<QualityPanel> {
               key: Key('quality-pair-compare-${pair.a.code}-${pair.b.code}'),
               onPressed: () => showDialog<void>(
                 context: context,
-                builder: (_) => DuplicateComparisonDialog(pair: pair),
+                builder: (_) => DuplicateComparisonDialog(pair: pair, repo: _repo),
               ),
               icon: const Icon(Icons.compare_arrows, size: 18),
               label: const Text('Comparar fichas'),

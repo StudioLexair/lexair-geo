@@ -33,6 +33,7 @@ Mientras `mustChangePassword` sea verdadero, el resto de rutas responden 403.
 | `GET /views` · `POST /views` `{name, payload}` · `PUT /views/:id` · `DELETE /views/:id` → vistas guardadas **del usuario en sesión** (solo autenticación; nadie ve las de otra cuenta) | autenticado |
 | `GET /quality/summary` → conteos de calidad sobre personas activas visibles; los dos campos de importación global son `null` sin `imports.run` | `persons.read` + `locations.exact.read` |
 | `GET /quality/duplicates?page&pageSize` → parejas probables `{score, reasons, a, b}` (informe; no fusiona) | `persons.read` + `locations.exact.read` |
+| `GET /quality/duplicates/review?a=<uuid>&b=<uuid>` → diagnóstico parcial de solo lectura, inventario y diferencias; `canMerge: false`, no emite token ni confirma fusión | Superadministrador + `persons.read`, `persons.write`, `locations.exact.read`, `groups.manage`, `zones.read`, `passes.read`; ambas fichas y todos sus grupos deben ser visibles |
 | `GET /quality/persons?kind=missing-phone\|missing-address\|missing-photo\|no-location&page&pageSize` → página de personas afectadas | `persons.read` + `locations.exact.read` |
 | `GET /groups` | `persons.read` |
 

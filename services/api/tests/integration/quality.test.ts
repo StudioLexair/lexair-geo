@@ -79,6 +79,44 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect(admin.json().failedImportJobs30d).toEqual(expect.any(Number));
   });
 
+  it('diagnóstico preliminar de servidor: inventario sin modificar las fichas', async () => {
+    const people = await h.db.query<{ id: string; code: string; updated_at: Date }>(
+      "SELECT id, code, updated_at FROM directory.persons WHERE code IN ('TST-D1','TST-D2')");
+    const a = people.rows.find((r) => r.code === 'TST-D1')!;
+    const b = people.rows.find((r) => r.code === 'TST-D2')!;
+    await h.db.query(
+      `INSERT INTO directory.person_photos (person_id, mime, bytes, sha256)
+       VALUES ($1, 'image/png', $2, $3)`, [a.id, Buffer.alloc(64, 1), '0'.repeat(64)]);
+    await h.db.query("INSERT INTO directory.inmates (person_id, data_source) VALUES ($1, 'pruebas')", [b.id]);
+    // Relación cruzada: el pase referencia A como persona y B como interno.
+    await h.db.query(`INSERT INTO directory.passes (person_id, intern_id, starts_at, ends_at, data_source)
+      VALUES ($1, $2, now(), now() + interval '1 day', 'pruebas')`, [a.id, b.id]);
+    const url = `/api/v1/quality/duplicates/review?a=${a.id}&b=${b.id}`;
+    expect((await h.app.inject({ method: 'GET', url, headers: auth(h.tokens.operator!) })).statusCode).toBe(403);
+    expect((await h.app.inject({ method: 'GET', url, headers: auth(h.tokens.admin!) })).statusCode).toBe(403);
+    const res = await h.app.inject({ method: 'GET', url, headers: auth(h.tokens.superadmin!) });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.canMerge).toBe(false);
+    expect(body.complete).toBe(false);
+    expect(body.a.hasPhoto).toBe(true);
+    expect(body.a.hasLocation).toBe(true);
+    expect(body.b.hasInmate).toBe(true);
+    expect(body.a.relatedPassCount).toBe(1);
+    expect(body.b.relatedPassCount).toBe(1);
+    expect(body.fields.find((f: { field: string }) => f.field === 'code').different).toBe(true);
+    expect(body.fields.find((f: { field: string }) => f.field === 'phone').a).toBe('555-1234');
+    expect((await h.app.inject({ method: 'GET',
+      url: `/api/v1/quality/duplicates/review?a=${a.id}&b=${a.id}`,
+      headers: auth(h.tokens.superadmin!) })).statusCode).toBe(400);
+    const after = await h.db.query<{ id: string; updated_at: Date; is_active: boolean }>(
+      'SELECT id, updated_at, is_active FROM directory.persons WHERE id = ANY($1::uuid[])', [[a.id, b.id]]);
+    expect(after.rows.every((r) => r.is_active)).toBe(true);
+    for (const p of people.rows) {
+      expect(after.rows.find((r) => r.id === p.id)!.updated_at.getTime()).toBe(p.updated_at.getTime());
+    }
+  });
+
   it('el detector señala la pareja duplicada con puntuación y motivos', async () => {
     const res = await h.app.inject({ method: 'GET', url: '/api/v1/quality/duplicates',
       headers: auth(h.tokens.admin!) });

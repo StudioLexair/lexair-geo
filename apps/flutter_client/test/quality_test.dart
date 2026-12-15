@@ -158,6 +158,19 @@ void main() {
         200,
         headers: {'content-type': 'application/json'});
 
+    String? reviewQuery;
+    fake.routes['GET /quality/duplicates/review'] = (req) {
+      reviewQuery = '${req.url.queryParameters['a']},${req.url.queryParameters['b']}';
+      return http.Response(jsonEncode({
+        'canMerge': false,
+        'complete': false,
+        'a': {'hasPhoto': true, 'hasLocation': true, 'hasInmate': false,
+          'zoneCount': 0, 'relatedPassCount': 1},
+        'b': {'hasPhoto': false, 'hasLocation': true, 'hasInmate': true,
+          'zoneCount': 2, 'relatedPassCount': 1},
+      }), 200, headers: {'content-type': 'application/json'});
+    };
+
     final services = AppServices(
         config: const AppConfig(serverUrl: 'https://geo.test'),
         api: fake.client(),
@@ -211,6 +224,11 @@ void main() {
     expect(find.text('Valores distintos'), findsWidgets);
     expect(find.textContaining('A: TST-D1'), findsOneWidget);
     expect(find.textContaining('B: TST-D2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quality-server-review')));
+    await tester.pumpAndSettle();
+    expect(reviewQuery, 'p-1,p-2');
+    expect(find.byKey(const Key('quality-server-review-result')), findsOneWidget);
+    expect(find.textContaining('Pases relacionados: 1'), findsWidgets);
     await tester.tap(find.byKey(const Key('quality-compare-close')));
     await tester.pumpAndSettle();
 
