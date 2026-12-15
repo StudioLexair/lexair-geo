@@ -386,12 +386,22 @@ parte: detector en modo informe, sin fusionar todavía).
   parejas de personas que no puede consultar). Sin migración nueva: se
   apoya en `pg_trgm` y las columnas normalizadas existentes.
 
-Verificación en sandbox: `flutter analyze` limpio, **53/53** pruebas
-Flutter (parseo del resumen y navegación resumen → lista de faltas →
-informe de duplicados con apertura de ficha) y API con lint, tipos,
-build limpios y 45/45 unitarias; la integración PostGIS del detector y
-la compilación Windows quedan para GitHub Actions, sin afirmarlas como
-probadas.
+Verificación sobre `b4699e5`: en sandbox, `flutter analyze` limpio,
+**53/53** pruebas Flutter (parseo del resumen y navegación resumen →
+lista de faltas → informe de duplicados con apertura de ficha) y API
+con lint, tipos y build limpios y 45/45 unitarias. En GitHub Actions:
+integración PostGIS `49553413577` (el detector contra base real:
+pareja duplicada señalada con puntuación y motivos, persona sin
+teléfono ni ubicación fuera de las parejas, resumen y listas),
+CI `49553756011` y Windows `49553752019`, todos en verde. Artefacto
+`lexair-geo-windows` 16887851571 (1.979.098.637 bytes, expira
+2027-01-14) y capturas `vigia-pantalla-windows` 16887701882; la
+captura a 1024 px confirma las cinco pestañas del panel sin
+truncación. La integración cazó tres errores de SQL del detector
+antes de darlo por bueno (un paréntesis abierto en la puntuación, un
+parámetro sin tipo al recuperar las personas de la pareja y el
+`$1::smallint[]` de grupos de `PERSON_SELECT`), corregidos en
+`8aaeece`, `d0de54c` y `b4699e5`.
 
 ## Próximos trabajos recomendados
 
