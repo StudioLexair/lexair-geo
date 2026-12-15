@@ -60,6 +60,23 @@ describe.skipIf(!integrationEnabled)('restricciones de base de datos', () => {
     expect(reverted.rowCount).toBe(0);
   });
 
+  it('el inventario de dependencias para fusión no omite claves foráneas nuevas', async () => {
+    const { rows } = await h.db.query<{ reference: string }>(
+      `SELECT n.nspname || '.' || t.relname || '.' || a.attname AS reference
+         FROM pg_constraint c
+         JOIN pg_class t ON t.oid = c.conrelid
+         JOIN pg_namespace n ON n.oid = t.relnamespace
+         JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+        WHERE c.contype = 'f'
+          AND c.confrelid IN ('directory.persons'::regclass, 'directory.inmates'::regclass)
+        ORDER BY reference`);
+    expect(rows.map((r) => r.reference)).toEqual([
+      'directory.inmates.person_id', 'directory.passes.intern_id', 'directory.passes.person_id',
+      'directory.person_memberships.person_id', 'directory.person_photos.person_id',
+      'geo.person_locations.person_id', 'geo.zone_members.person_id',
+    ]);
+  });
+
   it('una sola ubicación fija por persona', async () => {
     await insertLoc(-79.95, 22.4);
     await expect(insertLoc(-79.96, 22.41)).rejects.toThrow(/duplicate key|person_locations_pkey/);

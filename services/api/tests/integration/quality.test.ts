@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { captureMergeSnapshot } from '../../src/modules/quality/merge-snapshot.js';
 import { auth, integrationEnabled, ORIGIN, setupHarness, teardown, type Harness } from './helpers.js';
 
 const base = (code: string, extra: Record<string, unknown> = {}) => ({
@@ -92,6 +93,12 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
       [a.id, b.id]);
     await h.db.query(`INSERT INTO directory.person_memberships (person_id, group_id)
       SELECT $1, id FROM directory.person_groups WHERE code = 'A'`, [a.id]);
+    const zone = await h.app.inject({ method: 'POST', url: '/api/v1/zones', headers: auth(h.tokens.superadmin!),
+      payload: { name: 'Zona de prueba de fusión', geometry: { kind: 'circle', ...ORIGIN, radiusM: 500 } } });
+    expect(zone.statusCode).toBe(201);
+    const zoneId = zone.json().id as string;
+    await h.db.query(`INSERT INTO geo.zone_members (zone_id, person_id, source)
+      VALUES ($1, $2, 'manual'), ($1, $3, 'geometry')`, [zoneId, a.id, b.id]);
     // Relación cruzada: el pase referencia A como persona y B como interno.
     await h.db.query(`INSERT INTO directory.passes (person_id, intern_id, starts_at, ends_at, data_source)
       VALUES ($1, $2, now(), now() + interval '1 day', 'pruebas')`, [a.id, b.id]);
@@ -109,7 +116,7 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect(body.a.relatedPassCount).toBe(1);
     expect(body.b.relatedPassCount).toBe(1);
     expect(body.reviewFlags).toEqual(expect.arrayContaining([
-      'both-photos', 'both-locations', 'both-inmates', 'related-passes', 'different-groups',
+      'both-photos', 'both-locations', 'both-inmates', 'related-passes', 'related-zones', 'different-groups',
     ]));
     expect(body.fields.find((f: { field: string }) => f.field === 'code').different).toBe(true);
     expect(body.fields.find((f: { field: string }) => f.field === 'phone').a).toBe('555-1234');
@@ -129,6 +136,40 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect((await h.app.inject({ method: 'GET',
       url: `/api/v1/quality/duplicates/review?a=${a.id}&b=${a.id}`,
       headers: auth(h.tokens.superadmin!) })).statusCode).toBe(400);
+    // Captura interna experimental: compara fotos, geometría y pase cruzado.
+    // No se expone por HTTP ni se conserva en la base.
+    const captured = await captureMergeSnapshot(h.apiDb, a.id, b.id);
+    const snapshot = JSON.parse(captured.json) as {
+      schemaVersion: number; persons: Array<{ id: string }>;
+      memberships: Array<{ person_id: string; group_id: number }>;
+      photos: Array<{ person_id: string; bytesBase64: string }>;
+      locations: Array<{ person_id: string; geomEwkbHex: string }>;
+      zoneMembers: Array<{ person_id: string; zone_id: string; source: string }>;
+      inmates: Array<{ person_id: string }>;
+      passes: Array<{ person_id: string; intern_id: string }>;
+    };
+    expect(snapshot.schemaVersion).toBe(1);
+    expect(snapshot.persons).toHaveLength(2);
+    expect(snapshot.memberships.filter((m) => m.person_id === a.id)).toHaveLength(2);
+    expect(snapshot.photos).toHaveLength(2);
+    expect(Buffer.from(snapshot.photos[0]!.bytesBase64, 'base64')).toEqual(Buffer.alloc(64, 1));
+    expect(snapshot.locations).toHaveLength(2);
+    const { rows: geometries } = await h.db.query<{ person_id: string; geom_hex: string }>(
+      `SELECT person_id, encode(ST_AsEWKB(geom::geometry), 'hex') AS geom_hex
+         FROM geo.person_locations WHERE person_id = ANY($1::uuid[])`, [[a.id, b.id]]);
+    for (const location of snapshot.locations) {
+      expect(location.geomEwkbHex).toBe(geometries.find((g) => g.person_id === location.person_id)!.geom_hex);
+    }
+    expect(snapshot.zoneMembers).toHaveLength(2);
+    expect(snapshot.zoneMembers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ person_id: a.id, zone_id: zoneId, source: 'manual' }),
+      expect.objectContaining({ person_id: b.id, zone_id: zoneId, source: 'geometry' }),
+    ]));
+    expect(snapshot.inmates).toHaveLength(2);
+    expect(snapshot.passes).toHaveLength(1); // pase cruzado: una sola fila, sin duplicar
+    expect(snapshot.passes[0]).toMatchObject({ person_id: a.id, intern_id: b.id });
+    await expect(captureMergeSnapshot(h.apiDb, a.id, b.id, 128)).rejects.toThrow('supera el límite');
+
     const after = await h.db.query<{ id: string; updated_at: Date; is_active: boolean }>(
       'SELECT id, updated_at, is_active FROM directory.persons WHERE id = ANY($1::uuid[])', [[a.id, b.id]]);
     expect(after.rows.every((r) => r.is_active)).toBe(true);

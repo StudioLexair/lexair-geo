@@ -40,6 +40,12 @@ Sobre el código `519f54e`, que incluye la simulación: 54 pruebas Flutter y 54 
 
 Para comparación, el build Windows `49568273683` del código anterior `80bbb00` terminó correctamente y su captura general muestra la aplicación y el mapa, no el diálogo de duplicados. El build `49572278347` corresponde al código intermedio `2606bf8`, no a las señales nuevas.
 
+## Captura interna experimental previa a una posible fusión
+
+`captureMergeSnapshot` reúne en una única consulta de solo lectura dos personas y sus filas relacionadas: membresías, ubicaciones (geometría EWKB), fotografías (bytes en base64), membresías de zona, internos y pases referenciados por cualquiera de los dos identificadores. Un pase cruzado se captura una sola vez. Rechaza fichas ausentes, IDs repetidos y capturas que superen 24 MiB, sin devolver una captura parcial. Se añadió una comprobación de claves foráneas del esquema que falla si se incorpora una dependencia de persona/interno sin actualizar el inventario.
+
+**Límites importantes:** esta función es interna y no está conectada a rutas ni a la interfaz. No guarda datos, no implementa restauración ni reversión y no es una copia de seguridad. El resultado contiene datos sensibles sin cifrar; el futuro llamador deberá comprobar permisos completos, proteger la memoria y diseñar almacenamiento/cifrado y retención. La consulta ofrece una instantánea de lectura, pero no bloquea escrituras, no detecta cambios posteriores y no incluye necesariamente datos de entidades externas referenciadas. No puede utilizarse como token de confirmación ni habilita fusión. Se agregaron pruebas de integración reales; verificar su resultado para el commit concreto antes de considerarlas aprobadas.
+
 ## Plan y pruebas mínimas de aceptación
 
 1. Acordar y documentar permisos y resolución de conflictos; crear esquema de historial y trazabilidad con migración y estrategia de rollback.
