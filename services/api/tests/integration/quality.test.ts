@@ -113,6 +113,19 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     ]));
     expect(body.fields.find((f: { field: string }) => f.field === 'code').different).toBe(true);
     expect(body.fields.find((f: { field: string }) => f.field === 'phone').a).toBe('555-1234');
+    expect(body.plan).toBeNull();
+    for (const survivor of [a.id, b.id]) {
+      const sim = await h.app.inject({ method: 'GET', url: `${url}&survivor=${survivor}`,
+        headers: auth(h.tokens.superadmin!) });
+      expect(sim.statusCode).toBe(200);
+      expect(sim.json().plan).toMatchObject({ survivorId: survivor, hypothetical: true, canExecute: false,
+        groupsToReview: ['A', 'B'], photo: 'both', location: 'both', inmate: 'both',
+        relatedPasses: { survivor: 1, other: 1 } });
+      expect(sim.json().canMerge).toBe(false);
+    }
+    const otherPerson = await h.db.query<{ id: string }>("SELECT id FROM directory.persons WHERE code = 'TST-D3'");
+    expect((await h.app.inject({ method: 'GET', url: `${url}&survivor=${otherPerson.rows[0]!.id}`,
+      headers: auth(h.tokens.superadmin!) })).statusCode).toBe(400);
     expect((await h.app.inject({ method: 'GET',
       url: `/api/v1/quality/duplicates/review?a=${a.id}&b=${a.id}`,
       headers: auth(h.tokens.superadmin!) })).statusCode).toBe(400);

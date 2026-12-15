@@ -4,10 +4,13 @@ import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { visibilityFor } from '../persons/routes.js';
 import { reviewFlags } from './review-flags.js';
+import { reviewPlan } from './review-plan.js';
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
-const Query = z.object({ a: uuid, b: uuid })
-  .refine((v) => v.a !== v.b, { message: 'Las dos fichas deben ser distintas' });
+const Query = z.object({ a: uuid, b: uuid, survivor: uuid.optional() })
+  .refine((v) => v.a !== v.b, { message: 'Las dos fichas deben ser distintas' })
+  .refine((v) => !v.survivor || v.survivor === v.a || v.survivor === v.b,
+    { message: 'La ficha propuesta debe pertenecer a la pareja' });
 
 const FIELDS = ['code', 'given_names', 'family_names', 'phone', 'notes', 'cdr', 'defense_zone',
   'is_synthetic', 'visibility', 'consent_status', 'consent_recorded_at', 'data_source',
@@ -83,6 +86,10 @@ export async function duplicateReviewRoutes(app: FastifyInstance): Promise<void>
       b: sideB,
       fields,
       reviewFlags: reviewFlags(sideA, sideB, differences),
+      // La selección no produce una autorización ni habilita escritura.
+      plan: !q.survivor ? null : q.survivor === q.a
+        ? reviewPlan(q.a, q.b, sideA, sideB)
+        : reviewPlan(q.b, q.a, sideB, sideA),
       warnings: [
         'Solo lectura: este diagnóstico no permite fusionar ni garantiza conservación o reversión.',
         'No compara contenido de fotografías, ubicaciones, internos, zonas ni pases.',

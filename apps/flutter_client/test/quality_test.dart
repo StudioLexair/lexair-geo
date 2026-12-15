@@ -13,6 +13,8 @@ import 'package:lexair_geo/features/map/workspace_controller.dart';
 import 'package:lexair_geo/features/personnel/personnel_repository.dart';
 import 'package:lexair_geo/features/passes/passes_repository.dart';
 import 'package:lexair_geo/features/persons/persons_repository.dart';
+import 'package:lexair_geo/features/persons/person.dart';
+import 'package:lexair_geo/features/quality/duplicate_comparison_dialog.dart';
 import 'package:lexair_geo/features/quality/quality_panel.dart';
 import 'package:lexair_geo/features/quality/quality_repository.dart';
 import 'package:lexair_geo/features/zones/zones_repository.dart';
@@ -95,6 +97,25 @@ void main() {
     expect(restricted.importErrorRows30d, isNull);
   });
 
+  testWidgets('la comparación permite seleccionar en una ventana pequeña sin desbordar', (tester) async {
+    tester.view.physicalSize = const Size(480, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeApi();
+    final pair = DuplicatePair(score: 90, reasons: const [],
+      a: Person.fromJson(_personJson('p-1', 'TST-D1', 'María Pérez')),
+      b: Person.fromJson(_personJson('p-2', 'TST-D2', 'Maria Perez')));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: DuplicateComparisonDialog(pair: pair, repo: QualityRepository(fake.client()))),
+    ));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('quality-simulate-b')));
+    await tester.tap(find.byKey(const Key('quality-simulate-b')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('quality-compare-close')), findsOneWidget);
+  });
+
   testWidgets('el tablero enlaza a la lista de faltas y al informe de duplicados',
       (tester) async {
     tester.view.physicalSize = const Size(600, 1500);
@@ -160,10 +181,16 @@ void main() {
 
     String? reviewQuery;
     fake.routes['GET /quality/duplicates/review'] = (req) {
-      reviewQuery = '${req.url.queryParameters['a']},${req.url.queryParameters['b']}';
+      final survivor = req.url.queryParameters['survivor'];
+      reviewQuery = '${req.url.queryParameters['a']},${req.url.queryParameters['b']},$survivor';
       return http.Response(jsonEncode({
         'canMerge': false,
         'complete': false,
+        if (survivor != null) 'plan': {
+          'survivorId': survivor, 'hypothetical': true, 'canExecute': false,
+          'groupsToReview': ['A', 'B'], 'photo': survivor == 'p-1' ? 'survivor-only' : 'other-only',
+          'location': 'both', 'inmate': survivor == 'p-2' ? 'survivor-only' : 'other-only',
+        },
         'reviewFlags': ['both-locations', 'related-passes'],
         'fields': [
           {'field': 'phone', 'a': '5550000', 'b': '5559999', 'different': true},
@@ -226,17 +253,30 @@ void main() {
     expect(find.byKey(const Key('quality-compare-dialog')), findsOneWidget);
     expect(find.byKey(const Key('quality-compare-limitations')), findsOneWidget);
     expect(find.text('Valores distintos'), findsWidgets);
-    expect(find.textContaining('A: TST-D1'), findsOneWidget);
-    expect(find.textContaining('B: TST-D2'), findsOneWidget);
+    expect(find.textContaining('A: TST-D1'), findsWidgets);
+    expect(find.textContaining('B: TST-D2'), findsWidgets);
+    await tester.tap(find.byKey(const Key('quality-simulate-b')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('quality-server-review')));
     await tester.pumpAndSettle();
-    expect(reviewQuery, 'p-1,p-2');
+    expect(reviewQuery, 'p-1,p-2,p-2');
+    expect(find.byKey(const Key('quality-hypothetical-plan')), findsOneWidget);
+    expect(find.textContaining('ficha B propuesta como principal'), findsOneWidget);
+    expect(find.text('Foto: Solo la otra ficha'), findsOneWidget);
     expect(find.byKey(const Key('quality-server-review-result')), findsOneWidget);
     expect(find.textContaining('Pases relacionados: 1'), findsWidgets);
     expect(find.textContaining('Ambas fichas tienen ubicación'), findsOneWidget);
     expect(find.textContaining('Hay pases relacionados'), findsOneWidget);
     expect(find.text('A: 5550000'), findsOneWidget);
     expect(find.text('B: 5559999'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quality-simulate-a')));
+    await tester.pump();
+    expect(find.byKey(const Key('quality-hypothetical-plan')), findsNothing);
+    await tester.tap(find.byKey(const Key('quality-server-review')));
+    await tester.pumpAndSettle();
+    expect(reviewQuery, 'p-1,p-2,p-1');
+    expect(find.textContaining('ficha A propuesta como principal'), findsOneWidget);
+    expect(find.text('Foto: Solo la ficha propuesta'), findsOneWidget);
     await tester.tap(find.byKey(const Key('quality-compare-close')));
     await tester.pumpAndSettle();
 

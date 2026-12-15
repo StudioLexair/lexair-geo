@@ -19,12 +19,15 @@ class DuplicateComparisonDialog extends StatefulWidget {
 class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
   bool _loading = false;
   String? _reviewError;
+  String? _survivorId;
   Map<String, dynamic>? _review;
 
   Future<void> _loadReview() async {
     setState(() { _loading = true; _review = null; _reviewError = null; });
     try {
-      final result = await widget.repo.preliminaryReview(widget.pair.a.id, widget.pair.b.id);
+      final result = await widget.repo.preliminaryReview(
+        widget.pair.a.id, widget.pair.b.id, survivorId: _survivorId,
+      );
       if (mounted) setState(() => _review = result);
     } on ApiException catch (e) {
       if (mounted) setState(() => _reviewError = e.userMessage);
@@ -89,6 +92,31 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     'data_source': 'Origen', 'retention_until': 'Conservación hasta',
   };
 
+  Widget _planSummary(Map<String, dynamic> plan) {
+    String presence(String key) => switch (plan[key]) {
+      'none' => 'Ninguna de las dos',
+      'survivor-only' => 'Solo la ficha propuesta',
+      'other-only' => 'Solo la otra ficha',
+      'both' => 'Ambas: conservación por resolver',
+      _ => 'No disponible',
+    };
+    final groups = ((plan['groupsToReview'] as List<dynamic>?) ?? const []).join(', ');
+    final proposed = _survivorId == widget.pair.a.id ? 'A' : 'B';
+    return Column(key: const Key('quality-hypothetical-plan'),
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Simulación: ficha $proposed propuesta como principal',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        const Text('No se ejecuta ninguna operación y no se ha decidido qué conservar.',
+            style: TextStyle(fontSize: 12)),
+        Text('Grupos a revisar: ${groups.isEmpty ? 'ninguno visible' : groups}'),
+        Text('Foto: ${presence('photo')}'),
+        Text('Ubicación: ${presence('location')}'),
+        Text('Interno: ${presence('inmate')}'),
+        const Text('Las zonas y pases se revisan por separado; un pase cruzado puede '
+            'aparecer en ambos conteos.', style: TextStyle(fontSize: 12)),
+      ]);
+  }
+
   Widget _reviewSummary(Map<String, dynamic> data) {
     String describe(String side) {
       final entry = data[side] as Map<String, dynamic>;
@@ -99,6 +127,7 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     }
     final flags = ((data['reviewFlags'] as List<dynamic>?) ?? const []).cast<String>();
     final fields = ((data['fields'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>();
+    final plan = data['plan'];
     String display(Object? value) => value == null ? 'Sin dato' : value.toString();
     return Column(key: const Key('quality-server-review-result'),
       crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -107,6 +136,10 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
         Text(describe('b')),
         const Text('No compara el contenido de fotos, ubicaciones, zonas, internos ni pases. '
             'No habilita una fusión y puede quedar desactualizado.', style: TextStyle(fontSize: 12)),
+        if (plan is Map<String, dynamic> && plan['hypothetical'] == true && plan['canExecute'] == false) ...[
+          const SizedBox(height: 8),
+          _planSummary(plan),
+        ],
         if (flags.isNotEmpty) ...[
           const SizedBox(height: 8),
           const Text('Aspectos que requieren revisión', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -141,6 +174,22 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
               style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
+            const Text('Proponer ficha principal (solo para simular):',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            Wrap(spacing: 8, children: [
+              for (final entry in [('a', a), ('b', b)])
+                ChoiceChip(
+                  key: Key('quality-simulate-${entry.$1}'),
+                  label: Text('${entry.$1.toUpperCase()}: ${entry.$2.code}'),
+                  selected: _survivorId == entry.$2.id,
+                  onSelected: _loading ? null : (selected) => setState(() {
+                    _survivorId = selected ? entry.$2.id : null;
+                    _review = null;
+                    _reviewError = null;
+                  }),
+                ),
+            ]),
+            const Text('La elección no guarda cambios ni confirma una fusión.', style: TextStyle(fontSize: 12)),
             OutlinedButton.icon(
               key: const Key('quality-server-review'),
               onPressed: _loading ? null : _loadReview,

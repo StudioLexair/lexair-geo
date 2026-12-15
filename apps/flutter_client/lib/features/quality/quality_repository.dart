@@ -103,8 +103,10 @@ class QualityRepository {
       _api.getJson('/quality/summary').then(QualitySummary.fromJson);
 
   /// Diagnóstico parcial y de solo lectura; no autoriza ni ejecuta una fusión.
-  Future<Map<String, dynamic>> preliminaryReview(String a, String b) =>
-      _api.getJson('/quality/duplicates/review', {'a': a, 'b': b});
+  Future<Map<String, dynamic>> preliminaryReview(String a, String b, {String? survivorId}) =>
+      _api.getJson('/quality/duplicates/review', {
+        'a': a, 'b': b, 'survivor': survivorId,
+      });
 
   Future<PageResult<Person>> personsByKind(String kind, {int page = 1, int pageSize = 50}) async {
     final j = await _api.getJson('/quality/persons', {
