@@ -86,6 +86,13 @@ void main() {
     expect(s.missingPhone, 3);
     expect(s.pendingByMunicipality.single.name, 'Santa Clara');
     expect(s.pendingByAge8to30, 1);
+    expect(s.failedImportJobs30d, 0);
+    final restricted = QualitySummary.fromJson({
+      'failedImportJobs30d': null,
+      'importErrorRows30d': null,
+    });
+    expect(restricted.failedImportJobs30d, isNull);
+    expect(restricted.importErrorRows30d, isNull);
   });
 
   testWidgets('el tablero enlaza a la lista de faltas y al informe de duplicados',

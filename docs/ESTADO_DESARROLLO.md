@@ -1,0 +1,45 @@
+# VIGÍA · Estado del desarrollo y prioridades
+
+Documento de continuidad: resume lo revisado en el repositorio y las evidencias registradas; no sustituye una auditoría exhaustiva de todas las funciones ni pruebas en el entorno final.
+
+## Punto de partida
+
+- Línea verificada: **0.8.6+14**, con tablero de calidad y detector de duplicados en modo informe. La comparación preliminar posterior y el ajuste de permisos están en desarrollo sobre `feat/fusion-duplicados-087`, sin publicación nueva.
+- Verificación de 0.8.6 (código `b4699e5`): CI `49553756011`, PostGIS `49553413577` y Windows `49553752019` correctos en GitHub Actions; no equivalen a pruebas en los equipos finales.
+- La única release publicada desde el punto de partida sigue siendo la de prueba `v0.8.0`; no crear releases ni etiquetas nuevas sin autorización.
+- **No apto para producción**: usar únicamente datos ficticios en entorno aislado hasta resolver seguridad y validación.
+
+## Hecho o corregido en la línea verificada
+
+| Área | Resultado | Límite |
+|---|---|---|
+| Mapa y ficha | Panel redimensionable, polígono de cierre manual, pin movible, ficha y fotografía. | Dirección inversa aproximada; validar posición cuando importa la precisión. |
+| Mapa operativo | Municipio/localidad, frescura de clústeres y pin por teclado. | Rendimiento y visualización pendientes en equipos y datos de destino. |
+| Ubicaciones | Cola de pendientes/rechazadas, verificación y rechazo con motivo, lote auditado. | No reemplaza verificación de campo. |
+| Vistas | Guardar y abrir vistas por usuario. | Compartir vistas y guardar filtros de búsqueda no implementados. |
+| Calidad | Tablero de faltantes y detector de parejas con puntuación y motivos. | Detección no demuestra identidad; no fusiona fichas. |
+| Instalación | Ensayos automatizados de instalación y arranque en Windows. | No prueban todo el instalador ni sustituyen una prueba en Windows real. |
+
+La comparación de dos fichas añadida después de 0.8.6 es preliminar, de solo lectura, y muestra únicamente datos visibles ya cargados. No es vista previa completa ni confirmación de fusión.
+
+## Corrección actual de seguridad del tablero
+
+Se detectó que los motivos y la puntuación de duplicados, y las listas de faltantes, podían revelar indirectamente información sobre teléfonos y direcciones a quien no tenía `locations.exact.read`. La corrección en desarrollo exige `persons.read` **y** `locations.exact.read` en las rutas de calidad. Esto restringe el acceso al tablero de consultores y roles de solo lectura sin dicho permiso; una futura vista de calidad limitada debe diseñarse y probarse sin revelar inferencias.
+
+También se protege el conteo global de importaciones: sin `imports.run` los campos son `null` y la API no consulta esos datos. `null` significa «no autorizado», no «cero». Las pruebas unitarias usan la ruta y prehandlers reales con base simulada; las pruebas PostGIS reales y Windows del cambio siguen pendientes hasta ejecutarse.
+
+## Pendientes priorizados
+
+1. **Seguridad P0:** sustituir `trust` de PostgreSQL, definir secretos y privilegios, restringir API y firewall y ofrecer TLS verificable para clientes. Probar en red aislada con datos ficticios.
+2. **Copias y recuperación P0:** demostrar respaldo, restauración y actualización desde 0.7.0 intacta; documentar recuperación y casos de puertos/servicios desconocidos. El ensayo previo necesitó reparar 0.7.0 y no demostró restauración.
+3. **Equipos reales P0:** probar Windows real, un segundo cliente y servidor Ubuntu objetivo de 8 GB; medir carga y memoria, además del instalador completo, audio, portable y desinstalación.
+4. **Fusión asistida VIG-09:** vista previa de servidor y selección de superviviente; conservar conflictos, fotos, ubicaciones, grupos, zonas, internos y pases; permisos completos, concurrencia, motivo obligatorio, auditoría, recuperación y pruebas PostGIS. Sigue deshabilitada; ver `VIG-09_FASE_2_DISENO.md`.
+5. **Modo independiente SQLite:** diseñar equivalencia espacial y traslado al servidor con vista previa, respaldo, revisión y aprobación. No implementado.
+6. **IA offline:** es una posibilidad futura, no implementada; continuar definiendo alcance con el usuario y medirla en el equipo servidor elegido.
+7. **Resto de mejoras:** revisar individualmente VIG-01…VIG-47 en `catalogo-mejoras-vigia.md`; el catálogo original se basó en 0.8.2 y no es un registro de finalización actualizado.
+
+## Verificaciones y próximos pasos
+
+- Repetir CI, integración PostGIS y build/captura Windows sobre el commit que contenga las correcciones actuales. No afirmar esas comprobaciones antes de disponer de sus resultados.
+- Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
+- Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.

@@ -86,10 +86,14 @@ const KIND_CONDITIONS: Record<z.infer<typeof KindQuery>['kind'], string> = {
 
 export async function qualityRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
-  const read = { preHandler: guard('persons.read') };
+  // El resumen y los filtros revelan si existe teléfono o dirección; además,
+  // la puntuación de duplicados se calcula con esos datos. No basta con
+  // ocultar los valores en el DTO: también hay que proteger las inferencias.
+  const read = { preHandler: guard('persons.read', 'locations.exact.read') };
 
   app.get('/quality/summary', read, async (req) => {
     const v = visibilityFor(ctx, req);
+    const user = requireUser(req);
     const params = [v.groupIds, v.restricted];
     const activeVisible = `p.is_active AND ${visibleFor('p')}`;
 
@@ -143,12 +147,18 @@ export async function qualityRoutes(app: FastifyInstance): Promise<void> {
         GROUP BY 1`,
       params,
     );
-    const { rows: [imports] } = await ctx.db.query<{ failed_jobs: number; error_rows: number }>(
-      `SELECT count(*)::int AS failed_jobs, COALESCE(sum(error_rows), 0)::int AS error_rows
-         FROM directory.import_jobs
-        WHERE created_at >= now() - interval '30 days'
-          AND status IN ('failed', 'completed_with_errors')`,
-    );
+    // Las importaciones son globales, no filtrables por visibilidad de grupos.
+    // Su listado exige imports.run; sin ese permiso no se consulta ni expone.
+    let imports: { failed_jobs: number; error_rows: number } | undefined;
+    if (user.permissions.has('imports.run')) {
+      const result = await ctx.db.query<{ failed_jobs: number; error_rows: number }>(
+        `SELECT count(*)::int AS failed_jobs, COALESCE(sum(error_rows), 0)::int AS error_rows
+           FROM directory.import_jobs
+          WHERE created_at >= now() - interval '30 days'
+            AND status IN ('failed', 'completed_with_errors')`,
+      );
+      imports = result.rows[0];
+    }
     const { rows: [dupCount] } = await ctx.db.query<{ n: number }>(
       `${DUPLICATES_CTE} SELECT count(*)::int AS n FROM filtered`,
       params,
@@ -171,8 +181,8 @@ export async function qualityRoutes(app: FastifyInstance): Promise<void> {
       pendingByMunicipality: byMunicipality,
       pendingBySource: bySource,
       pendingByAge: age,
-      failedImportJobs30d: imports!.failed_jobs,
-      importErrorRows30d: imports!.error_rows,
+      failedImportJobs30d: imports?.failed_jobs ?? null,
+      importErrorRows30d: imports?.error_rows ?? null,
     };
   });
 

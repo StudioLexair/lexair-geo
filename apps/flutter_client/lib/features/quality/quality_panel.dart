@@ -327,7 +327,7 @@ class _QualityPanelState extends State<QualityPanel> {
               count: s.noLocation.toString(),
               onTap: () => _openList('no-location'),
             ),
-            if (s.failedImportJobs30d > 0)
+            if (s.failedImportJobs30d != null && s.failedImportJobs30d! > 0)
               _card(
                 key: const Key('quality-card-imports'),
                 icon: Icons.upload_file_outlined,

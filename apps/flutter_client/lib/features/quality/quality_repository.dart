@@ -46,8 +46,9 @@ class QualitySummary {
   final int pendingByAgeLt8;
   final int pendingByAge8to30;
   final int pendingByAgeGt30;
-  final int failedImportJobs30d;
-  final int importErrorRows30d;
+  /// Nulo cuando la cuenta no tiene permiso para consultar importaciones.
+  final int? failedImportJobs30d;
+  final int? importErrorRows30d;
 
   static int _int(Map<String, dynamic> j, String key) => (j[key] as num?)?.toInt() ?? 0;
 
@@ -74,8 +75,8 @@ class QualitySummary {
       pendingByAgeLt8: _int(age, 'lt8'),
       pendingByAge8to30: _int(age, '8to30'),
       pendingByAgeGt30: _int(age, 'gt30'),
-      failedImportJobs30d: _int(j, 'failedImportJobs30d'),
-      importErrorRows30d: _int(j, 'importErrorRows30d'),
+      failedImportJobs30d: (j['failedImportJobs30d'] as num?)?.toInt(),
+      importErrorRows30d: (j['importErrorRows30d'] as num?)?.toInt(),
     );
   }
 }

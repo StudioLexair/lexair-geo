@@ -53,6 +53,32 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect((noLoc.json().items as Array<{ code: string }>).map((p) => p.code)).toContain('TST-D3');
   });
 
+  it('no revela inferencias de teléfono o dirección sin permiso de datos exactos', async () => {
+    // Consultor y solo lectura pueden ver personas, pero no teléfono ni dirección exacta.
+    for (const role of ['consultant', 'readonly']) {
+      for (const url of [
+        '/api/v1/quality/summary',
+        '/api/v1/quality/duplicates',
+        '/api/v1/quality/persons?kind=missing-phone',
+        '/api/v1/quality/persons?kind=missing-address',
+      ]) {
+        const res = await h.app.inject({ method: 'GET', url, headers: auth(h.tokens[role]!) });
+        expect(res.statusCode, `${role} ${url}`).toBe(403);
+      }
+    }
+    // Un operador con datos exactos puede consultar calidad, pero no la
+    // estadística global de importaciones (que requiere imports.run).
+    const operator = await h.app.inject({ method: 'GET', url: '/api/v1/quality/summary',
+      headers: auth(h.tokens.operator!) });
+    expect(operator.statusCode).toBe(200);
+    expect(operator.json().failedImportJobs30d).toBeNull();
+    expect(operator.json().importErrorRows30d).toBeNull();
+    const admin = await h.app.inject({ method: 'GET', url: '/api/v1/quality/summary',
+      headers: auth(h.tokens.admin!) });
+    expect(admin.statusCode).toBe(200);
+    expect(admin.json().failedImportJobs30d).toEqual(expect.any(Number));
+  });
+
   it('el detector señala la pareja duplicada con puntuación y motivos', async () => {
     const res = await h.app.inject({ method: 'GET', url: '/api/v1/quality/duplicates',
       headers: auth(h.tokens.admin!) });
