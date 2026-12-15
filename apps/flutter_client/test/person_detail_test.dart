@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:lexair_geo/core/config/config_store.dart';
+import 'package:lexair_geo/core/net/api_exception.dart';
 import 'package:lexair_geo/core/theme/app_preferences.dart';
 import 'package:lexair_geo/core/theme/app_theme.dart';
 import 'package:lexair_geo/features/auth/auth_controller.dart';
@@ -176,6 +177,33 @@ void main() {
     ws.dispose();
   });
 
+  test('si falla la inversa, un traslado lejano no conserva una dirección antigua equivocada', () async {
+    final fake = FakeApi(); // Sin ruta de inversa: simula fallo del catálogo.
+    final ws = _controller(fake);
+    ws.selected = Person.fromJson(_personJson());
+    await expectLater(ws.moveSelectedPinTo(_dropPoint), throwsA(
+      isA<ApiException>().having((e) => e.code, 'code', 'PIN_ADDRESS_REVIEW_REQUIRED')));
+    expect(fake.calls, isNot(contains('PUT /persons/p-1/location')));
+    expect(ws.selected!.location!.addressText, 'Calle Vieja 1');
+    expect(ws.selected!.location!.point, const LatLng(22.4000, -79.9300));
+    ws.dispose();
+  });
+
+  test('un ajuste menor conserva la dirección anterior si falla la inversa', () async {
+    final fake = FakeApi();
+    Map<String, dynamic>? savedBody;
+    fake.routes['PUT /persons/p-1/location'] = (req) {
+      savedBody = jsonDecode(req.body) as Map<String, dynamic>;
+      return http.Response(jsonEncode(_personJson()), 200, headers: {'content-type': 'application/json'});
+    };
+    final ws = _controller(fake);
+    ws.selected = Person.fromJson(_personJson());
+    await ws.moveSelectedPinTo(const LatLng(22.40001, -79.9300));
+    expect(savedBody?['addressText'], 'Calle Vieja 1');
+    expect(savedBody?['lat'], 22.40001);
+    ws.dispose();
+  });
+
   test('el pin se puede desplazar por teclado en metros y cancelar', () async {
     final fake = FakeApi();
     fake.routes['GET /geocoding/reverse'] = _reverseResponse;
@@ -276,6 +304,19 @@ void main() {
     final liveText = tester.widget<Text>(find.byKey(const Key('pin-live-address-text')));
     expect(liveText.data, contains('Calle Nueva 9'),
         reason: 'la dirección debe actualizarse mientras se mueve el pin, sin soltar');
+    expect(find.byKey(const Key('pin-live-address-warning')), findsOneWidget);
+    expect(find.textContaining('puede ser de otra vivienda'), findsOneWidget);
+
+    fake.routes['GET /geocoding/reverse'] = (_) => http.Response(
+      '{"message":"Catálogo no disponible"}', 500, headers: {'content-type': 'application/json'});
+    ws.setPinDragPreview(_livePoint);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.byKey(const Key('pin-live-address-error')), findsOneWidget);
+    expect(find.text('No se pudo consultar el catálogo.'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('pin-live-address')),
+        matching: find.byType(CircularProgressIndicator)), findsNothing);
 
     ws.setPinDragPreview(null);
     ws.dispose();
@@ -370,6 +411,8 @@ void main() {
         tester.widget<TextField>(find.byKey(const Key('loc-address')));
     expect(addressField.controller?.text, 'Calle Nueva 9, Reparto Nuevo, Santa Clara',
         reason: 'al abrir con un punto del mapa, la dirección se propone sola');
+    expect(find.textContaining('Sugerencia aproximada del catálogo'), findsOneWidget);
+    expect(find.textContaining('Puede ser de otra vivienda'), findsOneWidget);
 
     // Lo que el usuario escribe a mano no se pisa al recalcular.
     await tester.enterText(
@@ -381,6 +424,54 @@ void main() {
     expect(savedBody?['addressText'], 'Dirección escrita a mano');
     expect(savedBody?['municipalityId'], 7);
     expect(savedBody?['localityId'], 22);
+    ws.dispose();
+  });
+
+  testWidgets('no mezcla coordenadas editadas con metadatos de otra dirección seleccionada', (tester) async {
+    tester.view.physicalSize = const Size(480, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeApi();
+    Map<String, dynamic>? savedBody;
+    fake.routes['PUT /persons/p-1/location'] = (req) {
+      savedBody = jsonDecode(req.body) as Map<String, dynamic>;
+      return http.Response(jsonEncode(_personJson()), 200, headers: {'content-type': 'application/json'});
+    };
+    final ws = _controller(fake);
+    final person = Person.fromJson(_personJson());
+    const selected = GeocodeResult(kind: 'address', label: 'Calle Seleccionada 9', point: _dropPoint,
+      granularity: 'dwelling', suggestedPrecision: 'high', confidence: 0.9,
+      source: 'prueba', isSynthetic: true, municipalityId: 7, localityId: 22);
+    ws.setProvisional(_dropPoint, source: selected);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      ElevatedButton(key: const Key('open-selected-location'),
+        onPressed: () => showLocationDialog(context, person, ws), child: const Text('Abrir'))))));
+    await tester.tap(find.byKey(const Key('open-selected-location')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'el diálogo debe caber al abrirse');
+    await tester.enterText(find.byKey(const Key('loc-lat')), 'NaN');
+    await tester.tap(find.byKey(const Key('loc-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Coordenadas fuera de Cuba o no válidas'), findsOneWidget);
+    expect(fake.calls, isNot(contains('PUT /persons/p-1/location')));
+    await tester.ensureVisible(find.byKey(const Key('loc-lat')));
+    await tester.enterText(find.byKey(const Key('loc-lat')), '22.430000');
+    await tester.tap(find.byKey(const Key('loc-save')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no coinciden con la dirección seleccionada'), findsOneWidget);
+    expect(fake.calls, isNot(contains('PUT /persons/p-1/location')));
+    expect(fake.calls, isNot(contains('GET /geocoding/reverse')));
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.byKey(const Key('loc-lat')));
+    await tester.enterText(find.byKey(const Key('loc-lat')), '22.420000');
+    await tester.tap(find.byKey(const Key('loc-save')));
+    await tester.pumpAndSettle();
+    expect(savedBody?['addressText'], 'Calle Seleccionada 9');
+    expect(savedBody?['municipalityId'], 7);
+    expect(savedBody?['localityId'], 22);
+    expect(savedBody?['coordSource'], 'geocoded_address');
+    expect(tester.takeException(), isNull);
     ws.dispose();
   });
 

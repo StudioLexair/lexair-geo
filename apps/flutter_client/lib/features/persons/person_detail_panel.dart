@@ -419,12 +419,14 @@ class PersonDetailPanel extends StatelessWidget {
             child: Text(
               fresh
                   ? (rev?.displayAddress ?? 'Este punto no tiene dirección en el catálogo local')
-                  : 'Actualizando la dirección…',
+                  : ws.pinReverseError != null && !ws.pinReverseLoading
+                      ? 'No se pudo consultar el catálogo.'
+                      : 'Consultando el catálogo…',
               key: const Key('pin-live-address-text'),
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
           ),
-          if (!fresh)
+          if (!fresh && ws.pinReverseLoading)
             const SizedBox(
               width: 14,
               height: 14,
@@ -459,7 +461,9 @@ class PersonDetailPanel extends StatelessWidget {
           ),
         const Padding(
           padding: EdgeInsets.only(top: 4),
-          child: Text('Al soltar el pin —o con Enter tras moverlo con las flechas— se guardará esta dirección.',
+          child: Text('La dirección cercana es una sugerencia aproximada y puede ser de otra vivienda. '
+              'Al soltar o pulsar Enter se guarda la ubicación pendiente de verificar.',
+              key: Key('pin-live-address-warning'),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         ),
       ]),

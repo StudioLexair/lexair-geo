@@ -34,6 +34,7 @@ class _LocationDialogState extends State<_LocationDialog> {
   late final _lat = TextEditingController(text: widget.ws.provisional?.latitude.toStringAsFixed(6) ?? '');
   late final _lon = TextEditingController(text: widget.ws.provisional?.longitude.toStringAsFixed(6) ?? '');
   late final _address = TextEditingController(text: _src?.label ?? widget.person.location?.addressText ?? '');
+  final _contentScroll = ScrollController();
   late String _precision = _src?.suggestedPrecision ?? 'unverified';
   late String _granularity =
       _apiGranularities.contains(_src?.granularity) ? _src!.granularity : 'unknown';
@@ -72,13 +73,15 @@ class _LocationDialogState extends State<_LocationDialog> {
     _lat.dispose();
     _lon.dispose();
     _address.dispose();
+    _contentScroll.dispose();
     super.dispose();
   }
 
   LatLng? _parsedPoint() {
     final lat = double.tryParse(_lat.text.trim().replaceAll(',', '.'));
     final lon = double.tryParse(_lon.text.trim().replaceAll(',', '.'));
-    if (lat == null || lon == null || lat < 19.5 || lat > 23.6 || lon < -85.2 || lon > -74.0) {
+    if (lat == null || lon == null || !lat.isFinite || !lon.isFinite ||
+        lat < 19.5 || lat > 23.6 || lon < -85.2 || lon > -74.0) {
       return null;
     }
     return LatLng(lat, lon);
@@ -87,6 +90,10 @@ class _LocationDialogState extends State<_LocationDialog> {
   void _scheduleReverse() {
     _reverseTimer?.cancel();
     _reverseSeq++;
+    // Con una dirección explícitamente seleccionada, no sustituir su texto
+    // por otra sugerencia mientras el usuario edita coordenadas. _save impide
+    // guardar coordenadas que ya no coinciden con esa selección.
+    if (_src != null) return;
     final p = _parsedPoint();
     if (p == null) {
       if (_autoReverse != null && mounted) {
@@ -132,11 +139,32 @@ class _LocationDialogState extends State<_LocationDialog> {
     }
   }
 
+  void _showError(String message) {
+    if (!mounted) return;
+    setState(() => _error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _contentScroll.hasClients) {
+        _contentScroll.jumpTo(_contentScroll.position.maxScrollExtent);
+      }
+    });
+  }
+
   Future<void> _save() async {
     final lat = double.tryParse(_lat.text.trim().replaceAll(',', '.'));
     final lon = double.tryParse(_lon.text.trim().replaceAll(',', '.'));
-    if (lat == null || lon == null || lat < 19.5 || lat > 23.6 || lon < -85.2 || lon > -74.0) {
-      setState(() => _error = 'Coordenadas fuera de Cuba o no válidas');
+    if (lat == null || lon == null || !lat.isFinite || !lon.isFinite ||
+        lat < 19.5 || lat > 23.6 || lon < -85.2 || lon > -74.0) {
+      _showError('Coordenadas fuera de Cuba o no válidas');
+      return;
+    }
+    // La fuente seleccionada contiene ids y precisión del punto original. No
+    // aplicarlos a coordenadas editadas: exigir elegir el nuevo punto sin esa
+    // fuente hasta que el flujo de selección pueda revalidarla por completo.
+    final source = _src;
+    if (source != null && (lat.toStringAsFixed(6) != source.point.latitude.toStringAsFixed(6) ||
+        lon.toStringAsFixed(6) != source.point.longitude.toStringAsFixed(6))) {
+      _showError('Las coordenadas no coinciden con la dirección seleccionada. '
+          'Cancele y elija el nuevo punto en el mapa o introduzca coordenadas sin una dirección seleccionada.');
       return;
     }
     final auto = _autoReverse != null &&
@@ -159,7 +187,7 @@ class _LocationDialogState extends State<_LocationDialog> {
       widget.ws.setProvisional(null);
       if (mounted) Navigator.of(context).pop(r);
     } on ApiException catch (e) {
-      setState(() => _error = e.userMessage);
+      _showError(e.userMessage);
     }
   }
 
@@ -170,7 +198,8 @@ class _LocationDialogState extends State<_LocationDialog> {
       title: Text('Ubicación de ${widget.person.code}'),
       content: SizedBox(
         width: 440,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: SingleChildScrollView(controller: _contentScroll, child: Column(
+          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
             widget.ws.provisional == null
                 ? 'Sin marcador provisional: busque una dirección o use «Elegir en mapa», o teclee coordenadas.'
@@ -206,7 +235,9 @@ class _LocationDialogState extends State<_LocationDialog> {
               child: Text(
                 _autoReverse!.displayAddress == null
                     ? 'El catálogo local no conoce este punto; puede escribir la dirección a mano.'
-                    : 'Dirección del catálogo local para estas coordenadas.',
+                    : 'Sugerencia aproximada del catálogo'
+                        '${_autoReverse!.nearestAddress?.distanceM == null ? '' : ' · a ${Labels.distance(_autoReverse!.nearestAddress!.distanceM!)}'}. '
+                        'Puede ser de otra vivienda: compruébela antes de guardar.',
                 style: const TextStyle(fontSize: 12, color: LexairColors.muted),
               ),
             )
@@ -217,12 +248,14 @@ class _LocationDialogState extends State<_LocationDialog> {
                   style: const TextStyle(fontSize: 12, color: LexairColors.danger)),
             ),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _precision,
             decoration: const InputDecoration(labelText: 'Nivel de precisión'),
             items: [for (final e in precisions) DropdownMenuItem(value: e.key, child: Text(e.value))],
             onChanged: (v) => setState(() => _precision = v ?? _precision),
           ),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _granularity,
             decoration: const InputDecoration(labelText: 'Granularidad'),
             items: [
@@ -232,8 +265,9 @@ class _LocationDialogState extends State<_LocationDialog> {
             onChanged: (v) => setState(() => _granularity = v ?? _granularity),
           ),
           if (_error != null)
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: Colors.red))),
-        ]),
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!,
+                key: const Key('loc-error'), style: const TextStyle(color: Colors.red))),
+        ])),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),

@@ -29,6 +29,9 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
   LatLng? _reverseFor;
   LatLng? _reverseAttemptedFor;
   bool _reverseLoading = false;
+  String? _reverseError;
+  LatLng? _reverseErrorFor;
+  int _reverseSeq = 0;
 
   @override
   void dispose() {
@@ -61,29 +64,40 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
     if (p == null) return;
     if (!force && _reverseAttemptedFor == p) return;
     _reverseAttemptedFor = p;
-    if (mounted) setState(() => _reverseLoading = true);
+    final seq = ++_reverseSeq;
+    if (mounted) {
+      setState(() {
+        _reverse = null;
+        _reverseFor = null;
+        _reverseLoading = true;
+        _reverseError = null;
+        _reverseErrorFor = null;
+      });
+    }
     try {
       final r = await ws.geocoding.reverse(p);
-      if (mounted) {
-        setState(() {
-          _reverse = r;
-          _reverseFor = p;
-          _reverseLoading = false;
-        });
-      }
+      if (!mounted || seq != _reverseSeq || ws.provisional != p) return;
+      setState(() {
+        _reverse = r;
+        _reverseFor = p;
+        _reverseLoading = false;
+      });
     } on ApiException catch (e) {
-      if (mounted) {
-        setState(() => _reverseLoading = false);
-        setState(() => _error = e.userMessage);
-      }
+      if (!mounted || seq != _reverseSeq || ws.provisional != p) return;
+      setState(() {
+        _reverseLoading = false;
+        _reverseError = e.userMessage;
+        _reverseErrorFor = p;
+      });
     }
   }
 
   void _maybeDescribe(LatLng p, WorkspaceController ws) {
     if (_reverseAttemptedFor == p || _reverseFor == p) return;
     _reverseAttemptedFor = p;
+    _reverseSeq++; // Invalida una consulta previa aun antes del siguiente frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_describeProvisional(ws, force: true));
+      if (mounted && ws.provisional == p) unawaited(_describeProvisional(ws, force: true));
     });
   }
 
@@ -124,6 +138,10 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
                     _reverse = null;
                     _reverseFor = null;
                     _reverseAttemptedFor = null;
+                    _reverseLoading = false;
+                    _reverseError = null;
+                    _reverseErrorFor = null;
+                    _reverseSeq++;
                   });
                 },
                 child: const Text('Quitar marcador')),
@@ -164,6 +182,10 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
                   _reverse = null;
                   _reverseFor = null;
                   _reverseAttemptedFor = null;
+                  _reverseLoading = false;
+                  _reverseError = null;
+                  _reverseErrorFor = null;
+                  _reverseSeq++;
                 });
               },
             ),
@@ -200,7 +222,7 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
             Icon(Icons.add_location_alt_outlined, size: 18, color: primary),
             const SizedBox(width: 6),
             const Expanded(
-                child: Text('Dirección de este punto',
+                child: Text('Sugerencia para este punto',
                     style: TextStyle(fontWeight: FontWeight.w700))),
             if (_reverseLoading)
               const SizedBox(
@@ -213,11 +235,18 @@ class _AddressSearchPanelState extends State<AddressSearchPanel> {
           Text(
             rev?.displayAddress ??
                 (rev == null
-                    ? 'Buscando la dirección de este punto…'
+                    ? (_reverseErrorFor == p ? 'No se pudo consultar el catálogo.' : 'Buscando en el catálogo…')
                     : 'Sin dirección en el catálogo local para este punto'),
             key: const Key('provisional-address-text'),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
+          if (rev != null)
+            const Text('Sugerencia aproximada: la dirección cercana puede ser de otra vivienda. '
+                'Compruébela antes de guardarla.',
+                key: Key('provisional-address-warning'), style: TextStyle(fontSize: 12)),
+          if (_reverseErrorFor == p && _reverseError != null)
+            Text('Error de consulta: $_reverseError', key: const Key('provisional-address-error'),
+                style: const TextStyle(fontSize: 12, color: LexairColors.danger)),
           Text('${Labels.coord(p.latitude)}, ${Labels.coord(p.longitude)}',
               style: const TextStyle(fontSize: 12, color: LexairColors.muted)),
           if (ws.provisionalSource != null)

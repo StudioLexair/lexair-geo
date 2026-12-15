@@ -535,7 +535,9 @@ class WorkspaceController extends ChangeNotifier {
   /// La dirección se recalcula en ese punto (calle cercana, localidad y
   /// municipio del catálogo) y se guarda junto a las coordenadas; si el
   /// catálogo no conoce el punto y el movimiento es mínimo, se conserva el
-  /// texto anterior para no perder una dirección tecleada a mano.
+  /// texto anterior para no perder una dirección tecleada a mano. Si falla la
+  /// consulta, existe una dirección anterior y el traslado supera 50 m (o no
+  /// se conoce la distancia), se pide revisar el cambio a mano.
   Future<Person> moveSelectedPinTo(LatLng p) async {
     final sel = selected;
     if (sel == null) throw StateError('Sin persona seleccionada');
@@ -543,6 +545,10 @@ class WorkspaceController extends ChangeNotifier {
     _pinReverseTimer?.cancel();
     _pinReverseTimer = null;
     _pinReverseSeq++;
+    final oldPoint = sel.location?.point;
+    final movedLittle = oldPoint != null &&
+        const Distance().as(LengthUnit.Meter, oldPoint, p) <= 50;
+    final oldAddress = sel.location?.addressText?.trim() ?? '';
 
     ReverseGeocodeResult? rev;
     try {
@@ -550,13 +556,16 @@ class WorkspaceController extends ChangeNotifier {
       pinReverse = rev;
       pinReverseError = null;
     } on ApiException catch (e) {
-      // Sin dirección inversa se guarda igualmente el punto soltado.
       pinReverseError = e.userMessage;
+      if (!movedLittle && oldAddress.isNotEmpty) {
+        pinReverseLoading = false;
+        notifyListeners();
+        throw ApiException(statusCode: e.statusCode, code: 'PIN_ADDRESS_REVIEW_REQUIRED',
+            message: 'No se guardó el traslado: no se pudo consultar la dirección del nuevo punto. '
+                'Revísela mediante «Cambiar ubicación».');
+      }
     }
 
-    final oldPoint = sel.location?.point;
-    final movedLittle = oldPoint != null &&
-        const Distance().as(LengthUnit.Meter, oldPoint, p) <= 50;
     final String? addressText = rev?.displayAddress ??
         (rev == null || movedLittle ? sel.location?.addressText : null);
 

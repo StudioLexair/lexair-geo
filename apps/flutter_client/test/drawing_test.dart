@@ -115,6 +115,10 @@ void main() {
         },
       };
       fake.on('PUT /persons/p-1/location', body);
+      fake.on('GET /geocoding/reverse', {
+        'lat': 22.4125, 'lon': -79.9385, 'municipality': null, 'locality': null,
+        'nearestAddress': {'id': 1, 'label': 'Calle ficticia 1', 'granularity': 'street', 'distanceM': 12},
+      });
       final api = fake.client();
       final ws = WorkspaceController(
         maps: MapRepository(api),
