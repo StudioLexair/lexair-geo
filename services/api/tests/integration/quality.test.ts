@@ -1,4 +1,6 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { decryptMergeEvidence, encryptMergeEvidence } from '../../src/modules/quality/merge-evidence-crypto.js';
 import { captureMergeSnapshot } from '../../src/modules/quality/merge-snapshot.js';
 import { auth, integrationEnabled, ORIGIN, setupHarness, teardown, type Harness } from './helpers.js';
 
@@ -139,7 +141,14 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     // Captura interna experimental: compara fotos, geometría y pase cruzado.
     // No se expone por HTTP ni se conserva en la base.
     const captured = await captureMergeSnapshot(h.apiDb, a.id, b.id);
-    const snapshot = JSON.parse(captured.json) as {
+    const actor = await h.db.query<{ id: string }>("SELECT id FROM identity.users WHERE username = 't_superadmin'");
+    const context = { evidenceId: randomUUID(), actorId: actor.rows[0]!.id, survivorId: a.id, otherId: b.id };
+    const key = randomBytes(32); // Solo para esta prueba: no se guarda ninguna clave o evidencia.
+    const encrypted = encryptMergeEvidence(captured.json, key, context);
+    expect(JSON.stringify(encrypted)).not.toContain('TST-D1');
+    expect(decryptMergeEvidence(encrypted, key, context)).toBe(captured.json);
+    expect(() => decryptMergeEvidence(encrypted, randomBytes(32), context)).toThrow('integridad');
+    const snapshot = JSON.parse(decryptMergeEvidence(encrypted, key, context)) as {
       schemaVersion: number; persons: Array<{ id: string }>;
       memberships: Array<{ person_id: string; group_id: number }>;
       photos: Array<{ person_id: string; bytesBase64: string }>;

@@ -48,6 +48,12 @@ Para comparación, el build Windows `49568273683` del código anterior `80bbb00`
 
 Verificación sobre `0135daa`: 62 pruebas unitarias de API, lint, tipos y build locales; CI `49579217259` e integración PostGIS `49579221037` correctos. Las pruebas con base real contrastan las fotos, geometrías, membresías de zona y el pase cruzado, además de las dependencias FK; no comprueban una restauración. El build Windows `49579510253` estaba en curso al registrar estos datos.
 
+## Cifrado experimental de la captura
+
+`merge-evidence-crypto.ts` añade cifrado autenticado AES-256-GCM interno: clave externa de 32 bytes, nonce aleatorio por cifrado y autenticación del identificador de evidencia, actor y orden de las fichas. Rechaza alteraciones, clave incorrecta, formatos no canónicos y tamaños excesivos; no devuelve texto parcial si falla la autenticación. El límite de tamaño se comparte con la captura. Las pruebas usan exclusivamente claves efímeras y datos ficticios.
+
+No existe todavía una instalación de claves, almacenamiento persistente, autorización de lectura, política de retención, rotación, respaldo de claves ni restauración de datos. La captura original sigue existiendo en memoria en texto claro, y la primitiva no elimina ese texto ni actúa como token. No está conectada a rutas ni a una fusión. Antes de usarla habrá que diseñar y verificar toda la gestión de claves (independientes del JWT), recuperación y permisos, incluida la posible pérdida de claves; no afirmar que los datos ya se guarden cifrados.
+
 ## Plan y pruebas mínimas de aceptación
 
 1. Acordar y documentar permisos y resolución de conflictos; crear esquema de historial y trazabilidad con migración y estrategia de rollback.

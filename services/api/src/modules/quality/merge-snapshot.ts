@@ -9,7 +9,7 @@ import type { DbClient } from '../../db/pool.js';
  * autoriza una fusión. Una sola consulta proporciona una instantánea MVCC,
  * pero no bloquea cambios ni detecta modificaciones posteriores.
  */
-const MAX_BYTES = 24 * 1024 * 1024;
+export const MERGE_SNAPSHOT_MAX_BYTES = 24 * 1024 * 1024;
 const Id = z.uuid().transform((value) => value.toLowerCase());
 
 type SnapshotRow = { person_count: number; size_bytes: number; payload: string | null };
@@ -18,11 +18,11 @@ export async function captureMergeSnapshot(
   db: DbClient,
   first: string,
   second: string,
-  limitBytes = MAX_BYTES,
+  limitBytes = MERGE_SNAPSHOT_MAX_BYTES,
 ): Promise<{ json: string; sizeBytes: number }> {
   const ids = [Id.parse(first), Id.parse(second)];
   if (ids[0] === ids[1]) throw new Error('Las fichas deben ser distintas');
-  if (!Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > MAX_BYTES) {
+  if (!Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > MERGE_SNAPSHOT_MAX_BYTES) {
     throw new Error('Límite de captura inválido');
   }
   const { rows } = await db.query<SnapshotRow>(
