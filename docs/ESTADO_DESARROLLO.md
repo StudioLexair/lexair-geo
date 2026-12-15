@@ -26,7 +26,7 @@ La comparación de dos fichas añadida después de 0.8.6 es preliminar, de solo 
 
 Se detectó que los motivos y la puntuación de duplicados, y las listas de faltantes, podían revelar indirectamente información sobre teléfonos y direcciones a quien no tenía `locations.exact.read`. La corrección en desarrollo exige `persons.read` **y** `locations.exact.read` en las rutas de calidad. Esto restringe el acceso al tablero de consultores y roles de solo lectura sin dicho permiso; una futura vista de calidad limitada debe diseñarse y probarse sin revelar inferencias.
 
-También se protege el conteo global de importaciones: sin `imports.run` los campos son `null` y la API no consulta esos datos. `null` significa «no autorizado», no «cero». Las pruebas unitarias usan la ruta y prehandlers reales con base simulada; las pruebas PostGIS reales y Windows del cambio siguen pendientes hasta ejecutarse.
+También se protege el conteo global de importaciones: sin `imports.run` los campos son `null` y la API no consulta esos datos. `null` significa «no autorizado», no «cero». Para el código `80bbb00`, las pruebas unitarias usan la ruta y prehandlers reales con base simulada; pasaron 48 pruebas API y 53 Flutter localmente. Además pasaron en GitHub Actions la integración PostGIS `49568268414` y CI `49568263782`. La compilación Windows `49568273683` estaba en curso al redactar este estado; no considerarla aprobada sin consultar su resultado.
 
 ## Pendientes priorizados
 
@@ -40,6 +40,6 @@ También se protege el conteo global de importaciones: sin `imports.run` los cam
 
 ## Verificaciones y próximos pasos
 
-- Repetir CI, integración PostGIS y build/captura Windows sobre el commit que contenga las correcciones actuales. No afirmar esas comprobaciones antes de disponer de sus resultados.
+- Consultar el resultado del build Windows `49568273683` sobre el código `80bbb00` e inspeccionar la captura antes de dar por cerrada la comprobación visual. CI e integración PostGIS del mismo código ya pasaron; no confundirlo con Windows real.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
