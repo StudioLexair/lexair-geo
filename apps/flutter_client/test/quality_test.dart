@@ -193,7 +193,16 @@ void main() {
         },
         'reviewFlags': ['both-locations', 'related-passes'],
         'fields': [
-          {'field': 'phone', 'a': '5550000', 'b': '5559999', 'different': true},
+          {'field': 'phone', 'a': '5550000', 'b': '5559999', 'different': true,
+            'comparison': 'different'},
+          {'field': 'data_source', 'a': 'MISMO-ORIGEN-SERVIDOR', 'b': 'MISMO-ORIGEN-SERVIDOR',
+            'different': false, 'comparison': 'same'},
+          {'field': 'notes', 'a': 'Nota solo A', 'b': null, 'different': true, 'comparison': 'only-a'},
+          {'field': 'cdr', 'a': null, 'b': 'CDR solo B', 'different': true, 'comparison': 'only-b'},
+          {'field': 'retention_until', 'a': null, 'b': null, 'different': false,
+            'comparison': 'both-missing'},
+          // Un servidor anterior no envía la clasificación: no ocultar por error.
+          {'field': 'defense_zone', 'a': 'Legado', 'b': 'Legado', 'different': false},
         ],
         'a': {'hasPhoto': true, 'hasLocation': true, 'hasInmate': false,
           'zoneCount': 0, 'relatedPassCount': 1},
@@ -269,6 +278,18 @@ void main() {
     expect(find.textContaining('Hay pases relacionados'), findsOneWidget);
     expect(find.text('A: 5550000'), findsOneWidget);
     expect(find.text('B: 5559999'), findsOneWidget);
+    expect(find.text('4 de 6 campos visibles requieren revisión'), findsOneWidget);
+    expect(find.text('Solo A tiene dato'), findsOneWidget);
+    expect(find.text('Solo B tiene dato'), findsOneWidget);
+    expect(find.text('Sin datos en ambas'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('quality-review-only-differences')));
+    await tester.tap(find.byKey(const Key('quality-review-only-differences')));
+    await tester.pump();
+    expect(find.text('A: MISMO-ORIGEN-SERVIDOR'), findsNothing);
+    expect(find.text('Sin datos en ambas'), findsNothing);
+    expect(find.text('A: Legado'), findsOneWidget);
+    expect(find.text('A: Nota solo A'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('quality-simulate-a')));
     await tester.tap(find.byKey(const Key('quality-simulate-a')));
     await tester.pump();
     expect(find.byKey(const Key('quality-hypothetical-plan')), findsNothing);

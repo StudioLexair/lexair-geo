@@ -40,6 +40,12 @@ Sobre el código `519f54e`, que incluye la simulación: 54 pruebas Flutter y 54 
 
 Para comparación, el build Windows `49568273683` del código anterior `80bbb00` terminó correctamente y su captura general muestra la aplicación y el mapa, no el diálogo de duplicados. El build `49572278347` corresponde al código intermedio `2606bf8`, no a las señales nuevas.
 
+## Clasificación descriptiva de campos y filtro de revisión
+
+El diagnóstico incorpora `comparison` por campo: iguales exactos, ausentes en ambas, solo en A, solo en B o diferentes. Solo se consideran ausentes `null` y cadenas vacías o de espacios; `false` es un dato. La comparación de valores presentes es exacta: no normaliza teléfonos, nombres ni fechas y no demuestra que pertenezcan a la misma persona. El indicador previo `different` conserva su comparación estricta por compatibilidad, por lo que puede diferir de `comparison` con valores vacíos.
+
+La interfaz puede mostrar únicamente campos por revisar y mantener visibles los de un servidor antiguo que no proporcione clasificación. El conteo abarca solo campos visibles del diagnóstico parcial; excluye los iguales o ausentes en ambas y no revisa fotos, ubicaciones ni relaciones. El filtro no guarda decisiones, no cambia permisos y no autoriza una fusión. Puede quedar desactualizado. Pruebas locales: 69 unitarias API, lint, tipos y build; tres pruebas de la pantalla de calidad y `flutter analyze`. CI, PostGIS y Windows de este cambio están pendientes de ejecución o resultado al redactar.
+
 ## Captura interna experimental previa a una posible fusión
 
 `captureMergeSnapshot` reúne en una única consulta de solo lectura dos personas y sus filas relacionadas: membresías, ubicaciones (geometría EWKB), fotografías (bytes en base64), membresías de zona, internos y pases referenciados por cualquiera de los dos identificadores. Un pase cruzado se captura una sola vez. Rechaza fichas ausentes, IDs repetidos y capturas que superen 24 MiB, sin devolver una captura parcial. Se añadió una comprobación de claves foráneas del esquema que falla si se incorpora una dependencia de persona/interno sin actualizar el inventario.

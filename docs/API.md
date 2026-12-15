@@ -37,6 +37,8 @@ Mientras `mustChangePassword` sea verdadero, el resto de rutas responden 403.
 | `GET /quality/persons?kind=missing-phone\|missing-address\|missing-photo\|no-location&page&pageSize` → página de personas afectadas | `persons.read` + `locations.exact.read` |
 | `GET /groups` | `persons.read` |
 
+En cada campo del diagnóstico, `comparison` puede ser `same`, `both-missing`, `only-a`, `only-b` o `different`. `null` y textos vacíos o solo espacios se tratan como ausentes; `false` es un valor presente. Los valores presentes se comparan exactamente, sin normalizar teléfonos, nombres ni fechas. `different` se conserva como comparación estricta anterior y puede diferir de `comparison` para `null` frente a texto vacío. No es resolución de conflicto ni garantía de identidad.
+
 Visibilidad aplicada en el servidor:
 
 - Sin `locations.exact.read` no se devuelven coordenadas, dirección, teléfono ni

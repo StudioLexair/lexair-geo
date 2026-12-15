@@ -18,6 +18,7 @@ class DuplicateComparisonDialog extends StatefulWidget {
 
 class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
   bool _loading = false;
+  bool _onlyReviewFields = false;
   String? _reviewError;
   String? _survivorId;
   Map<String, dynamic>? _review;
@@ -49,7 +50,7 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     return groups.join(', ');
   }
 
-  Widget _field(String label, String a, String b, {bool? different}) {
+  Widget _field(String label, String a, String b, {bool? different, String? comparisonLabel}) {
     final valuesDiffer = different ?? (a != b);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -59,8 +60,9 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
-          if (valuesDiffer)
-            const Text('Valores distintos', style: TextStyle(fontSize: 11, color: Color(0xFF925D0C))),
+          if (comparisonLabel != null || valuesDiffer)
+            Flexible(child: Text(comparisonLabel ?? 'Valores distintos', textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 11, color: Color(0xFF925D0C)))),
         ]),
         const SizedBox(height: 6),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -117,6 +119,13 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
       ]);
   }
 
+  static const _comparisonLabels = <String, String>{
+    'both-missing': 'Sin datos en ambas',
+    'only-a': 'Solo A tiene dato',
+    'only-b': 'Solo B tiene dato',
+    'different': 'Valores distintos',
+  };
+
   Widget _reviewSummary(Map<String, dynamic> data) {
     String describe(String side) {
       final entry = data[side] as Map<String, dynamic>;
@@ -128,7 +137,14 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     final flags = ((data['reviewFlags'] as List<dynamic>?) ?? const []).cast<String>();
     final fields = ((data['fields'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>();
     final plan = data['plan'];
-    String display(Object? value) => value == null ? 'Sin dato' : value.toString();
+    String display(Object? value) => value == null || (value is String && value.trim().isEmpty)
+        ? 'Sin dato' : value.toString();
+    // El servidor anterior no envía comparison; no ocultar sus campos por defecto.
+    bool needsReview(Map<String, dynamic> field) => switch (field['comparison']) {
+      'same' || 'both-missing' => false,
+      _ => true,
+    };
+    final reviewCount = fields.where(needsReview).length;
     return Column(key: const Key('quality-server-review-result'),
       crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Diagnóstico parcial del servidor', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -148,9 +164,23 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
         const SizedBox(height: 8),
         const Text('Datos en el momento de la consulta al servidor',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        for (final field in fields)
+        Text('$reviewCount de ${fields.length} campos visibles requieren revisión',
+            key: const Key('quality-review-field-count')),
+        FilterChip(
+          key: const Key('quality-review-only-differences'),
+          label: const Text('Mostrar solo campos por revisar'),
+          selected: _onlyReviewFields,
+          onSelected: (selected) => setState(() => _onlyReviewFields = selected),
+        ),
+        const Text('La comparación es exacta, sin normalizar nombres o teléfonos. '
+            'No verifica la identidad ni revisa fotos, ubicaciones o relaciones.',
+            style: TextStyle(fontSize: 12)),
+        if (_onlyReviewFields && reviewCount == 0)
+          const Text('No hay campos visibles por revisar en esta comparación parcial.'),
+        for (final field in fields.where((field) => !_onlyReviewFields || needsReview(field)))
           _field(_fieldLabels[field['field']] ?? field['field'].toString(),
-              display(field['a']), display(field['b']), different: field['different'] == true),
+              display(field['a']), display(field['b']), different: field['different'] == true,
+              comparisonLabel: _comparisonLabels[field['comparison']]),
       ]);
   }
 

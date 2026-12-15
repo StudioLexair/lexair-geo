@@ -122,8 +122,12 @@ describe.skipIf(!integrationEnabled)('calidad de datos y duplicados probables', 
     expect(body.reviewFlags).toEqual(expect.arrayContaining([
       'both-photos', 'both-locations', 'both-inmates', 'related-passes', 'related-zones', 'different-groups',
     ]));
-    expect(body.fields.find((f: { field: string }) => f.field === 'code').different).toBe(true);
-    expect(body.fields.find((f: { field: string }) => f.field === 'phone').a).toBe('555-1234');
+    expect(body.fields.find((f: { field: string }) => f.field === 'code')).toMatchObject({
+      different: true, comparison: 'different' });
+    expect(body.fields.find((f: { field: string }) => f.field === 'phone')).toMatchObject({
+      a: '555-1234', b: '5551234', comparison: 'different' });
+    expect(body.fields.find((f: { field: string }) => f.field === 'data_source').comparison).toBe('same');
+    expect(body.fields.find((f: { field: string }) => f.field === 'notes').comparison).toBe('both-missing');
     expect(body.plan).toBeNull();
     for (const survivor of [a.id, b.id]) {
       const sim = await h.app.inject({ method: 'GET', url: `${url}&survivor=${survivor}`,

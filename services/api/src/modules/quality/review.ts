@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { visibilityFor } from '../persons/routes.js';
+import { compareReviewField } from './review-fields.js';
 import { reviewFlags } from './review-flags.js';
 import { reviewPlan } from './review-plan.js';
 
@@ -76,7 +77,8 @@ export async function duplicateReviewRoutes(app: FastifyInstance): Promise<void>
     const sideA = summary(a);
     const sideB = summary(b);
     // Se conservan valores nulos tal cual: no deben confundirse con datos ocultos.
-    const fields = FIELDS.map((field) => ({ field, a: a[field], b: b[field], different: a[field] !== b[field] }));
+    const fields = FIELDS.map((field) => ({ field, a: a[field], b: b[field],
+      different: a[field] !== b[field], comparison: compareReviewField(a[field], b[field]) }));
     const differences = new Set(fields.filter((field) => field.different).map((field) => field.field));
     return {
       kind: 'preliminary-read-only',

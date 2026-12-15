@@ -41,6 +41,10 @@ En el código `0135daa` se añadió una captura interna experimental de las dos 
 
 El almacenamiento interno experimental de evidencia cifrada tiene una migración cerrada por defecto al rol de API. Pasaron localmente 67 unitarias, tipos, lint y build. La integración PostGIS `49585140651` probó con datos ficticios migración, permisos, alteración y rollback sobre el commit `e35fe28`. El formato experimental cambia de 1 a 2 y autentica también el identificador de clave. No existe gestión de claves ni restauración y la fusión continúa deshabilitada; detalles en `VIG-09_FASE_2_DISENO.md`.
 
+## Continuación posterior a 0.8.7
+
+En la rama de desarrollo se amplía la comparación preliminar: clasifica valores visibles como iguales, ausentes, solo en A/B o diferentes, y permite filtrar campos por revisar. Es comparación exacta y parcial, sin normalizar ni resolver conflictos; no cambia ni fusiona fichas. Localmente pasaron 69 unitarias API y tres pruebas de la pantalla de calidad, además de lint, tipos, build API y análisis Flutter. CI, PostGIS y build Windows de este cambio requieren confirmación. La release 0.8.7 publicada **no incluye** esta mejora posterior.
+
 ## Pendientes priorizados
 
 1. **Seguridad P0:** sustituir `trust` de PostgreSQL, definir secretos y privilegios, restringir API y firewall y ofrecer TLS verificable para clientes. Probar en red aislada con datos ficticios.
