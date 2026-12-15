@@ -28,6 +28,10 @@ Se detectó que los motivos y la puntuación de duplicados, y las listas de falt
 
 También se protege el conteo global de importaciones: sin `imports.run` los campos son `null` y la API no consulta esos datos. `null` significa «no autorizado», no «cero». Para el código `80bbb00`, las pruebas unitarias usan la ruta y prehandlers reales con base simulada; pasaron 48 pruebas API y 53 Flutter localmente. Además pasaron en GitHub Actions la integración PostGIS `49568268414` y CI `49568263782`. La compilación Windows `49568273683` estaba en curso al redactar este estado; no considerarla aprobada sin consultar su resultado.
 
+## Refuerzo de auditoría
+
+En `1169b1f` el saneador de auditoría se amplió a estructuras anidadas: elimina claves sensibles conocidas y limita profundidad y cantidad de elementos; no detecta secretos o coordenadas incrustados en texto libre ni modifica registros previos. Se probaron localmente 59 pruebas unitarias de API y, en GitHub Actions, CI `49577760002` y PostGIS `49577764727`; este último comprueba también que un fallo de transacción revierte la entrada de auditoría. El build Windows de ese código `49578060158` está pendiente. Sigue siendo obligatorio que cada operación envíe únicamente metadatos autorizados, y falta diseñar y probar recuperación de fusiones.
+
 ## Pendientes priorizados
 
 1. **Seguridad P0:** sustituir `trust` de PostgreSQL, definir secretos y privilegios, restringir API y firewall y ofrecer TLS verificable para clientes. Probar en red aislada con datos ficticios.
@@ -40,6 +44,6 @@ También se protege el conteo global de importaciones: sin `imports.run` los cam
 
 ## Verificaciones y próximos pasos
 
-- Sobre el diagnóstico y simulación del código `519f54e`, CI `49575761009` e integración PostGIS `49575765529` pasaron. Consultar el build Windows `49576136495` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. El build `49568273683` terminó correctamente pero corresponde al código anterior `80bbb00`, no a la simulación más reciente.
+- Consultar el build Windows `49578060158` del código `1169b1f` e inspeccionar la captura antes de dar por cerrada la comprobación visual; no confundirlo con Windows real. Los builds `49574029863` y `49576136495` corresponden a código anterior. El build `49568273683` terminó correctamente pero corresponde al código anterior `80bbb00`.
 - Continuar VIG-09 de forma incremental sin habilitar escritura hasta resolver y probar los casos de pérdida de datos y permisos.
 - Consultar `CONTINUIDAD_VIGIA.md` para historial detallado. Su sección inicial describe el punto de partida 0.8.0 y no debe confundirse con el estado más reciente.
