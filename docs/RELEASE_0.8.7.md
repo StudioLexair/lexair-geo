@@ -1,6 +1,6 @@
 # VIGÍA 0.8.7 · Candidata para pruebas
 
-**Estado:** pre-release publicada sobre `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`: [descargas](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7). CI `49585135495`, PostGIS `49585140651` y distribución `49585144627` correctos. El instalador Servidor y el ZIP portable pasaron los ensayos automáticos en runner; los demás instaladores no se probaron individualmente. Solo para datos ficticios en una red aislada; no apta para producción. No instalar sobre una base de datos real ni actualizar una instalación existente sin respaldo independiente y procedimientos probados.
+**Estado:** pre-release publicada sobre `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`: [descargas](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7). CI `49585135495`, PostGIS `49585140651` y distribución `49585144627` correctos. El instalador Servidor y el ZIP portable pasaron los ensayos automáticos en runner; el TodoEnUno también pasó en CI adicional `49595021535`, con el mismo artefacto. El instalador Cliente no se probó individualmente. Solo para datos ficticios en una red aislada; no apta para producción. No instalar sobre una base de datos real ni actualizar una instalación existente sin respaldo independiente y procedimientos probados.
 
 ## Novedades desde la última release pública de prueba 0.8.0
 

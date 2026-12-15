@@ -5,7 +5,7 @@ Documento de continuidad: resume lo revisado en el repositorio y las evidencias 
 ## Punto de partida
 
 - Release de prueba **0.8.7+15**, commit `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`: https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7. Es pre-release, solo para datos ficticios en red aislada, no apta para producción.
-- Sobre ese commit pasaron CI `49585135495`, PostGIS `49585140651` y distribución `49585144627`. La distribución probó instalación del servidor y el portable en runner Windows; no demuestra instalación individual de Cliente ni TodoEnUno ni equivale a prueba en equipos finales.
+- Sobre ese commit pasaron CI `49585135495`, PostGIS `49585140651` y distribución `49585144627`. La distribución probó instalación del servidor y el portable en runner Windows. La CI adicional `49595021535` probó el instalador TodoEnUno del mismo artefacto. No demuestra instalación individual del Cliente ni equivale a prueba en equipos finales.
 - La etiqueta `v0.8.7` apunta al commit compilado y la publicación incluye Cliente, Servidor, TodoEnUno, portable, web y servidor Linux; las sumas Windows coinciden con los hashes informados para los activos. El ZIP web se completó manualmente desde el artefacto íntegro de esa ejecución porque el workflow había publicado solo los archivos raíz. El paquete Linux no incluye cartografía.
 - Verificación anterior de 0.8.6 (código `b4699e5`): CI `49553756011`, PostGIS `49553413577` y Windows `49553752019` correctos en GitHub Actions; no equivalen a pruebas en los equipos finales.
 - **No apto para producción**: usar únicamente datos ficticios en entorno aislado hasta resolver seguridad y validación.

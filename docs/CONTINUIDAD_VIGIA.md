@@ -2,7 +2,7 @@
 
 ## Estado más reciente: release 0.8.7 de prueba
 
-La información de 0.8.0 más abajo es histórica. Con autorización del usuario se publicó [VIGÍA 0.8.7](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7) como pre-release sobre `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`. CI `49585135495`, PostGIS `49585140651` y distribución `49585144627` pasaron. El runner Windows probó el instalador Servidor y el portable, no cada variante ni un equipo real. Usar solo datos ficticios, red aislada; no apto para producción. Ver `ESTADO_DESARROLLO.md`, `RELEASE_0.8.7.md` y `CATALOGO_ESTADO_087.md`.
+La información de 0.8.0 más abajo es histórica. Con autorización del usuario se publicó [VIGÍA 0.8.7](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7) como pre-release sobre `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`. CI `49585135495`, PostGIS `49585140651` y distribución `49585144627` pasaron. El runner Windows probó el instalador Servidor y el portable; la ejecución adicional `49595021535` probó TodoEnUno con el mismo artefacto. No se probó individualmente Cliente ni un equipo real. Usar solo datos ficticios, red aislada; no apto para producción. Ver `ESTADO_DESARROLLO.md`, `RELEASE_0.8.7.md` y `CATALOGO_ESTADO_087.md`.
 
 ## Punto de partida
 
