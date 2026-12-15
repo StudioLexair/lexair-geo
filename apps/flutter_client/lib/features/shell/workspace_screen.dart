@@ -9,6 +9,7 @@ import '../map/map_view.dart';
 import '../map/workspace_controller.dart';
 import '../persons/person_search_panel.dart';
 import '../persons/verification_queue_panel.dart';
+import '../views/saved_views_dialog.dart';
 import '../zones/zone_list_panel.dart';
 
 /// Espacio de trabajo GIS: panel de herramientas a la izquierda y mapa.
@@ -135,6 +136,12 @@ class WorkspaceScreen extends StatelessWidget {
                     onSelectionChanged: (s) => ws.setTab(s.first),
                     showSelectedIcon: false,
                   ),
+                ),
+                IconButton(
+                  key: const Key('saved-views-open'),
+                  tooltip: 'Vistas guardadas',
+                  icon: const Icon(Icons.bookmarks_outlined),
+                  onPressed: () => showSavedViewsDialog(context),
                 ),
                 IconButton(
                   key: const Key('panel-collapse'),

@@ -30,6 +30,7 @@ Mientras `mustChangePassword` sea verdadero, el resto de rutas responden 403.
 | `POST /persons/:id/location/verify` `{status, precisionLevel, reason?}` | `locations.verify` |
 | `GET /locations/verification-queue?status=pending\|rejected&municipalityId&coordSource&maxConfidence&q&page&pageSize` → página de personas + `{pending, rejected}` (lo más antiguo primero) | `locations.verify` |
 | `POST /locations/verify-batch` `{ids[≤100], status, precisionLevel, reason?}` → `{updated, skipped, ids}` (rechazo en lote exige `reason`; cada persona queda auditada) | `locations.verify` |
+| `GET /views` · `POST /views` `{name, payload}` · `PUT /views/:id` · `DELETE /views/:id` → vistas guardadas **del usuario en sesión** (solo autenticación; nadie ve las de otra cuenta) | autenticado |
 | `GET /groups` | `persons.read` |
 
 Visibilidad aplicada en el servidor:

@@ -8,7 +8,7 @@ PostgreSQL 17 + PostGIS 3.5 + `pg_trgm` + `unaccent`. Migraciones SQL numeradas 
 
 | Esquema | Contenido |
 |---------|-----------|
-| `identity` | `users` (Argon2id, `must_change_password`, bloqueo por intentos) |
+| `identity` | `users` (Argon2id, `must_change_password`, bloqueo por intentos), `user_saved_views` (vistas de trabajo por usuario, migración 0018) |
 | `security` | `permissions` (17), `roles` (5, con rango), `role_permissions`, `sessions` (revocables) |
 | `directory` | `persons`, `person_groups` (A, B), `person_memberships`, `import_jobs` |
 | `geo` | `person_locations`, `municipalities`, `localities`, `addresses`, `street_aliases`, `points_of_interest`, `data_sources` |

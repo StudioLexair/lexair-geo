@@ -314,6 +314,39 @@ había perdido al editar); quedó corregido en `d258275` derivando las
 pestañas de `ToolTab.values`, y la captura final sí muestra los cuatro
 iconos. El artefacto es de CI y **no es una release publicada**.
 
+## Vistas guardadas del espacio de trabajo (2026-12-15, sin publicar)
+
+Rama `feat/vistas-guardadas-085`, versión candidata `0.8.5+13` en
+`pubspec.yaml`. **No hay release nueva**: ningún activo publicado
+corresponde a estos cambios hasta que el usuario lo autorice.
+Tercera tanda del catálogo (`VIG-15`).
+
+- **Vistas por usuario, sincronizadas:** desde el botón de marcador del
+  panel lateral se abre «Vistas guardadas»: se guarda la vista actual
+  (grupo, estilo de mapa, pestaña, centro y zoom, capas visibles y panel
+  encogido o no) con un nombre («Guardia norte», «Verificar Santa
+  Clara»…), se abre cualquiera de la cuenta en un clic y se borran las
+  que sobren. Al abrir una se reproduce el espacio de trabajo tal cual;
+  si el estilo guardado no lo trae el paquete cartográfico actual se
+  omite, y si el grupo guardado ya no es consultable por la cuenta se
+  aplica con «Todos los grupos» avisándolo.
+- **API (migración `0018`):** tabla `identity.user_saved_views` con
+  `payload` JSON validado en el servidor (forma, rangos de zoom/
+  coordenadas y ≤8 KB; nombre único por usuario sin importar
+  mayúsculas). `GET/POST /views` y `PUT/DELETE /views/:id` exigen solo
+  sesión iniciada y filtran siempre por el usuario autenticado: otra
+  cuenta no ve tus vistas ni recibe 403 al tocar su id, sino 404 (para
+  ella no existe). Alta, cambio y borrado quedan en auditoría
+  (`view.create/update/delete`, solo el nombre; nunca el payload).
+
+Verificación en sandbox: `flutter analyze` limpio, **51/51** pruebas
+Flutter (captura/aplicación de vista, serialización y diálogo completo
+con API falsa) y API con lint, tipos y build limpios y 45/45 unitarias;
+la integración PostGIS de las vistas y la compilación Windows quedan
+para GitHub Actions, sin afirmarlas como probadas. Quedan fuera, como
+siguientes pasos naturales: compartir vistas entre cuentas y guardar
+también los filtros de búsqueda de cada pestaña.
+
 ## Próximos trabajos recomendados
 
 1. Planificar autenticación PostgreSQL, aislamiento de procesos, TLS y firewall;

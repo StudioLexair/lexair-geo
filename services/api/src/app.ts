@@ -22,6 +22,7 @@ import { tileProxy } from './modules/maps/tile-proxy.js';
 import { personRoutes } from './modules/persons/routes.js';
 import { searchRoutes } from './modules/search/routes.js';
 import { userRoutes } from './modules/users/routes.js';
+import { viewRoutes } from './modules/views/routes.js';
 import { zoneRoutes } from './modules/zones/routes.js';
 import type { GroupCode, GroupInfo } from './types.js';
 import './types.js';
@@ -87,7 +88,7 @@ app.addContentTypeParser(['application/xml', 'text/xml'], { parseAs: 'string', b
   await app.register(async (api) => {
     for (const mod of [healthRoutes, authRoutes, personRoutes, locationRoutes, searchRoutes, geocodingRoutes,
       mapRoutes, zoneRoutes, personnelRoutes, passRoutes, oracleRoutes, adminRoutes, userRoutes,
-      importRoutes, exportRoutes, auditRoutes]) {
+      importRoutes, exportRoutes, auditRoutes, viewRoutes]) {
       await api.register(mod);
     }
   }, { prefix: '/api/v1' });

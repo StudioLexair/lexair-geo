@@ -12,6 +12,7 @@ import '../personnel/personnel.dart';
 import '../personnel/personnel_repository.dart';
 import '../persons/person.dart';
 import '../persons/persons_repository.dart';
+import '../views/saved_view.dart';
 import '../zones/zone.dart';
 import '../zones/zones_repository.dart';
 import 'map_repository.dart';
@@ -196,6 +197,52 @@ class WorkspaceController extends ChangeNotifier {
     groupFilter = value;
     notifyListeners();
     _refetch();
+  }
+
+  /// Vista actual (grupo, estilo, pestaña, centro/zoom y capas) con el
+  /// nombre dado, lista para guardar en el servidor (VIG-15).
+  SavedView captureView(String name) {
+    final v = _lastView;
+    return SavedView(
+      name: name,
+      groupFilter: groupFilter,
+      styleId: styleId,
+      tab: tab.name,
+      centerLat: v == null ? null : (v.s + v.n) / 2,
+      centerLon: v == null ? null : (v.w + v.e) / 2,
+      zoom: v?.z,
+      showPersons: showPersons,
+      showZones: showZones,
+      showPasses: showPasses,
+      showPersonnel: showPersonnel,
+      panelCollapsed: panelCollapsed,
+    );
+  }
+
+  /// Aplica una vista guardada: los campos ausentes no se tocan y un
+  /// estilo que el paquete cartográfico actual no trae se omite.
+  void applySavedView(SavedView view) {
+    if (view.styleId != null &&
+        (package?.styles.any((s) => s.id == view.styleId) ?? false)) {
+      styleId = view.styleId;
+    }
+    if (view.groupFilter != null) groupFilter = view.groupFilter!;
+    if (view.showPersons != null) showPersons = view.showPersons!;
+    if (view.showZones != null) showZones = view.showZones!;
+    if (view.showPasses != null) showPasses = view.showPasses!;
+    if (view.showPersonnel != null) showPersonnel = view.showPersonnel!;
+    if (view.panelCollapsed != null) panelCollapsed = view.panelCollapsed!;
+    ToolTab? targetTab;
+    for (final t in ToolTab.values) {
+      if (t.name == view.tab) targetTab = t;
+    }
+    if (targetTab != null) tab = targetTab;
+    notifyListeners();
+    _refetch();
+    if (targetTab == ToolTab.zones) refreshZones();
+    if (view.centerLat != null && view.centerLon != null) {
+      centerOn(LatLng(view.centerLat!, view.centerLon!), view.zoom);
+    }
   }
 
   void toggleShowPersons(bool v) {
