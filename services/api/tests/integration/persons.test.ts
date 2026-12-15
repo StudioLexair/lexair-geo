@@ -177,7 +177,7 @@ describe.skipIf(!integrationEnabled)('personas y grupos', () => {
     expect(person.json().location.verifiedAt).toBeTruthy();
 
     const audit = await h.db.query(
-      "SELECT count(*)::int AS n FROM audit.audit_logs WHERE action = 'location.verify' AND entity_id = ANY($1::uuid[])",
+      "SELECT count(*)::int AS n FROM audit.audit_logs WHERE action = 'location.verify' AND entity_id = ANY($1::text[])",
       [[id1, id2]]);
     expect(audit.rows[0].n).toBe(2);
 
