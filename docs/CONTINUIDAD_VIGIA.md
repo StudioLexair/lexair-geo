@@ -1,6 +1,22 @@
 # VIGÍA: entrega y continuidad para el siguiente agente
 
-## Estado más reciente: release 0.8.7 de prueba
+## Actualización: 0.8.8 de prueba (instalador corregido)
+
+El usuario reportó que 0.8.7 no detenía PostgreSQL y abortaba al pedir borrado.
+Se publicó el hotfix [0.8.8 TodoEnUno](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.8),
+compilado de `4a254238e7ce13fa549bca62e43ec67562b14c0e`, SHA-256
+`03be69506da91c52fefa3eaf453c7aefffc62481c46f6c686ff390411a8b51ef`.
+Cierra VIGÍA/Node de la instalación seleccionada y detiene PostgreSQL solo si
+se verifica PID, ruta y datos; conserva o, con confirmación, borra la base del
+usuario actual. No elimina necesariamente configuración, logs o copias externas.
+Un fallo bloquea y permite reintentar. Ver detalles y límites en
+`ESTADO_DESARROLLO.md`: UI de elecciones `49616673574`, Windows
+`49615901243`, TodoEnUno `49619422137`, CI `49615904683` success. Ensayos UI
+de borrar y apagado de PostgreSQL activo se hicieron por separado; no consta
+prueba integral de borrado con base activa ni prueba en equipo real. No se
+sustituyó 0.8.7. Solo datos ficticios/red aislada; no apto para producción.
+
+## Estado anterior: release 0.8.7 de prueba
 
 La información de 0.8.0 más abajo es histórica. Con autorización del usuario se publicó [VIGÍA 0.8.7](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.7) como pre-release sobre `e35fe2812cf7e4ab1f21aa59861de64bbbec9f71`. CI `49585135495`, PostGIS `49585140651` y distribución `49585144627` pasaron. El runner Windows probó el instalador Servidor y el portable; la ejecución adicional `49595021535` probó TodoEnUno con el mismo artefacto. No se probó individualmente Cliente ni un equipo real. Usar solo datos ficticios, red aislada; no apto para producción. Ver `ESTADO_DESARROLLO.md`, `RELEASE_0.8.7.md` y `CATALOGO_ESTADO_087.md`.
 

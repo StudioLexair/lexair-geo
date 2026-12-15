@@ -81,3 +81,17 @@ usuario actual, no garantiza borrar configuración, registros, copias ni datos
 externos. En caso de PID huérfano o instalación distinta se bloquea de forma
 conservadora. Falta prueba Windows de los dos caminos interactivos y de las
 condiciones de error. No modificar ni reemplazar el instalador 0.8.7 publicado.
+
+**Verificación y entrega de 0.8.8:** se publicó únicamente el instalador
+[TodoEnUno de prueba](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.8),
+compilado de `4a254238e7ce13fa549bca62e43ec67562b14c0e`. SHA-256 del EXE:
+`03be69506da91c52fefa3eaf453c7aefffc62481c46f6c686ff390411a8b51ef`.
+CI `49615904683`, build Windows `49615901243`, UI de opciones/reintento
+`49616673574` y TodoEnUno `49619422137` pasaron. En CI Windows, la
+reinstalación silenciosa cerró la interfaz, Node y PostgreSQL activos y conservó
+la cuenta de prueba. En otro ensayo de UI con instalador cliente mínimo se
+verificaron conservar, borrar y reintentar tras PID no verificable; borrar una
+base real activa no se probó en un solo escenario integral. No se ha probado en
+el equipo del usuario ni una actualización desde 0.7.0. Borrado: solo base del
+usuario actual, no copias externas, configuración ni registros. Release solo
+para datos ficticios y red aislada, no para producción. No se modificó 0.8.7.
