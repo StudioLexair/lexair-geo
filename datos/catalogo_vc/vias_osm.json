@@ -1,0 +1,9 @@
+{
+  "source": "Geofabrik Cuba / OpenStreetMap",
+  "license": "ODbL-1.0",
+  "attribution": "© OpenStreetMap contributors",
+  "pbf_sha256": "d7a5ce0e6f3545397e23dc8371ae889c13eaa63b918f55410ffe1df62761116b",
+  "road_segments": 6228,
+  "municipalities": 13,
+  "limitation": "Vías con nombre totalmente dentro de un municipio, sin puentes ni túneles etiquetados."
+}
