@@ -17,6 +17,8 @@ const CreateGroupBody = z.object({
   colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
 });
 /** Colores para grupos nuevos cuando el cliente no elige ninguno. */
+const GroupParams = z.object({ code: z.string().regex(/^[A-Z0-9][A-Z0-9_-]{0,30}$/) });
+const RenameGroupBody = z.object({ name: z.string().trim().min(2).max(60) }).strict();
 const GROUP_PALETTE = ['#6A1B9A', '#EF6C00', '#2E7D32', '#00838F', '#AD1457', '#4527A0'];
 
 /** Validadores por clave para no aceptar configuraciones absurdas. */
@@ -207,4 +209,24 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return { id: group.id, code: group.code, name: group.name, colorHex: group.color_hex,
       readPermission: 'groups.b.read', created };
   });
+  // Cambia únicamente el nombre visible; no cambia el código ni los permisos.
+  app.patch('/groups/:code', { preHandler: guard('groups.manage') }, async (req) => {
+    const user = requireUser(req);
+    const { code } = GroupParams.parse(req.params);
+    const { name } = RenameGroupBody.parse(req.body);
+    const visible = ctx.groups.find((g) => g.code === code && user.permissions.has(g.readPermission));
+    if (!visible) throw notFound('Grupo no encontrado o sin permiso');
+    const updated = await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<{ id: number; code: string; name: string; color_hex: string }>(
+        'UPDATE directory.person_groups SET name = $2 WHERE code = $1 RETURNING id, code, name, color_hex',
+        [code, name]);
+      if (!rows[0]) throw notFound('Grupo no encontrado');
+      await writeAudit(c, req, { action: 'group.rename', entityType: 'person_group', entityId: code,
+        details: { name } });
+      return rows[0];
+    });
+    ctx.groups = ctx.groups.map((g) => g.code === code ? { ...g, name: updated.name } : g);
+    return { code: updated.code, name: updated.name, colorHex: updated.color_hex };
+  });
+
 }

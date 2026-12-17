@@ -13,6 +13,28 @@ describe.skipIf(!integrationEnabled)('personas y grupos', () => {
   beforeAll(async () => { h = await setupHarness(); });
   afterAll(async () => teardown(h));
 
+  it('renombra un grupo sin cambiar código ni permisos y audita la operación', async () => {
+    const denied = await h.app.inject({ method: 'PATCH', url: '/api/v1/groups/A',
+      headers: auth(h.tokens.readonly!), payload: { name: 'Origen ficticio' } });
+    expect(denied.statusCode).toBe(403);
+    const before = await h.db.query("SELECT id, name, read_permission FROM directory.person_groups WHERE code = 'A'");
+    const ok = await h.app.inject({ method: 'PATCH', url: '/api/v1/groups/A',
+      headers: auth(h.tokens.superadmin!), payload: { name: 'Origen ficticio' } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ code: 'A', name: 'Origen ficticio' });
+    const after = await h.db.query("SELECT id, name, read_permission FROM directory.person_groups WHERE code = 'A'");
+    expect(after.rows[0].id).toBe(before.rows[0].id);
+    expect(after.rows[0].read_permission).toBe(before.rows[0].read_permission);
+    const list = await h.app.inject({ method: 'GET', url: '/api/v1/groups', headers: auth(h.tokens.superadmin!) });
+    expect(list.json().items).toEqual(expect.arrayContaining([expect.objectContaining({code: 'A', name: 'Origen ficticio'})]));
+    const audit = await h.db.query("SELECT count(*)::int AS n FROM audit.audit_logs WHERE action = 'group.rename' AND entity_id = 'A'");
+    expect(audit.rows[0].n).toBe(1);
+    // Mantener las demás pruebas independientes.
+    const restore = await h.app.inject({ method: 'PATCH', url: '/api/v1/groups/A',
+      headers: auth(h.tokens.superadmin!), payload: { name: before.rows[0].name } });
+    expect(restore.statusCode).toBe(200);
+  });
+
   it('crea una persona con ubicación y la devuelve completa al operador', async () => {
     const res = await post(h.tokens.operator!, base('TST-001', ['A'], {
       location: { ...ORIGIN, coordSource: 'map_pick', precisionLevel: 'high', addressGranularity: 'dwelling',

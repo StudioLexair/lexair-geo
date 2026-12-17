@@ -1,0 +1,25 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:lexair_geo/features/admin/admin_repository.dart';
+
+import 'fakes.dart';
+
+void main() {
+  test('XML envía parámetros codificados sin mezclarlos con la ruta', () async {
+    final fake = FakeApi();
+    fake.routes['POST /imports/reclusos-xml'] = (request) {
+      expect(request.url.queryParameters['group'], 'B');
+      expect(request.url.queryParameters['dryRun'], 'true');
+      expect(request.url.queryParameters['filename'], 'fichero & pruebas.xml');
+      expect(request.body, '<xml/>');
+      return http.Response(jsonEncode({'dryRun': true}), 200,
+          headers: {'content-type': 'application/json'});
+    };
+    final repo = AdminRepository(fake.client());
+    final result = await repo.importReclusosXml('<xml/>',
+      group: 'B', dryRun: true, filename: 'fichero & pruebas.xml');
+    expect(result['dryRun'], true);
+  });
+}

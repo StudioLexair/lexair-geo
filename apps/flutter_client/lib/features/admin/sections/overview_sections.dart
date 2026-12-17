@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../auth/auth_controller.dart';
+import 'catalog_sections.dart';
 
 import '../../../core/util/labels.dart';
 import '../admin_repository.dart';
@@ -145,22 +149,51 @@ class GroupsSection extends StatelessWidget {
   const GroupsSection({super.key, required this.repo});
   final AdminRepository repo;
 
+  Future<void> _edit(BuildContext context, VoidCallback reload, {String? code, String? name}) async {
+    final field = TextEditingController(text: name);
+    try {
+      final ok = await showCatalogDialog(context,
+        title: code == null ? 'Crear grupo' : 'Cambiar nombre de $code',
+        fields: [
+          if (code != null) const Text('El código y los permisos se conservan.'),
+          TextField(key: const Key('group-name'), controller: field, autofocus: true,
+            decoration: const InputDecoration(labelText: 'Nombre visible *')),
+        ],
+        onSave: () async {
+          final n = field.text.trim();
+          if (n.length < 2 || n.length > 60) throw 'El nombre debe tener entre 2 y 60 caracteres';
+          if (code == null) { await repo.createGroup(n); } else { await repo.renameGroup(code, n); }
+        },
+      );
+      if (ok) reload();
+    } finally {
+      field.dispose();
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => AsyncSection<List<Json>>(
-    title: 'Grupos',
-    load: repo.groups,
-    builder: (context, items, _) => ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Cada persona existe una sola vez; los grupos son pertenencias. Una persona puede '
-          'pertenecer a A, a B o a ambos.'),
-      for (final g in items)
-        ListTile(
-          leading: CircleAvatar(backgroundColor: Labels.groupColor([g['code'] as String]),
-              child: Text('${g['code']}', style: const TextStyle(color: Colors.white))),
-          title: Text('${g['name']}'),
-          trailing: Text('${g['activeMembers']} activos'),
-        ),
-    ]),
-  );
+  Widget build(BuildContext context) {
+    final canManage = context.watch<AuthController>().user?.can('groups.manage') ?? false;
+    return AsyncSection<List<Json>>(
+      title: 'Grupos', load: repo.groups,
+      actions: (reload) => [if (canManage) FilledButton.icon(
+        key: const Key('group-create'), onPressed: () => _edit(context, reload),
+        icon: const Icon(Icons.add), label: const Text('Crear grupo'))],
+      builder: (context, items, reload) => ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Los grupos A y B son de origen y controlan acceso; sus nombres visibles se pueden cambiar sin alterar permisos. Los demás son clasificaciones adicionales.'),
+        for (final g in items)
+          ListTile(
+            leading: CircleAvatar(backgroundColor: Labels.groupColor([g['code'] as String]),
+              child: const Icon(Icons.group_outlined, color: Colors.white)),
+            title: Text('${g['name']}'),
+            subtitle: Text('Código: ${g['code']} · ${g['activeMembers']} activos'),
+            trailing: canManage ? IconButton(key: Key('group-edit-${g['code']}'),
+              tooltip: 'Cambiar nombre', icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _edit(context, reload, code: g['code'] as String, name: g['name'] as String)) : null,
+          ),
+      ]),
+    );
+  }
 }
 
 /// 17. Licencias y atribución (ODbL) y versión.

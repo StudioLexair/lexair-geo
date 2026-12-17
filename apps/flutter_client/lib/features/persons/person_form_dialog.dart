@@ -16,7 +16,7 @@ import 'person.dart';
 /// [initialName] precarga nombre/apellidos (p. ej. el texto buscado en la
 /// búsqueda global que no encontró a nadie).
 Future<Person?> showPersonFormDialog(BuildContext context, Person? existing, {String? initialName}) =>
-    showDialog<Person>(context: context,
+    showDialog<Person>(context: context, barrierDismissible: false,
         builder: (_) => _PersonFormDialog(existing: existing, initialName: initialName));
 
 String _initialGiven(String? name) {
@@ -68,16 +68,16 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
   Future<void> _loadGroups() async {
     try {
       final groups = await context.read<WorkspaceController>().persons.listGroups();
-      if (!mounted || groups.isEmpty) return;
-      setState(() {
-        _availableGroups = groups;
-        if (_isNew && _groups.isEmpty) {
-          // Grupo de origen por defecto: B (registros propios) si existe.
-          _groups = {groups.any((g) => g.code == 'B') ? 'B' : groups.first.code};
-        }
-      });
+      if (!mounted) return;
+      if (groups.isNotEmpty) setState(() => _availableGroups = groups);
     } on ApiException {
       // Se conservan los grupos de la sesión (auth/me).
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudieron cargar los grupos. Compruebe la conexión e intente de nuevo.');
+    }
+    if (mounted && _isNew && _groups.isEmpty && _availableGroups.isNotEmpty) {
+      final origin = _availableGroups.where((g) => g.code == 'B' || g.code == 'A');
+      if (origin.isNotEmpty) setState(() => _groups = {origin.any((g) => g.code == 'B') ? 'B' : origin.first.code});
     }
   }
 
@@ -92,8 +92,11 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
   String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
 
   Future<void> _save() async {
-    if (!(_form.currentState?.validate() ?? false)) return;
-    if (_groups.isEmpty) {
+    if (!(_form.currentState?.validate() ?? false)) {
+      setState(() => _error = 'Revise los campos obligatorios o con formato incorrecto. Desplace el formulario para verlos.');
+      return;
+    }
+    if (!_groups.contains('A') && !_groups.contains('B')) {
       setState(() => _error = 'Seleccione al menos un grupo de origen (Grupo A o Grupo B)');
       return;
     }
@@ -109,7 +112,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
       'visibility': _visibility,
       'dataSource': _source.text.trim(),
     };
-    setState(() => _busy = true);
+    setState(() { _busy = true; _error = null; });
     try {
       // Grupo con nombre nuevo: se crea primero en el servidor («Estudiantes»,
       // «Profesores»…) y queda seleccionado antes de guardar la persona.
@@ -121,6 +124,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
             _availableGroups = [..._availableGroups, createdGroup];
           }
           _groups = {..._groups, createdGroup.code};
+          _newGroupName.clear(); // Si falla la ficha, no volver a crearlo al reintentar.
         });
       }
       Person p;
@@ -133,10 +137,11 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
       }
       if (mounted) Navigator.of(context).pop(p);
     } on ApiException catch (e) {
-      setState(() {
-        _busy = false;
-        _error = e.userMessage;
-      });
+      if (mounted) setState(() => _error = e.userMessage);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo completar el guardado. Compruebe la conexión y busque la ficha antes de reintentar.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -239,16 +244,14 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
                   ),
                 ),
               ]),
-              if (_error != null)
-                Padding(padding: const EdgeInsets.only(top: 10),
-                    child: Text(_error!, style: const TextStyle(color: Colors.red))),
             ]),
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
-        FilledButton(key: const Key('pf-save'), onPressed: _busy ? null : _save, child: const Text('Guardar')),
+        if (_error != null) SizedBox(width: double.infinity, child: Text(_error!, key: const Key('pf-error'), style: const TextStyle(color: Colors.red))),
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        FilledButton(key: const Key('pf-save'), onPressed: _busy ? null : _save, child: Text(_busy ? 'Guardando…' : 'Guardar')),
       ],
     );
   }

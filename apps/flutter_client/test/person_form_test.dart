@@ -41,8 +41,10 @@ void main() {
       }), 201, headers: {'content-type': 'application/json'});
     };
     Map<String, dynamic>? createdBody;
+    var failFirst = true;
     fake.routes['POST /persons'] = (req) {
       createdBody = jsonDecode(req.body) as Map<String, dynamic>;
+      if (failFirst) { failFirst = false; return http.Response(jsonEncode({'error':'CONFLICT','message':'Código ya existe'}), 409); }
       return http.Response(jsonEncode({
         'id': 'p-nueva', 'code': createdBody!['code'],
         'givenNames': createdBody!['givenNames'], 'familyNames': createdBody!['familyNames'],
@@ -100,6 +102,10 @@ void main() {
         reason: 'los grupos con nombre ya existentes salen como chips');
     expect(find.text('Estudiantes'), findsWidgets);
 
+    await tester.tap(find.byKey(const Key('pf-save')));
+    await tester.pump();
+    expect(find.byKey(const Key('pf-error')), findsOneWidget, reason: 'los errores deben verse sin desplazar el diálogo');
+    expect(fake.calls.where((c) => c == 'POST /persons'), isEmpty);
     await tester.enterText(find.byKey(const Key('pf-code')), 'VC-NUEVA-1');
     await tester.enterText(find.byKey(const Key('pf-given')), 'Ana');
     await tester.enterText(find.byKey(const Key('pf-family')), 'Prueba');
@@ -111,6 +117,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
+    expect(find.text('Código ya existe'), findsOneWidget);
+    expect(fake.calls.where((c) => c == 'POST /groups').length, 1);
+    await tester.tap(find.byKey(const Key('pf-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.calls.where((c) => c == 'POST /groups').length, 1, reason: 'un reintento no recrea el grupo');
     expect(fake.calls, contains('POST /groups'));
     expect(fake.calls, contains('POST /persons'));
     expect(createdBody, isNotNull);

@@ -18,7 +18,8 @@ class ImportSection extends StatefulWidget {
 }
 
 class _ImportSectionState extends State<ImportSection> {
-  String? _filename;
+  String? _csvFilename;
+  String? _xmlFilename;
   String? _csv;
   String? _xml;
   String _group = 'A';
@@ -28,62 +29,79 @@ class _ImportSectionState extends State<ImportSection> {
   bool _busy = false;
 
   Future<void> _pick() async {
-    final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['csv']);
-    if (f == null) return;
-    final bytes = await f.readAsBytes();
-    if (bytes.length > 20 * 1024 * 1024) {
-      setState(() => _error = 'El fichero supera 20 MB');
-      return;
+    try {
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['csv']);
+      if (f == null) return;
+      final bytes = await f.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 20 * 1024 * 1024) throw const FormatException('El fichero supera 20 MB');
+      final text = utf8.decode(bytes, allowMalformed: false);
+      setState(() { _csvFilename = f.name; _csv = text; _result = null; _error = null; });
+    } on FormatException catch (e) {
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
+    } catch (_) {
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _error = 'No se pudo leer el fichero CSV.'; });
     }
-    setState(() {
-      _filename = f.name;
-      _csv = utf8.decode(bytes, allowMalformed: false);
-      _result = null;
-      _error = null;
-    });
   }
 
-  /// Libro de reclusos en pase (Excel XML exportado por el registro).
   Future<void> _pickXml() async {
-    final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['xml']);
-    if (f == null) return;
-    final bytes = await f.readAsBytes();
-    if (bytes.length > 30 * 1024 * 1024) {
-      setState(() => _error = 'El fichero supera 30 MB');
-      return;
+    try {
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['xml']);
+      if (f == null) return;
+      final bytes = await f.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 30 * 1024 * 1024) throw const FormatException('El fichero supera 30 MB');
+      final text = utf8.decode(bytes, allowMalformed: false);
+      setState(() { _xmlFilename = f.name; _xml = text; _xmlResult = null; _error = null; });
+    } on FormatException catch (e) {
+      if (mounted) setState(() { _xml = null; _xmlFilename = null; _xmlResult = null; _error = e.message == 'El fichero supera 30 MB' ? e.message : 'El XML no está codificado en UTF-8.'; });
+    } catch (_) {
+      if (mounted) setState(() { _xml = null; _xmlFilename = null; _xmlResult = null; _error = 'No se pudo leer el fichero XML.'; });
     }
-    setState(() {
-      _filename = f.name;
-      _xml = utf8.decode(bytes, allowMalformed: true);
-      _xmlResult = null;
-      _error = null;
-    });
   }
+
+  Future<bool> _confirmImport() async => await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+    title: const Text('Confirmar importación'),
+    content: const Text('Se importarán las filas válidas. Los códigos que ya existan pueden actualizar nombres y otros datos; las coordenadas pueden sustituir ubicaciones anteriores. Una interrupción puede dejar lotes importados. Revise la validación y haga una copia independiente antes de continuar.'),
+    actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Importar'))],
+  )) == true;
 
   Future<void> _sendXml(bool dryRun) async {
-    setState(() => _busy = true);
+    if (!dryRun && !await _confirmImport()) return;
+    if (!mounted) return;
+    setState(() { _busy = true; _error = null; if (dryRun) _xmlResult = null; });
     try {
-      final r = await widget.repo.importReclusosXml(_xml!, group: _group, dryRun: dryRun, filename: _filename!);
-      setState(() => _xmlResult = r);
+      final r = await widget.repo.importReclusosXml(_xml!, group: _group, dryRun: dryRun, filename: _xmlFilename!);
+      if (mounted) setState(() => _xmlResult = r);
     } on ApiException catch (e) {
-      setState(() => _error = e.userMessage);
-    } on FormatException {
-      setState(() => _error = 'El fichero no está en UTF-8');
+      if (mounted) setState(() { _xmlResult = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
+    } catch (_) {
+      if (mounted) setState(() { _xmlResult = null; _error = 'No se pudo completar. La importación puede haber sido parcial; revise el historial antes de reintentar.'; });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    setState(() => _busy = false);
   }
 
   Future<void> _send(bool dryRun) async {
-    setState(() => _busy = true);
+    if (!dryRun && !await _confirmImport()) return;
+    if (!mounted) return;
+    setState(() { _busy = true; _error = null; if (dryRun) _result = null; });
     try {
-      final r = await widget.repo.importCsv(_csv!, group: _group, dryRun: dryRun, filename: _filename!);
-      setState(() => _result = r);
+      final r = await widget.repo.importCsv(_csv!, group: _group, dryRun: dryRun, filename: _csvFilename!);
+      if (mounted) setState(() => _result = r);
     } on ApiException catch (e) {
-      setState(() => _error = e.userMessage);
-    } on FormatException {
-      setState(() => _error = 'El fichero no está en UTF-8');
+      if (mounted) setState(() { _result = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
+    } catch (_) {
+      if (mounted) setState(() { _result = null; _error = 'No se pudo completar. La importación puede haber sido parcial; revise el historial antes de reintentar.'; });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    setState(() => _busy = false);
+  }
+
+  void _changeGroup(String? value) {
+    if (value == null || value == _group) return;
+    setState(() { _group = value; _result = null; _xmlResult = null; _error = null; });
   }
 
   @override
@@ -95,6 +113,8 @@ class _ImportSectionState extends State<ImportSection> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('Importar reclusos en pase (Excel XML)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
+      const Text('Actualmente se admiten CSV UTF-8 y este formato XML específico. Excel .xlsx/.xls, Word y PDF todavía no son compatibles; no se importan automáticamente.'),
+      const SizedBox(height: 8),
       const Text('Libro exportado por el registro penitenciario (hojas Hoja1 y '
           'BBDD_CON_DIRECCION). Reconoce NIDENTIDAD, nombres, apellidos, fecha de ingreso, '
           'unidad, provincia, municipio, consejo popular, CDR y dirección. Crea la ficha de '
@@ -104,19 +124,19 @@ class _ImportSectionState extends State<ImportSection> {
       Row(children: [
         OutlinedButton.icon(
           key: const Key('pick-reclusos-xml'),
-          onPressed: _pickXml,
+          onPressed: _busy ? null : _pickXml,
           icon: const Icon(Icons.table_view),
           label: const Text('Elegir libro XML'),
         ),
         const SizedBox(width: 12),
-        Expanded(child: Text(_xml != null ? (_filename ?? '') : 'Ningún libro seleccionado')),
+        Expanded(child: Text(_xml != null ? (_xmlFilename ?? '') : 'Ningún libro seleccionado')),
         DropdownButton<String>(
           value: _group,
           items: const [
             DropdownMenuItem(value: 'A', child: Text('Grupo A')),
             DropdownMenuItem(value: 'B', child: Text('Grupo B')),
           ],
-          onChanged: (v) => setState(() => _group = v ?? 'A'),
+          onChanged: _busy ? null : _changeGroup,
         ),
       ]),
       const SizedBox(height: 12),
@@ -151,16 +171,16 @@ class _ImportSectionState extends State<ImportSection> {
           'nunca quedan como «exacta verificada».'),
       const SizedBox(height: 12),
       Row(children: [
-        OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
+        OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
         const SizedBox(width: 12),
-        Expanded(child: Text(_filename ?? 'Ningún fichero seleccionado')),
+        Expanded(child: Text(_csvFilename ?? 'Ningún fichero seleccionado')),
         DropdownButton<String>(
           value: _group,
           items: const [
             DropdownMenuItem(value: 'A', child: Text('Grupo A')),
             DropdownMenuItem(value: 'B', child: Text('Grupo B')),
           ],
-          onChanged: (v) => setState(() => _group = v ?? 'A'),
+          onChanged: _busy ? null : _changeGroup,
         ),
       ]),
       const SizedBox(height: 12),

@@ -24,6 +24,8 @@ class AdminRepository {
       api.putJson('/admin/roles/$code/permissions', {'permissions': perms});
 
   Future<List<Json>> groups() async => itemsOf(await api.getJson('/groups'));
+  Future<Json> createGroup(String name) => api.postJson('/groups', {'name': name});
+  Future<Json> renameGroup(String code, String name) => api.patchJson('/groups/$code', {'name': name});
 
   Future<List<Json>> settings() async => itemsOf(await api.getJson('/admin/settings'));
   Future<Json> putSetting(String key, Object? value) => api.putJson('/admin/settings/$key', {'value': value});
@@ -33,10 +35,10 @@ class AdminRepository {
   Future<List<Json>> imports() async => itemsOf(await api.getJson('/imports'));
   Future<Json> importDetail(String id) => api.getJson('/imports/$id');
   Future<Json> importReclusosXml(String xml, {required String group, required bool dryRun, required String filename}) =>
-      api.postText('/imports/reclusos-xml?group=$group&dryRun=$dryRun&filename=$filename', xml,
-          'application/xml', {});
+      api.postText('/imports/reclusos-xml', xml, 'application/xml',
+          {'group': group, 'dryRun': '$dryRun', 'filename': filename});
   Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename}) =>
-      api.postText('/imports/persons', csv, 'text/csv; charset=utf-8',
+      api.postText('/imports/persons', csv, 'text/csv',
           {'group': group, 'dryRun': '$dryRun', 'filename': filename});
 
   Future<String> exportCsv(Map<String, Object?> q) => api.getText('/exports/persons.csv', q);
