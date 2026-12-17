@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse/sync';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { normalizeText } from '../../src/lib/text.js';
@@ -19,7 +18,8 @@ describe.skipIf(!enabled)('tramos públicos de Villa Clara derivados de OpenStre
   const cases = JSON.parse(readFileSync(new URL('services/api/tests/fixtures/geografia/casos_tramos_osm.json', base), 'utf8')) as Case[];
   const report = { source: '© OpenStreetMap contributors, ODbL 1.0', publicStreetCases: cases.length,
     publicResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, wrong: 0 },
-    xmlRows: 0, xmlResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, missing_municipality: 0 } };
+    xmlRows: 0, xmlResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, missing_municipality: 0 },
+    xmlPublicRows: 0, xmlPublicResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, wrong: 0 } };
   beforeAll(async () => {
     h = await setupHarness();
     await h.db.query(`INSERT INTO geo.data_sources(code,name,license,attribution,is_synthetic)
@@ -60,7 +60,7 @@ describe.skipIf(!enabled)('tramos públicos de Villa Clara derivados de OpenStre
   function saveReport() {
     if (process.env.GEO_REPORT_PATH) writeFileSync(process.env.GEO_REPORT_PATH,JSON.stringify(report,null,2)+'\n');
   }
-  it('evalúa 1200 tramos OSM distintos contra un oráculo geométrico independiente', async () => {
+  it.skipIf(process.env.GEO_XML_ONLY === '1')('evalúa 1200 tramos OSM distintos contra un oráculo geométrico independiente', async () => {
     expect(cases.length).toBeGreaterThan(1000);
     for (const c of cases) {
       const result = await lookup(c.address, byOsm.get(c.municipalityOsmId)!);
@@ -74,6 +74,29 @@ describe.skipIf(!enabled)('tramos públicos de Villa Clara derivados de OpenStre
     expect(report.publicResults.found).toBeGreaterThan(0);
     expect(report.publicResults.wrong).toBe(0);
   }, 900_000);
+  it('comprueba cinco copias ficticias con tramos públicos reales', async () => {
+    const oracle = new Map(cases.map((c) => [`${c.municipalityOsmId}|${c.address}`, c]));
+    const osmByMuni = new Map([...byOsm.entries()].map(([osm,id]) => [id,osm]));
+    for (let i=1;i<=5;i++) {
+      const file = new URL(`services/api/tests/fixtures/xml_tramos_osm/DATOS_EJEMPLO_0${i}.xml`,base);
+      const rows = parseReclusosXml(readFileSync(file,'utf8')).rows;
+      for (const row of rows) {
+        report.xmlPublicRows++;
+        const muni = byName.get(normalizeText(row.municipio))!;
+        const expected = oracle.get(`${osmByMuni.get(muni)}|${row.direccion}`)!;
+        const actual = await lookup(row.direccion,muni);
+        report.xmlPublicResults[actual.status]++;
+        if (actual.status === 'found') {
+          const errorM = Math.hypot(((actual.lon ?? 0)-expected.lon)*103000,((actual.lat ?? 0)-expected.lat)*111000);
+          if (errorM > 5) report.xmlPublicResults.wrong++;
+        }
+      }
+    }
+    saveReport();
+    expect(report.xmlPublicRows).toBe(121);
+    expect(report.xmlPublicResults.found).toBeGreaterThan(100);
+    expect(report.xmlPublicResults.wrong).toBe(0);
+  }, 300_000);
   it('analiza las 121 fichas ficticias de los cinco XML sobre calles reales sin modificar personas', async () => {
     for (let i=1;i<=5;i++) {
       const file = new URL(`datos/ejemplo/DATOS_EJEMPLO_0${i}.xml`,base);

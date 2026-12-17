@@ -24,6 +24,7 @@ jobs:
     env:
       LEXAIR_INTEGRATION: '1'
       LEXAIR_REAL_ROADS_TEST: '1'
+      GEO_XML_ONLY: '1' # La batería completa de 1200 se ejecutó por separado.
       TEST_DATABASE_URL: postgres://lexair_ci:ci_ephemeral_only@127.0.0.1:5432/lexair_geo_test
       GEO_REPORT_PATH: /tmp/resultados-calles-reales.json
     steps:

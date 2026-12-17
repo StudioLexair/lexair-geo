@@ -1,6 +1,8 @@
 import type { Db } from '../../db/pool.js';
 import { precisionForGranularity } from '../../lib/geo.js';
 import { extractMunicipalityContext, parseAddressQuery, type MunicipalityRef } from '../../lib/text.js';
+import { parseBetweenStreets } from './between-streets.js';
+import { locateBetweenStreets } from './between-streets-repo.js';
 
 export type GeocodeResult = {
   kind: 'address' | 'street' | 'locality' | 'poi' | 'municipality';
@@ -41,6 +43,18 @@ export async function geocode(
   if (ctx && (municipalityId === undefined || municipalityId === ctx.municipalityId)) {
     municipalityId = ctx.municipalityId;
     q = parseAddressQuery(ctx.rest);
+  }
+  // Una búsqueda con entrecalles no debe caer en una calle/municipio genérico:
+  // solo un tramo inequívoco y dentro del municipio puede mostrarse en el mapa.
+  if (/\bentre\b/.test(q.full)) {
+    if (!municipalityId || !parseBetweenStreets(q.full)) return [];
+    const between = await locateBetweenStreets(db, q.full, municipalityId);
+    if (between.status !== 'found') return [];
+    const { rows } = await db.query<{ name: string }>('SELECT name FROM geo.municipalities WHERE id=$1', [municipalityId]);
+    return [{ kind: 'street', label: q.full, lat: between.lat, lon: between.lon, granularity: 'street',
+      suggestedPrecision: 'approximate', confidence: 0.5, municipalityId, municipality: rows[0]?.name ?? null,
+      localityId: null, locality: null, source: '© OpenStreetMap contributors', isSynthetic: false,
+      note: 'Punto aproximado en el tramo entre cruces; no es una vivienda ni valida su número.' }];
   }
   const streetText = stripGenericStreetWord(q.street || q.full);
   const client = await db.connect();

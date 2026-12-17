@@ -37,6 +37,18 @@ describe.skipIf(!integrationEnabled)('localización por calles con geometría si
     const count = await h.db.query<{n:number}>('SELECT count(*)::int AS n FROM geo.person_locations');
     expect(count.rows[0]!.n).toBe(0);
   });
+  it('muestra la sugerencia en la búsqueda habitual y no reemplaza por municipio si no hay tramo', async () => {
+    const search = (q: string) => h.app.inject({ method: 'GET',
+      url: `/api/v1/geocoding/search?municipalityId=${muni}&q=${encodeURIComponent(q)}`,
+      headers: auth(h.tokens.admin!) });
+    const found = await search('Calle 4 entre Calle 6 y Calle 8');
+    expect(found.statusCode).toBe(200);
+    expect(found.json().items).toHaveLength(1);
+    expect(found.json().items[0]).toMatchObject({ granularity: 'street', suggestedPrecision: 'approximate' });
+    expect(found.json().items[0].note).toContain('no es una vivienda');
+    const missing = await search('Calle 4 entre Calle 6 y Puente');
+    expect(missing.json().items).toHaveLength(0);
+  });
   it('no confunde niveles diferentes ni cruces inexistentes', async () => {
     expect((await locateBetweenStreets(h.apiDb, 'Calle 4 entre Calle 6 y Puente', muni)).status).toBe('not_found');
   });
