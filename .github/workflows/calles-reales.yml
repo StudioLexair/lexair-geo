@@ -1,0 +1,33 @@
+# Datos públicos de vías OSM, sin fichas ni domicilios de personas.
+name: calles-reales-villa-clara
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extraer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Instalar lectores geográficos
+        run: python -m pip install 'osmium==4.1.1' 'shapely==2.1.2'
+      - name: Descargar extracto público y comprobar su checksum
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -4 -fsSL --retry 5 --retry-all-errors -O https://download.geofabrik.de/central-america/cuba-latest.osm.pbf
+          curl -4 -fsSL --retry 5 --retry-all-errors -O https://download.geofabrik.de/central-america/cuba-latest.osm.pbf.md5
+          md5sum -c cuba-latest.osm.pbf.md5
+      - name: Extraer geometrías de calles con nombre
+        run: |
+          mkdir -p out
+          python scripts/maps/extract_villa_clara_roads.py "$RUNNER_TEMP/cuba-latest.osm.pbf" datos/catalogo_vc/cargar_catalogo.sql out/vias.csv
+          du -h out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vias-publicas-villa-clara
+          path: out/
+          retention-days: 14
