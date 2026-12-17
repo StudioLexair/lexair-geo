@@ -95,3 +95,39 @@ base real activa no se probó en un solo escenario integral. No se ha probado en
 el equipo del usuario ni una actualización desde 0.7.0. Borrado: solo base del
 usuario actual, no copias externas, configuración ni registros. Release solo
 para datos ficticios y red aislada, no para producción. No se modificó 0.8.7.
+
+### Solicitud posterior a 0.8.8: personas, grupos, importaciones y ubicación
+
+En la rama `feat/fusion-duplicados-087` se han preparado mejoras no publicadas:
+
+- El formulario de persona muestra los errores junto a los botones, aun con el
+  contenido desplazado; valida que haya un origen A/B, evita recrear el grupo
+  en un reintento y muestra fallos inesperados. Esto no identifica por sí solo
+  la causa exacta del problema del equipo del usuario; no se probó allí.
+- Administración permite crear grupos y renombrar el nombre visible de A, B y
+  grupos adicionales. La migración 0020 concede UPDATE solo de `name`; el API
+  exige permisos, audita y no cambia código, pertenencias ni `read_permission`.
+  A/B siguen siendo orígenes de seguridad; los adicionales heredan B. Los
+  nombres en componentes que usan el perfil de sesión pueden tardar hasta
+  iniciar sesión otra vez. Aún no se ha implementado sustituir el término
+  genérico «grupo» en toda la aplicación.
+- Se corrigió la recarga de `AsyncSection` (un `setState` devolvía un Future)
+  y el diálogo de grupos administra su controlador durante la transición.
+- En importación se corrigió la construcción de parámetros de XML, se separan
+  los nombres de archivo de XML y CSV, se invalida la validación al cambiar el
+  grupo y se confirma una importación con advertencia de actualización y lotes.
+  Los formatos admitidos siguen siendo CSV UTF-8 y SpreadsheetML XML específico;
+  no se ha implementado importación general XLS/XLSX, Word ni PDF. La validación
+  actual no es una vista previa completa de diferencias: el CSV hace upsert por
+  código, puede modificar nombres y sustituir ubicaciones en lotes y no se ha
+  comprobado integralmente la autorización sobre registros existentes de grupos
+  no visibles. No usar con datos reales ni ampliar importaciones antes de
+  resolver conflictos, permisos por registro, concurrencia y fallos parciales.
+- La localización por una calle entre otras dos y punto medio de su trazado no
+  está implementada: el catálogo de calles actual almacena un punto por grupo
+  de tramos, no una red topológica consultable. Habrá que conservar geometría,
+  resolver cruces ambiguos y mostrarla como aproximada, nunca vivienda verificada.
+
+Verificaciones de `d698b36`: CI `50056705981` y PostGIS `50056709783` success;
+Windows `50056713779` en curso al registrar estas líneas. No equivale a prueba
+real ni se ha incluido en el instalador publicado 0.8.8. Fusión sigue desactivada.
