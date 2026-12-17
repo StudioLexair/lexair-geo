@@ -27,3 +27,11 @@ export function parseBetweenStreets(raw: string): BetweenStreets | null {
   if (!street.street || !a || !b || a === b || street.street === a || street.street === b) return null;
   return { street: street.street, crossStreet1: a, crossStreet2: b, houseNumber: street.houseNumber };
 }
+
+/** Variantes estrictas para nomenclatura OSM, nunca similitud difusa. */
+export function roadNameVariants(input: string): string[] {
+  const normalized = normalizeText(input);
+  if (!normalized) return [];
+  const unprefixed = normalized.replace(/^(calle|avenida|ave|av)\s+/, '');
+  return [...new Set([normalized, unprefixed, `calle ${unprefixed}`, `avenida ${unprefixed}`])];
+}
