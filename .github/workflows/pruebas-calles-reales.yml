@@ -1,0 +1,50 @@
+name: pruebas-calles-reales
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/pruebas-calles-reales.yml', 'services/api/tests/geographic/**', 'services/api/tests/fixtures/geografia/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  calles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgis:
+        image: postgis/postgis@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+        env:
+          POSTGRES_USER: lexair_ci
+          POSTGRES_PASSWORD: ci_ephemeral_only
+          POSTGRES_DB: lexair_geo_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lexair_ci -d lexair_geo_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      LEXAIR_INTEGRATION: '1'
+      LEXAIR_REAL_ROADS_TEST: '1'
+      TEST_DATABASE_URL: postgres://lexair_ci:ci_ephemeral_only@127.0.0.1:5432/lexair_geo_test
+      GEO_REPORT_PATH: /tmp/resultados-calles-reales.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: services/api/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: services/api
+      - name: 1200 tramos públicos y los cinco XML ficticios
+        run: npx vitest run tests/geographic --reporter=default --reporter=junit --outputFile=/tmp/calles-junit.xml
+        working-directory: services/api
+      - name: Guardar resultados agregados sin identidades
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: resultados-calles-reales
+          path: |
+            /tmp/resultados-calles-reales.json
+            /tmp/calles-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
