@@ -1,0 +1,33 @@
+name: captura-tramos-windows
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/captura-tramos.yml', 'scripts/windows/captura-tramos-ci.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  captura:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: 50142341260
+          github-token: ${{ github.token }}
+          path: out
+      - name: Importar ejemplos sintéticos y mostrar tramo OSM
+        shell: pwsh
+        run: ./scripts/windows/captura-tramos-ci.ps1
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: captura-tramos-osm
+          path: ${{ runner.temp }}/vigia-tramos-*.png
+          if-no-files-found: warn
+          retention-days: 14
