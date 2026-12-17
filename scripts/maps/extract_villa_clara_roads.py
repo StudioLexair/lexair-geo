@@ -17,6 +17,7 @@ from shapely import wkt
 from shapely.geometry import LineString
 from shapely.prepared import prep
 
+csv.field_size_limit(sys.maxsize)
 pbf, catalog_sql, output = map(Path, sys.argv[1:4])
 sql = catalog_sql.read_text(encoding='utf-8')
 start = sql.index('COPY s_mun FROM STDIN WITH (FORMAT csv, HEADER true);')

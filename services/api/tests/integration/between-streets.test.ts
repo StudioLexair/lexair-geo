@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { locateBetweenStreets } from '../../src/modules/geocoding/between-streets-repo.js';
-import { integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
+import { auth, integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
 
 describe.skipIf(!integrationEnabled)('localización por calles con geometría sintética', () => {
   let h: Harness;
@@ -26,6 +26,16 @@ describe.skipIf(!integrationEnabled)('localización por calles con geometría si
     const result = await locateBetweenStreets(h.apiDb, 'Calle 4 entre Calle 6 y Calle 8', muni);
     expect(result.status).toBe('found');
     if (result.status === 'found') { expect(result.lon).toBeCloseTo(-79.997, 5); expect(result.lat).toBeCloseTo(22.4, 5); }
+  });
+  it('expone la sugerencia con permisos y sin escritura', async () => {
+    const url = `/api/v1/geocoding/between-streets?municipalityId=${muni}&address=${encodeURIComponent('Calle 4 entre Calle 6 y Calle 8')}`;
+    const forbidden = await h.app.inject({ method: 'GET', url });
+    expect(forbidden.statusCode).toBe(401);
+    const response = await h.app.inject({ method: 'GET', url, headers: auth(h.tokens.admin!) });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: 'found', precision: 'street', verified: false });
+    const count = await h.db.query<{n:number}>('SELECT count(*)::int AS n FROM geo.person_locations');
+    expect(count.rows[0]!.n).toBe(0);
   });
   it('no confunde niveles diferentes ni cruces inexistentes', async () => {
     expect((await locateBetweenStreets(h.apiDb, 'Calle 4 entre Calle 6 y Puente', muni)).status).toBe('not_found');

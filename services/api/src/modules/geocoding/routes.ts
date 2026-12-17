@@ -6,11 +6,16 @@ import { notFound } from '../../lib/errors.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { geocode } from './repo.js';
+import { locateBetweenStreets } from './between-streets-repo.js';
 
 const SearchQuery = z.object({
   q: z.string().trim().min(2).max(160),
   municipalityId: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(25).default(10),
+});
+const BetweenQuery = z.object({
+  address: z.string().trim().min(1).max(300),
+  municipalityId: z.coerce.number().int().positive(),
 });
 const ReverseQuery = z.object({ lat: z.coerce.number(), lon: z.coerce.number() });
 const AddressBody = z.object({
@@ -37,6 +42,14 @@ export async function geocodingRoutes(app: FastifyInstance): Promise<void> {
     const q = SearchQuery.parse(req.query);
     const items = await geocode(ctx.db, q.q, { municipalityId: q.municipalityId, limit: q.limit });
     return { query: q.q, items, found: items.length > 0 };
+  });
+
+  // Consulta sin escritura: solo un tramo único se devuelve como sugerencia.
+  app.get('/geocoding/between-streets', { preHandler: read }, async (req) => {
+    const q = BetweenQuery.parse(req.query);
+    const result = await locateBetweenStreets(ctx.db, q.address, q.municipalityId);
+    return { ...result, precision: 'street', verified: false,
+      note: 'Punto aproximado entre cruces; no identifica ni verifica la vivienda.' };
   });
 
   app.get('/geocoding/reverse', { preHandler: read }, async (req) => {
