@@ -1,6 +1,9 @@
 # Datos públicos de vías OSM, sin fichas ni domicilios de personas.
 name: calles-reales-villa-clara
 on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/calles-reales.yml', 'scripts/maps/extract_villa_clara_roads.py']
   workflow_dispatch:
 permissions:
   contents: read
