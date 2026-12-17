@@ -1,0 +1,35 @@
+# Solo CI desechable; capturas de una instalación de prueba con datos sintéticos.
+name: captura-documentos
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/captura-documentos.yml', 'scripts/windows/captura-documentos-ci.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  captura:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: 50056713779
+          github-token: ${{ github.token }}
+          path: out
+      - name: Importar ejemplos sintéticos y capturar VIGÍA
+        shell: pwsh
+        run: ./scripts/windows/captura-documentos-ci.ps1
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: captura-documentos-ejemplo
+          path: |
+            ${{ runner.temp }}/vigia-prueba-*.png
+          if-no-files-found: warn
+          retention-days: 14
