@@ -131,3 +131,26 @@ En la rama `feat/fusion-duplicados-087` se han preparado mejoras no publicadas:
 Verificaciones de `d698b36`: CI `50056705981` y PostGIS `50056709783` success;
 Windows `50056713779` success (instalador Servidor y portable en runner). No equivale a prueba
 real ni se ha incluido en el instalador publicado 0.8.8. Fusión sigue desactivada.
+
+### Ensayo de los cinco libros de ejemplo y ubicación en mapa
+
+El usuario pidió cargar documentos de prueba y comprobar si la dirección envía
+el pin a la vivienda. Se importaron `datos/ejemplo/DATOS_EJEMPLO_01..05.xml`
+en PostGIS efímero con los 13 polígonos municipales del catálogo OSM y cuentas
+ficticias, mediante la API real. Se verificaron también la ficha y la respuesta
+`/maps/points`, no la pantalla de un equipo real. Resultado en CI `50078761083`:
+121 filas importadas, 119 ubicaciones y 119 registros en la respuesta del mapa;
+las 119 ubicaciones coinciden con `ST_PointOnSurface` del municipio, no con la
+calle ni la vivienda. Dos filas con dirección textual carecen de municipio:
+no se crea ubicación y la dirección no se guarda. No se debe interpretar ningún
+pin como casa confirmada; los puntos de un mismo municipio quedan superpuestos.
+
+La versión anterior mostraba cero avisos para esas dos filas. `a5690e8` añade
+aviso en validación e importación si falta municipio o no coincide, indicando
+que no se guardará la dirección ni se creará un punto. El aviso se verificó con
+CI `50079175033` y PostGIS `50079170518`; no está en la descarga 0.8.8.
+No se ha implementado conservación del texto sin coordenadas ni resolución
+por cruces. No se importó nada en el equipo o base de datos del usuario.
+Se creó `/home/user/Prueba_documentos_VIGIA.zip` con los cinco libros y guía;
+la importación escribe en la base y puede actualizar códigos coincidentes, por
+lo que debe realizarse solo en una instalación aislada con datos de prueba.

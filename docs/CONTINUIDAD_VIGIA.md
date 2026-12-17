@@ -1,5 +1,18 @@
 # VIGÍA: entrega y continuidad para el siguiente agente
 
+## Ensayo de documentos y direcciones
+
+Usuario solicitó importar los libros de ejemplo y ver si la dirección lleva al
+mapa correctamente. En CI PostGIS se importaron los cinco XML sintéticos con los
+13 polígonos municipales OSM: 121 fichas, 119 puntos devueltos por API de mapa,
+2 sin ubicación ni dirección almacenada por faltar municipio. Los 119 puntos son
+`ST_PointOnSurface` municipal, NO viviendas ni cruces. No se hizo prueba visual
+ni se importó en la base del usuario. `a5690e8` añade aviso al faltar/no coincidir
+municipio; CI `50079175033` y PostGIS `50079170518` success. No está publicado
+en 0.8.8. Texto sin coordenadas aún se pierde; falta diseñar solución segura.
+ZIP `/home/user/Prueba_documentos_VIGIA.zip`, con guía: usar instalación aislada;
+importar puede actualizar fichas por código. Detalles en `ESTADO_DESARROLLO.md`.
+
 ## Trabajo posterior a 0.8.8: incidencias y mejoras solicitadas
 
 Usuario: crear personas y grupos no respondía; quiere renombrar A/B y el
