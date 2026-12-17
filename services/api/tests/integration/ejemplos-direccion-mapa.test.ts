@@ -55,7 +55,11 @@ describe.skipIf(!integrationEnabled)('documentos de ejemplo: direcciones y punto
       total += result.okRows as number;
       located += result.located as number;
       expectedCodes.push(...doc.parsed.rows.map((r) => r.nidentidad));
-      console.log(`${doc.name}: total=${result.totalRows}, válidas=${result.okRows}, situadas_por_municipio=${result.located}, avisos=${result.errorRows}`);
+      const withoutMunicipality = doc.parsed.rows.filter((r) => !r.municipio).length;
+      expect(result.errorRows).toBe(withoutMunicipality);
+      if (withoutMunicipality > 0) expect(result.errors).toEqual(expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringContaining('falta municipio') }),
+      ]));
     }
     expect(total).toBe(121);
     expect(new Set(expectedCodes).size).toBe(total);
@@ -87,6 +91,16 @@ describe.skipIf(!integrationEnabled)('documentos de ejemplo: direcciones y punto
     expect(map.json().mode).toBe('points');
     const mapCodes = new Set((map.json().items as { code: string }[]).map((p) => p.code));
     expect(mapCodes.has(sample.nidentidad)).toBe(true);
-    console.log(`Resumen: personas=${total}, ubicadas_por_municipio=${located}, sin_punto=${total - located}, visibles_en_respuesta_mapa=${mapCodes.size}`);
+    expect(located).toBe(119);
+    expect(total - located).toBe(2);
+    expect(mapCodes.size).toBe(119);
+    const sinMunicipio = docs.flatMap((d) => d.parsed.rows).filter((r) => !r.municipio);
+    expect(sinMunicipio).toHaveLength(2);
+    const noLocations = await h.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM directory.persons p
+       LEFT JOIN geo.person_locations l ON l.person_id=p.id
+       WHERE p.code = ANY($1::text[]) AND l.person_id IS NULL`,
+      [sinMunicipio.map((r) => r.nidentidad)]);
+    expect(noLocations.rows[0]!.n).toBe(2);
   }, 60000);
 });

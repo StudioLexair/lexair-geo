@@ -38,8 +38,10 @@ export async function importReclusos(
     const rowNo = i + 1;
     const address = composeAddress(r);
     const muniId = r.municipio ? (muniMap.get(normalizeText(r.municipio)) ?? null) : null;
-    if (r.municipio && muniId === null) {
-      errors.push({ row: rowNo, message: `municipio sin coincidencia: ${r.municipio}` });
+    if (!r.municipio) {
+      errors.push({ row: rowNo, message: 'falta municipio: no se guardará la dirección ni se creará un punto en el mapa' });
+    } else if (muniId === null) {
+      errors.push({ row: rowNo, message: `municipio sin coincidencia: ${r.municipio}; no se guardará la dirección ni se creará un punto en el mapa` });
     }
     let internCode: string | null = null;
     const exped = r.expediente.trim().toUpperCase();
