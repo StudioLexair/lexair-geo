@@ -1,5 +1,48 @@
 # VIGÍA: entrega y continuidad para el siguiente agente
 
+## Entre calles integrado en candidato de prueba (sin release)
+
+Rama `feat/fusion-duplicados-087`: se integró al buscador y a la importación
+XML opcional la ubicación aproximada sobre la calle principal entre dos cruces.
+No es una vivienda ni comprueba un número. El XML tiene validación previa y
+confirmación; exige `locations.write`, limita la búsqueda a 200 filas por libro,
+avisa de coincidencias inexistentes/ambiguas y para ellas mantiene el punto
+municipal anterior. No sustituye ubicaciones verificadas, manuales ni precisas.
+Dos filas originales sin municipio todavía no guardan texto de dirección.
+La importación sigue actualizando por código: usar solo base aislada.
+
+Catálogo: 6.228 segmentos OSM con nombre (`datos/catalogo_vc/vias_osm.csv`),
+13 municipios, excluidos puentes/túneles etiquetados y vías que no están
+completamente en un municipio. SHA-256 del PBF en `vias_osm.json`, licencia
+ODbL, © OpenStreetMap contributors. Se usa nodo compartido y mismo nivel;
+se devuelven solo tramos únicos con longitud razonable. No garantiza que OSM
+esté completo, tenga nombres actuales o que el cruce represente una vivienda.
+Falta selección manual de ambigüedades y resolución fiable de alias/números.
+La carga del catálogo en una base ya existente no se probó en equipo de usuario;
+puede fallar si faltan los municipios OSM necesarios. No apto para producción.
+
+Resultados:
+- 1.200 tramos públicos distintos, oráculo Shapely independiente usando los
+  mismos datos OSM: 1.190 encontrados, 3 no encontrados, 7 ambiguos, 0
+  discrepancias de más de 5 m entre puntos devueltos. No es inspección física.
+  GitHub Actions `50138387218` success.
+- Los 5 XML originales: 121 filas, 0 tramos encontrados, 116 no encontrados,
+  3 entrada inválida y 2 sin municipio. No son direcciones reales verificadas.
+- Copias sintéticas bajo `services/api/tests/fixtures/xml_tramos_osm`: los
+  nombres y personas son ficticios, direcciones reemplazadas por tramos OSM,
+  municipios faltantes completados con Santa Clara, consejo/CDR vaciados.
+  CI `50142253816` success: 121 fichas importadas, 119 tramos guardados y
+  2 municipales por ambigüedad; 121 puntos en API mapa, 0 desviaciones >5 m
+  en los 119 tramos comparados al oráculo.
+- CI general `50145494294`, PostGIS `50141852826`, carga idempotente de vías
+  `50139880835`, Windows `50142341260` y captura de importación Windows
+  `50145427021` success. La captura visual procede del instalador Servidor en
+  runner efímero con datos ficticios; no prueba TodoEnUno ni máquina del usuario.
+  [Captura y resultados](capturas-pruebas/README.md). ZIP de ejemplos en
+  `/home/user/Prueba_VIGIA_calles_OSM.zip`.
+- No se ha publicado una nueva versión: release 0.8.8 no trae esta función.
+  El artefacto Windows de CI no es release y requiere acceso de GitHub Actions.
+
 ## Inicio de ubicación entre calles (sin terminar ni publicar)
 
 El usuario aclaró que quiere un punto en la calle principal entre dos
