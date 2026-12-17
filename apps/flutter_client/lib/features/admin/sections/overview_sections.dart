@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/auth_controller.dart';
-import 'catalog_sections.dart';
 
 import '../../../core/util/labels.dart';
+import '../../../core/net/api_exception.dart';
 import '../admin_repository.dart';
 import '../admin_widgets.dart';
 
@@ -150,25 +150,9 @@ class GroupsSection extends StatelessWidget {
   final AdminRepository repo;
 
   Future<void> _edit(BuildContext context, VoidCallback reload, {String? code, String? name}) async {
-    final field = TextEditingController(text: name);
-    try {
-      final ok = await showCatalogDialog(context,
-        title: code == null ? 'Crear grupo' : 'Cambiar nombre de $code',
-        fields: [
-          if (code != null) const Text('El código y los permisos se conservan.'),
-          TextField(key: const Key('group-name'), controller: field, autofocus: true,
-            decoration: const InputDecoration(labelText: 'Nombre visible *')),
-        ],
-        onSave: () async {
-          final n = field.text.trim();
-          if (n.length < 2 || n.length > 60) throw 'El nombre debe tener entre 2 y 60 caracteres';
-          if (code == null) { await repo.createGroup(n); } else { await repo.renameGroup(code, n); }
-        },
-      );
-      if (ok) reload();
-    } finally {
-      field.dispose();
-    }
+    final ok = await showDialog<bool>(context: context, barrierDismissible: false, builder: (_) =>
+      _GroupDialog(repo: repo, code: code, name: name));
+    if (ok == true && context.mounted) reload();
   }
 
   @override
@@ -194,6 +178,58 @@ class GroupsSection extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _GroupDialog extends StatefulWidget {
+  const _GroupDialog({required this.repo, this.code, this.name});
+  final AdminRepository repo;
+  final String? code;
+  final String? name;
+  @override
+  State<_GroupDialog> createState() => _GroupDialogState();
+}
+
+class _GroupDialogState extends State<_GroupDialog> {
+  late final TextEditingController _name = TextEditingController(text: widget.name);
+  bool _saving = false;
+  String? _error;
+  @override
+  void dispose() { _name.dispose(); super.dispose(); }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.length < 2 || name.length > 60) {
+      setState(() => _error = 'El nombre debe tener entre 2 y 60 caracteres');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    try {
+      if (widget.code == null) {
+        await widget.repo.createGroup(name);
+      } else {
+        await widget.repo.renameGroup(widget.code!, name);
+      }
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.userMessage);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo guardar. Compruebe la conexión y revise la lista antes de reintentar.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.code == null ? 'Crear grupo' : 'Cambiar nombre de ${widget.code}'),
+    content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (widget.code != null) const Text('El código y los permisos se conservan.'),
+      TextField(key: const Key('group-name'), controller: _name, autofocus: true,
+        decoration: InputDecoration(labelText: 'Nombre visible *', errorText: _error)),
+    ])),
+    actions: [TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Cancelar')),
+      FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Guardando…' : 'Guardar'))],
+  );
 }
 
 /// 17. Licencias y atribución (ODbL) y versión.

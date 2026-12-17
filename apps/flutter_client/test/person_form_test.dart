@@ -44,7 +44,7 @@ void main() {
     var failFirst = true;
     fake.routes['POST /persons'] = (req) {
       createdBody = jsonDecode(req.body) as Map<String, dynamic>;
-      if (failFirst) { failFirst = false; return http.Response(jsonEncode({'error':'CONFLICT','message':'Código ya existe'}), 409); }
+      if (failFirst) { failFirst = false; return http.Response(jsonEncode({'error':'CONFLICT','message':'Código ya existe'}), 409, headers: {'content-type': 'application/json; charset=utf-8'}); }
       return http.Response(jsonEncode({
         'id': 'p-nueva', 'code': createdBody!['code'],
         'givenNames': createdBody!['givenNames'], 'familyNames': createdBody!['familyNames'],

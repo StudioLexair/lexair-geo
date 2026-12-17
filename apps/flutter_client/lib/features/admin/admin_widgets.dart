@@ -20,7 +20,10 @@ class AsyncSection<T> extends StatefulWidget {
 class _AsyncSectionState<T> extends State<AsyncSection<T>> {
   late Future<T> _future = widget.load();
 
-  void _reload() => setState(() => _future = widget.load());
+  void _reload() {
+    final next = widget.load();
+    setState(() { _future = next; });
+  }
 
   @override
   Widget build(BuildContext context) {
