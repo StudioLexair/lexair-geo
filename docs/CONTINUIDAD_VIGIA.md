@@ -1,5 +1,27 @@
 # VIGÍA: entrega y continuidad para el siguiente agente
 
+## Inicio de ubicación entre calles (sin terminar ni publicar)
+
+El usuario aclaró que quiere un punto en la calle principal entre dos
+transversales, y más de 1.000 pruebas geográficas con calles reales de Villa
+Clara, además de ensayar los cinco XML ficticios. Los XML tienen 121 fichas;
+sus combinaciones de nombres/direcciones no se deben dar por reales sin
+verificación contra el trazado. No utilizar viviendas o datos personales
+reales, solo cruces públicos OSM y fichas ficticias. No multiplicar las mismas
+121 filas y anunciarlo como mil direcciones reales independientes.
+
+Primer paso `6cf376d`: analizador conservador de la columna DIRECCION en
+`services/api/src/modules/geocoding/between-streets.ts`, pruebas de formatos,
+casos incompletos/ambiguos y los cinco XML, y migración 0021 que prepara una
+tabla de líneas sin cargar datos. El analizador aún no se llama en importación
+ni calcula intersecciones. La tabla está vacía: falta extraer las líneas OSM,
+empaquetar/cargar el catálogo, resolver cruces y ambigüedad/continuidad,
+controlar pasos a distinto nivel, integrar importación y revisión, evitar
+sobrescribir ubicaciones verificadas, y probar el resultado visual y con API.
+CI `50134851291` y PostGIS `50134855821` pasaron para este primer paso.
+No se han hecho las >1.000 pruebas geográficas ni existe todavía una mejora
+funcional del marcador; no hay release. La app sigue ubicando por municipio.
+
 ## Ensayo de documentos y direcciones
 
 Usuario solicitó importar los libros de ejemplo y ver si la dirección lleva al
