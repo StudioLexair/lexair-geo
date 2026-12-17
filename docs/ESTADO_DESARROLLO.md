@@ -129,5 +129,5 @@ En la rama `feat/fusion-duplicados-087` se han preparado mejoras no publicadas:
   resolver cruces ambiguos y mostrarla como aproximada, nunca vivienda verificada.
 
 Verificaciones de `d698b36`: CI `50056705981` y PostGIS `50056709783` success;
-Windows `50056713779` en curso al registrar estas líneas. No equivale a prueba
+Windows `50056713779` success (instalador Servidor y portable en runner). No equivale a prueba
 real ni se ha incluido en el instalador publicado 0.8.8. Fusión sigue desactivada.

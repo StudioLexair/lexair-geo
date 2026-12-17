@@ -9,7 +9,7 @@ ver `ESTADO_DESARROLLO.md` para el detalle. Código `d698b36`: formulario con
 errores visibles, creación/renombre de grupos con permisos/auditoría, recarga
 de administración corregida e importación CSV/XML más clara. Migración 0020.
 No está en descarga 0.8.8. CI `50056705981` y PostGIS `50056709783` success;
-Windows `50056713779` estaba en curso en la última consulta. La causa del fallo
+Windows `50056713779` success (instalador Servidor y portable en runner). La causa del fallo
 reportado en el equipo del usuario no está verificada. Siguen pendientes
 terminología global, XLS/XLSX/Word/PDF y geocodificación entre cruces; la
 importación existente actualiza por código y requiere revisión adicional de
