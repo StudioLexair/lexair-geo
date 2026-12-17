@@ -1,0 +1,49 @@
+name: prueba-carga-vias
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/carga-vias.yml', 'scripts/maps/make_road_catalog_sql.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  carga:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgis:
+        image: postgis/postgis@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+        env:
+          POSTGRES_USER: lexair_ci
+          POSTGRES_PASSWORD: ci_ephemeral_only
+          POSTGRES_DB: lexair_geo_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lexair_ci -d lexair_geo_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://lexair_ci:ci_ephemeral_only@127.0.0.1:5432/lexair_geo_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: services/api/package-lock.json
+      - name: Compilar migrador
+        working-directory: services/api
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          MIGRATIONS_DIR=../../database/migrations node dist/cli/migrate.js
+      - name: Preparar municipios OSM
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f datos/catalogo_vc/cargar_catalogo.sql >/dev/null
+      - name: Generar y cargar dos veces el catálogo de vías
+        run: |
+          set -euo pipefail
+          python scripts/maps/make_road_catalog_sql.py datos/catalogo_vc/vias_osm.csv datos/catalogo_vc/vias_osm.json /tmp/cargar_vias.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/cargar_vias.sql >/dev/null
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/cargar_vias.sql >/dev/null
+          count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM geo.road_segments WHERE source_code='osm_vias_geofabrik'")
+          echo "Segmentos OSM tras dos cargas: $count"
+          test "$count" = 6228

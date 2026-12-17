@@ -195,6 +195,8 @@ jobs:
           Copy-Item 'services\api\package.json','services\api\package-lock.json' "$srv\api\"
           Copy-Item 'database\migrations' "$srv\sql\migrations" -Recurse
           Copy-Item 'datos\catalogo_vc\cargar_catalogo.sql' "$srv\sql\cargar_catalogo.sql"
+          python scripts/maps/make_road_catalog_sql.py datos/catalogo_vc/vias_osm.csv datos/catalogo_vc/vias_osm.json "$srv\sql\cargar_vias.sql"
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar el catálogo de vías' }
           Copy-Item 'apps\flutter_client\windows\servidor\LEEME.txt' "$srv\LEEME.txt"
           Copy-Item 'apps\flutter_client\windows\servidor\terminologia.ejemplo.json' "$srv\terminologia.ejemplo.json"
           # Solo paquetes reales, íntegros, producidos por el job de mapas de esta ejecución.
