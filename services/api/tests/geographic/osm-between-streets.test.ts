@@ -19,7 +19,8 @@ describe.skipIf(!enabled)('tramos públicos de Villa Clara derivados de OpenStre
   const report = { source: '© OpenStreetMap contributors, ODbL 1.0', publicStreetCases: cases.length,
     publicResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, wrong: 0 },
     xmlRows: 0, xmlResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, missing_municipality: 0 },
-    xmlPublicRows: 0, xmlPublicResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, wrong: 0 } };
+    xmlPublicRows: 0, xmlPublicResults: { found: 0, not_found: 0, ambiguous: 0, invalid: 0, wrong: 0 },
+    imported: { rows: 0, streetCandidates: 0, streetApplied: 0, streetUnresolved: 0, mapPoints: 0, wrong: 0 } };
   beforeAll(async () => {
     h = await setupHarness();
     await h.db.query(`INSERT INTO geo.data_sources(code,name,license,attribution,is_synthetic)
@@ -113,4 +114,50 @@ describe.skipIf(!enabled)('tramos públicos de Villa Clara derivados de OpenStre
     const count = await h.db.query<{n:number}>('SELECT count(*)::int AS n FROM geo.person_locations');
     expect(count.rows[0]!.n).toBe(0);
   }, 300_000);
+  it('valida, importa y consulta en el mapa los cinco XML con tramos públicos reales', async () => {
+    const expectedByCode = new Map<string, Case>();
+    const osmByMuni = new Map([...byOsm.entries()].map(([osm,id]) => [id,osm]));
+    const oracle = new Map(cases.map((c) => [`${c.municipalityOsmId}|${c.address}`, c]));
+    for (let i=1;i<=5;i++) {
+      const name = `DATOS_EJEMPLO_0${i}.xml`;
+      const xml = readFileSync(new URL(`services/api/tests/fixtures/xml_tramos_osm/${name}`,base),'utf8');
+      for (const row of parseReclusosXml(xml).rows) {
+        const muni = byName.get(normalizeText(row.municipio))!;
+        expectedByCode.set(row.nidentidad,oracle.get(`${osmByMuni.get(muni)}|${row.direccion}`)!);
+      }
+      const post = (dryRun: boolean) => h.app.inject({ method:'POST',
+        url:`/api/v1/imports/reclusos-xml?group=B&dryRun=${dryRun}&geocodeStreets=true&filename=${name}`,
+        headers:{...auth(h.tokens.admin!), 'content-type':'application/xml'},payload:xml });
+      const preview = await post(true);
+      expect(preview.statusCode).toBe(200);
+      expect(preview.json().streetApplied).toBe(0);
+      const result = await post(false);
+      expect(result.statusCode).toBe(201);
+      report.imported.rows += result.json().okRows as number;
+      report.imported.streetCandidates += result.json().streetCandidates as number;
+      report.imported.streetApplied += result.json().streetApplied as number;
+      report.imported.streetUnresolved += result.json().streetUnresolved as number;
+    }
+    const locs = await h.db.query<{code:string;lon:number;lat:number;granularity:string;status:string}>(
+      `SELECT p.code,ST_X(l.geom::geometry) AS lon,ST_Y(l.geom::geometry) AS lat,
+              l.address_granularity AS granularity,l.validation_status AS status
+       FROM geo.person_locations l JOIN directory.persons p ON p.id=l.person_id`);
+    for (const loc of locs.rows) {
+      if (loc.granularity !== 'street') continue;
+      const expected = expectedByCode.get(loc.code)!;
+      const errorM = Math.hypot((loc.lon-expected.lon)*103000,(loc.lat-expected.lat)*111000);
+      if (errorM > 5 || loc.status !== 'pending') report.imported.wrong++;
+    }
+    const map = await h.app.inject({ method:'GET',
+      url:'/api/v1/maps/points?bbox=-81,22,-79,23.3&zoom=16&groups=B',headers:auth(h.tokens.admin!) });
+    expect(map.statusCode).toBe(200);
+    report.imported.mapPoints = (map.json().items as unknown[]).length;
+    saveReport();
+    expect(report.imported.rows).toBe(121);
+    expect(report.imported.streetApplied).toBe(report.xmlPublicResults.found);
+    expect(report.imported.streetUnresolved).toBe(121-report.xmlPublicResults.found);
+    expect(report.imported.wrong).toBe(0);
+    expect(report.imported.mapPoints).toBe(121);
+  }, 600_000);
+
 });
