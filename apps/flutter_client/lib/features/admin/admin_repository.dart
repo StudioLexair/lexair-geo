@@ -34,9 +34,11 @@ class AdminRepository {
 
   Future<List<Json>> imports() async => itemsOf(await api.getJson('/imports'));
   Future<Json> importDetail(String id) => api.getJson('/imports/$id');
-  Future<Json> importReclusosXml(String xml, {required String group, required bool dryRun, required String filename}) =>
+  Future<Json> importReclusosXml(String xml, {required String group, required bool dryRun, required String filename,
+      bool geocodeStreets = false}) =>
       api.postText('/imports/reclusos-xml', xml, 'application/xml',
-          {'group': group, 'dryRun': '$dryRun', 'filename': filename});
+          {'group': group, 'dryRun': '$dryRun', 'filename': filename, 'geocodeStreets': '$geocodeStreets'},
+          timeout: geocodeStreets ? const Duration(minutes: 5) : null);
   Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename}) =>
       api.postText('/imports/persons', csv, 'text/csv',
           {'group': group, 'dryRun': '$dryRun', 'filename': filename});

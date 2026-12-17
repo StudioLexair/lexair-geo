@@ -76,6 +76,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       group: z.enum(['A', 'B']).default('A'),
       dryRun: z.enum(['true', 'false']).default('true'),
       filename: z.string().trim().min(1).max(255).default('reclusos.xml'),
+      geocodeStreets: z.enum(['true', 'false']).default('false'),
     }).parse(req.query);
     if (typeof req.body !== 'string' || req.body.length < 20) {
       throw badRequest('Envíe el libro XML con Content-Type application/xml');
@@ -89,6 +90,13 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     } catch (e) {
       throw badRequest(`XML no válido: ${e instanceof Error ? e.message : String(e)}`);
     }
+    const geocodeStreets = q.geocodeStreets === 'true';
+    if (geocodeStreets && !user.permissions.has('locations.write')) {
+      throw forbidden('La ubicación por calles requiere permiso locations.write');
+    }
+    if (geocodeStreets && parsed.rows.length > 200) {
+      throw badRequest('La ubicación por calles admite hasta 200 filas por libro; divida el archivo para validar e importar.');
+    }
     const munis = await ctx.db.query<{ id: number; name: string }>(
       `SELECT id, name FROM geo.municipalities WHERE boundary IS NOT NULL`);
     const muniMap = new Map(munis.rows.map((m) => [normalizeText(m.name), m.id]));
@@ -97,6 +105,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       userId: user.id,
       dryRun,
       rowCap,
+      geocodeStreets,
     });
     // Las filas que el parser descartó se informan como errores, no desaparecen.
     outcome.total += parsed.skipped.length;
@@ -122,7 +131,8 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     reply.code(dryRun ? 200 : 201);
     return { jobId: job, dryRun, status, sheet: parsed.sheetUsed, sheets: parsed.sheets,
       totalRows: outcome.total, okRows: outcome.ok, inmates: outcome.inmates,
-      located: outcome.located, errorRows: outcome.errors.length,
+      located: outcome.located, geocodeStreets, streetCandidates: outcome.streetCandidates,
+      streetApplied: outcome.streetApplied, streetUnresolved: outcome.streetUnresolved, errorRows: outcome.errors.length,
       errors: outcome.errors.slice(0, 100) };
   });
 

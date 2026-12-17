@@ -27,6 +27,7 @@ class _ImportSectionState extends State<ImportSection> {
   Json? _xmlResult;
   String? _error;
   bool _busy = false;
+  bool _geocodeStreets = true;
 
   Future<void> _pick() async {
     try {
@@ -72,7 +73,8 @@ class _ImportSectionState extends State<ImportSection> {
     if (!mounted) return;
     setState(() { _busy = true; _error = null; if (dryRun) _xmlResult = null; });
     try {
-      final r = await widget.repo.importReclusosXml(_xml!, group: _group, dryRun: dryRun, filename: _xmlFilename!);
+      final r = await widget.repo.importReclusosXml(_xml!, group: _group, dryRun: dryRun, filename: _xmlFilename!,
+          geocodeStreets: _geocodeStreets);
       if (mounted) setState(() => _xmlResult = r);
     } on ApiException catch (e) {
       if (mounted) setState(() { _xmlResult = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
@@ -118,8 +120,8 @@ class _ImportSectionState extends State<ImportSection> {
       const Text('Libro exportado por el registro penitenciario (hojas Hoja1 y '
           'BBDD_CON_DIRECCION). Reconoce NIDENTIDAD, nombres, apellidos, fecha de ingreso, '
           'unidad, provincia, municipio, consejo popular, CDR y dirección. Crea la ficha de '
-          'interno de cada persona y deja su ubicación por municipio; luego se precisa '
-          'arrastrando la ficha del kardex al mapa.'),
+          'interno de cada persona. Al buscar entre calles, el punto es aproximado y no identifica una vivienda; '
+          'si no se encuentra un tramo único, se conserva solo una ubicación municipal aproximada.'),
       const SizedBox(height: 12),
       Row(children: [
         OutlinedButton.icon(
@@ -140,6 +142,17 @@ class _ImportSectionState extends State<ImportSection> {
         ),
       ]),
       const SizedBox(height: 12),
+      CheckboxListTile(
+        key: const Key('xml-between-streets'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Buscar la calle entre sus dos entrecalles'),
+        subtitle: const Text('Máximo 200 filas por libro. Puede tardar varios minutos; '
+            'las coincidencias ambiguas o faltantes se avisan y no son viviendas verificadas.'),
+        value: _geocodeStreets,
+        onChanged: _busy ? null : (value) => setState(() {
+          _geocodeStreets = value ?? false; _xmlResult = null;
+        }),
+      ),
       Row(children: [
         OutlinedButton(
           key: const Key('validate-reclusos-xml'),
@@ -158,7 +171,11 @@ class _ImportSectionState extends State<ImportSection> {
         const SizedBox(height: 12),
         Text('${x['dryRun'] == true ? 'Validación' : 'Importación'}: ${x['status']} · '
             'hoja usada: ${x['sheet']} · ${x['totalRows']} filas · ${x['okRows']} válidas · '
-            '${x['inmates']} internos · ${x['located']} ubicadas por municipio · ${x['errorRows']} con avisos'),
+            '${x['inmates']} internos · ${x['located']} con ubicación · ${x['errorRows']} con avisos'),
+        if (x['geocodeStreets'] == true)
+          Text('Tramos encontrados: ${x['streetCandidates']} · '
+              'tramos guardados: ${x['streetApplied']} · sin tramo único: ${x['streetUnresolved']}. '
+              'Los puntos son aproximados, no viviendas verificadas.'),
         for (final e in xErrors.take(50))
           Text('Fila ${e['row']}: ${e['message'] ?? e['reason']}', style: const TextStyle(fontSize: 12)),
       ],

@@ -48,8 +48,9 @@ class ApiClient {
   Future<Json> deleteJson(String path) => _send('DELETE', uri(path));
 
   /// Envío de texto (CSV) con su propio Content-Type.
-  Future<Json> postText(String path, String text, String contentType, Map<String, Object?> query) =>
-      _send('POST', uri(path, query), rawBody: text, contentType: contentType);
+  Future<Json> postText(String path, String text, String contentType, Map<String, Object?> query,
+          {Duration? timeout}) =>
+      _send('POST', uri(path, query), rawBody: text, contentType: contentType, timeout: timeout);
 
   /// Descarga binaria (p. ej. la foto de una persona). null si no existe (404).
   Future<Uint8List?> getBytes(String path, [Map<String, Object?>? query]) async {
@@ -81,12 +82,14 @@ class ApiClient {
     Object? body,
     String? rawBody,
     String contentType = 'application/json',
+    Duration? timeout,
   }) async {
     final res = await _raw(
       method,
       url,
       body: rawBody ?? (body == null ? null : jsonEncode(body)),
       contentType: contentType,
+      timeout: timeout,
     );
     _throwIfError(res);
     if (res.bodyBytes.isEmpty) return <String, dynamic>{};
@@ -100,6 +103,7 @@ class ApiClient {
     String? body,
     List<int>? binaryBody,
     String contentType = 'application/json',
+    Duration? timeout,
   }) async {
     final req = http.Request(method, url)
       ..headers.addAll(authHeaders)
@@ -112,8 +116,8 @@ class ApiClient {
       req.body = body;
     }
     try {
-      final streamed = await _client.send(req).timeout(_timeout);
-      return await http.Response.fromStream(streamed).timeout(_timeout);
+      final streamed = await _client.send(req).timeout(timeout ?? _timeout);
+      return await http.Response.fromStream(streamed).timeout(timeout ?? _timeout);
     } on TimeoutException {
       throw const ApiException.offline('Tiempo de espera agotado');
     } on http.ClientException catch (e) {

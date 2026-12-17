@@ -13,13 +13,14 @@ void main() {
       expect(request.url.queryParameters['group'], 'B');
       expect(request.url.queryParameters['dryRun'], 'true');
       expect(request.url.queryParameters['filename'], 'fichero & pruebas.xml');
+      expect(request.url.queryParameters['geocodeStreets'], 'true');
       expect(request.body, '<xml/>');
       return http.Response(jsonEncode({'dryRun': true}), 200,
           headers: {'content-type': 'application/json'});
     };
     final repo = AdminRepository(fake.client());
     final result = await repo.importReclusosXml('<xml/>',
-      group: 'B', dryRun: true, filename: 'fichero & pruebas.xml');
+      group: 'B', dryRun: true, filename: 'fichero & pruebas.xml', geocodeStreets: true);
     expect(result['dryRun'], true);
   });
 }
