@@ -13,12 +13,12 @@ describe.skipIf(!integrationEnabled)('localización por calles con geometría si
     await h.db.query('DELETE FROM geo.road_segments WHERE municipality_id=$1', [muni]);
     await h.db.query(`INSERT INTO geo.road_segments(osm_id,municipality_id,name,layer,geom,source_code)
       SELECT id,$1,name,layer,ST_GeomFromText(wkt,4326),'admin_local' FROM (VALUES
-       (1,'Calle 4',0,'LINESTRING(-80 22.4,-79.99 22.4)'),
-       (2,'Calle 6',0,'LINESTRING(-79.998 22.399,-79.998 22.401)'),
-       (3,'Calle 8',0,'LINESTRING(-79.996 22.399,-79.996 22.401)'),
-       (4,'Puente',1,'LINESTRING(-79.995 22.399,-79.995 22.401)'),
-       (5,'Duplicada',0,'LINESTRING(-79.994 22.399,-79.994 22.401)'),
-       (6,'Duplicada',0,'LINESTRING(-79.992 22.399,-79.992 22.401)')
+       (1,'Calle 4',0,'LINESTRING(-80 22.4,-79.998 22.4,-79.996 22.4,-79.995 22.4,-79.994 22.4,-79.992 22.4,-79.99 22.4)'),
+       (2,'Calle 6',0,'LINESTRING(-79.998 22.399,-79.998 22.4,-79.998 22.401)'),
+       (3,'Calle 8',0,'LINESTRING(-79.996 22.399,-79.996 22.4,-79.996 22.401)'),
+       (4,'Puente',1,'LINESTRING(-79.995 22.399,-79.995 22.4,-79.995 22.401)'),
+       (5,'Duplicada',0,'LINESTRING(-79.994 22.399,-79.994 22.4,-79.994 22.401)'),
+       (6,'Duplicada',0,'LINESTRING(-79.992 22.399,-79.992 22.4,-79.992 22.401)')
       ) t(id,name,layer,wkt)`, [muni]);
   });
   afterAll(async () => { if (h) { await h.db.query('DELETE FROM geo.road_segments WHERE municipality_id=$1',[muni]); await teardown(h); } });

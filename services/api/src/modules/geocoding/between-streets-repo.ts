@@ -21,13 +21,19 @@ export async function locateBetweenStreets(db: Db, raw: string, municipalityId: 
      ), lines AS (
        SELECT layer, (ST_Dump(ST_CollectionExtract(g,2))).geom AS g FROM main_parts
      ), one AS (
-       SELECT l.layer, l.g AS line, (ST_Dump(ST_CollectionExtract(ST_Intersection(l.g, r.geom),1))).geom AS p
+       SELECT l.layer, l.g AS line, pt.geom AS p
          FROM lines l JOIN geo.road_segments r ON r.municipality_id=$1 AND coalesce(r.layer,0)=l.layer
           AND r.name_norm=ANY($3::text[]) AND ST_Intersects(l.g,r.geom)
+        CROSS JOIN LATERAL ST_Dump(ST_CollectionExtract(ST_Intersection(l.g, r.geom),1)) pt
+        WHERE EXISTS (SELECT 1 FROM ST_DumpPoints(l.g) lp JOIN ST_DumpPoints(r.geom) rp
+          ON ST_Equals(lp.geom, rp.geom) WHERE ST_Equals(pt.geom,lp.geom))
      ), two AS (
-       SELECT l.layer, l.g AS line, (ST_Dump(ST_CollectionExtract(ST_Intersection(l.g, r.geom),1))).geom AS p
+       SELECT l.layer, l.g AS line, pt.geom AS p
          FROM lines l JOIN geo.road_segments r ON r.municipality_id=$1 AND coalesce(r.layer,0)=l.layer
           AND r.name_norm=ANY($4::text[]) AND ST_Intersects(l.g,r.geom)
+        CROSS JOIN LATERAL ST_Dump(ST_CollectionExtract(ST_Intersection(l.g, r.geom),1)) pt
+        WHERE EXISTS (SELECT 1 FROM ST_DumpPoints(l.g) lp JOIN ST_DumpPoints(r.geom) rp
+          ON ST_Equals(lp.geom, rp.geom) WHERE ST_Equals(pt.geom,lp.geom))
      ), candidates AS (
        SELECT DISTINCT ST_AsEWKB(ST_SnapToGrid(a.line,0.0000001)) AS linekey,
               ST_AsEWKB(ST_SnapToGrid(a.p,0.0000001)) AS akey,
@@ -37,10 +43,12 @@ export async function locateBetweenStreets(db: Db, raw: string, municipalityId: 
                 GREATEST(ST_LineLocatePoint(a.line,a.p),ST_LineLocatePoint(a.line,b.p)))::geography) AS distance
          FROM one a JOIN two b ON a.layer=b.layer AND ST_Equals(a.line,b.line)
         WHERE NOT ST_Equals(a.p,b.p)
-     ), plausible AS (SELECT * FROM candidates WHERE distance BETWEEN 5 AND 1500)
-     SELECT count(*)::int AS n, CASE WHEN count(*)=1 THEN min(ST_X(mid)) END AS lon,
-            CASE WHEN count(*)=1 THEN min(ST_Y(mid)) END AS lat,
-            CASE WHEN count(*)=1 THEN min(distance) END AS distance FROM plausible`,
+     ), count_all AS (SELECT count(*)::int AS n FROM candidates)
+     SELECT CASE WHEN c.n > 1 THEN c.n ELSE count(p.*)::int END AS n,
+            CASE WHEN c.n=1 THEN min(ST_X(p.mid)) END AS lon,
+            CASE WHEN c.n=1 THEN min(ST_Y(p.mid)) END AS lat,
+            CASE WHEN c.n=1 THEN min(p.distance) END AS distance
+       FROM count_all c LEFT JOIN candidates p ON p.distance BETWEEN 5 AND 1500 GROUP BY c.n`,
     [municipalityId, roadNameVariants(address.street), roadNameVariants(address.crossStreet1), roadNameVariants(address.crossStreet2)],
   );
   const r = rows[0];
