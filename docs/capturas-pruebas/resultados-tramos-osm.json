@@ -1,0 +1,38 @@
+{
+  "fuente": "© OpenStreetMap contributors · ODbL-1.0",
+  "prueba_1200": {
+    "ejecucion": "https://github.com/StudioLexair/lexair-geo/actions/runs/50138387218",
+    "found": 1190,
+    "not_found": 3,
+    "ambiguous": 7,
+    "invalid": 0,
+    "wrong": 0,
+    "casos": 1200
+  },
+  "xml_originales": {
+    "ejecucion": "https://github.com/StudioLexair/lexair-geo/actions/runs/50142253816",
+    "filas": 121,
+    "found": 0,
+    "not_found": 116,
+    "ambiguous": 0,
+    "invalid": 3,
+    "missing_municipality": 2
+  },
+  "xml_copias_tramos_publicos": {
+    "filas": 121,
+    "found": 119,
+    "not_found": 0,
+    "ambiguous": 2,
+    "invalid": 0,
+    "wrong": 0
+  },
+  "importacion_copias": {
+    "rows": 121,
+    "streetCandidates": 119,
+    "streetApplied": 119,
+    "streetUnresolved": 2,
+    "mapPoints": 121,
+    "wrong": 0
+  },
+  "captura_windows": "https://github.com/StudioLexair/lexair-geo/actions/runs/50145427021"
+}
