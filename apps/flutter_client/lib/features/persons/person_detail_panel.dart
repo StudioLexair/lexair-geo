@@ -194,7 +194,7 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: const Text('Editar'),
-                onPressed: () async {
+                onPressed: _acting ? null : () async {
                   final r = await showPersonFormDialog(context, p);
                   if (r != null && ws.selected?.id == r.id) ws.replaceSelected(r);
                 },
@@ -204,7 +204,7 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
                 key: const Key('set-location'),
                 icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
                 label: Text(loc == null ? 'Asignar ubicación' : 'Cambiar ubicación'),
-                onPressed: () async {
+                onPressed: _acting ? null : () async {
                   final r = await showLocationDialog(context, p, ws);
                   if (r != null && ws.selected?.id == r.id) ws.replaceSelected(r);
                 },
@@ -214,7 +214,7 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
                 key: const Key('move-pin-on-map'),
                 icon: const Icon(Icons.open_with, size: 18),
                 label: const Text('Mover el pin en el mapa'),
-                onPressed: () {
+                onPressed: _acting ? null : () {
                   ws.centerOn(loc!.point!, 17);
                   ws.focusSelectedPin();
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
