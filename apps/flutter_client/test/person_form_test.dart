@@ -72,6 +72,7 @@ void main() {
       ..user = const UserProfile(
         id: 'u-1', username: 'superadmin', displayName: 'Superadministrador',
         role: 'superadmin', mustChangePassword: false,
+        groupTerms: GroupTerms(singular: 'Equipo', plural: 'Equipos'),
         permissions: {'persons.read', 'persons.write', 'groups.manage', 'groups.a.read', 'groups.b.read'},
         groups: [
           GroupInfo(code: 'A', name: 'Grupo A', colorHex: '#1565C0'),
@@ -108,6 +109,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('pf-new-group-name')), findsOneWidget);
+    expect(find.text('Equipos:'), findsOneWidget);
+    expect(find.text('Equipo A'), findsOneWidget);
     expect(find.byKey(const Key('pf-group-ESTUDIANTES')), findsOneWidget,
         reason: 'los grupos con nombre ya existentes salen como chips');
     expect(find.text('Estudiantes'), findsWidgets);
