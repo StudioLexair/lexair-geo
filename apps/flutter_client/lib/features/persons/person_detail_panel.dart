@@ -24,17 +24,37 @@ import 'verification_queue_panel.dart';
 /// datos personales en campos claros (nombres, apellidos, código,
 /// teléfono…), ubicación con su procedencia y precisión —la dirección se
 /// actualiza sola al mover el pin— y acciones permitidas.
-class PersonDetailPanel extends StatelessWidget {
+class PersonDetailPanel extends StatefulWidget {
   const PersonDetailPanel({super.key});
+
+  @override
+  State<PersonDetailPanel> createState() => _PersonDetailPanelState();
+}
+
+class _PersonDetailPanelState extends State<PersonDetailPanel> {
+  String _section = 'all';
+  String? _shownPersonId;
+  bool _acting = false;
 
   Future<void> _act(BuildContext context, Future<Person> Function() f, String ok) async {
     final ws = context.read<WorkspaceController>();
     final messenger = ScaffoldMessenger.of(context);
+    if (_acting) return;
+    setState(() => _acting = true);
     try {
-      ws.replaceSelected(await f());
-      messenger.showSnackBar(SnackBar(content: Text(ok)));
+      final updated = await f();
+      if (!mounted) return;
+      final samePerson = ws.selected?.id == updated.id;
+      if (samePerson) ws.replaceSelected(updated);
+      messenger.showSnackBar(SnackBar(content: Text(samePerson
+          ? ok : 'La ficha se actualizó, pero ahora está consultando otra persona.')));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
+    } catch (_) {
+      if (mounted) messenger.showSnackBar(const SnackBar(
+          content: Text('No se pudo confirmar la operación. Revise la ficha antes de reintentar.')));
+    } finally {
+      if (mounted) setState(() => _acting = false);
     }
   }
 
@@ -43,6 +63,11 @@ class PersonDetailPanel extends StatelessWidget {
     final ws = context.watch<WorkspaceController>();
     final user = context.watch<AuthController>().user;
     final p = ws.selected!;
+    // Si cambia la ficha, no conservar un filtro visual de la persona anterior.
+    if (_shownPersonId != p.id) {
+      _shownPersonId = p.id;
+      _section = 'all';
+    }
     final loc = p.location;
     final can = user?.can ?? (_) => false;
     final groupNames = <String, String>{
@@ -56,12 +81,42 @@ class PersonDetailPanel extends StatelessWidget {
             loc.addressGranularity == 'unknown' ||
             loc.precisionLevel == 'general_area' ||
             loc.precisionLevel == 'unverified');
+    final streetApprox = loc != null && loc.addressGranularity == 'street' &&
+        loc.precisionLevel == 'approximate';
+    final canAct = can('persons.write') || can('locations.write') || can('locations.verify');
+    final hasRelated = can('audit.read') && can('persons.read') || can('passes.read') ||
+        (loc != null && (can('personnel.read') || can('proximity.query')));
+    final showPersonal = _section == 'all' || _section == 'personal';
+    final showLocation = _section == 'all' || _section == 'location';
+    final showActions = _section == 'all' || _section == 'actions';
+    final showRelated = _section == 'all' || _section == 'related';
     return ListView(
+      key: const Key('person-detail-scroll'),
       padding: const EdgeInsets.all(12),
       children: [
         _header(context, ws, p, groupNames, canEditPhoto: can('persons.write')),
         const SizedBox(height: 12),
         _SectionCard(
+          key: const Key('detail-navigation'),
+          icon: Icons.view_agenda_outlined,
+          title: 'Secciones de la ficha',
+          child: Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final entry in <(String, String)>[
+              ('all', 'Todo'), ('personal', 'Datos'), ('location', 'Ubicación'),
+              if (canAct) ('actions', 'Acciones'),
+              if (hasRelated) ('related', 'Relaciones e historial'),
+            ])
+              ChoiceChip(
+                key: Key('detail-tab-${entry.$1}'), label: Text(entry.$2),
+                selected: _section == entry.$1,
+                onSelected: (_) => setState(() => _section = entry.$1),
+              ),
+          ]),
+        ),
+        if (showPersonal) ...[
+        const SizedBox(height: 12),
+        _SectionCard(
+          key: const Key('detail-personal-section'),
           icon: Icons.badge_outlined,
           title: 'Datos personales',
           child: Column(children: [
@@ -85,7 +140,7 @@ class PersonDetailPanel extends StatelessWidget {
               _Field(key: const Key('detail-code'), icon: Icons.qr_code_2_outlined,
                   label: 'Código', value: p.code),
               _Field(key: const Key('detail-phone'), icon: Icons.call_outlined,
-                  label: 'Teléfono', value: p.phone ?? ''),
+                  label: 'Teléfono', value: can('locations.exact.read') ? (p.phone ?? '') : 'No disponible para su cuenta'),
               if (p.cdr != null && p.cdr!.isNotEmpty)
                 _Field(icon: Icons.location_city_outlined, label: 'CDR', value: p.cdr!),
               if (p.defenseZone != null && p.defenseZone!.isNotEmpty)
@@ -102,36 +157,34 @@ class PersonDetailPanel extends StatelessWidget {
             ],
           ]),
         ),
+        ],
+        if (showLocation) ...[
         const SizedBox(height: 12),
         _SectionCard(
+          key: const Key('detail-location-section'),
           icon: Icons.place_outlined,
           title: 'Ubicación',
           child: _locationContent(context, ws, p),
         ),
-        if (approxLocation && can('locations.write')) ...[
+        if (streetApprox && ws.pinDragPreview == null) ...[
           const SizedBox(height: 12),
-          Container(
-            key: const Key('approx-location-warning'),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: LexairColors.warn),
-            ),
-            child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.place_outlined, size: 18, color: LexairColors.warn),
-              SizedBox(width: 8),
-              Expanded(child: Text(
-                  'Esta dirección solo se conoce por municipio/localidad: el pin NO es la vivienda '
-                  '(por eso varias personas pueden salir agrupadas en el mismo punto). '
-                  'Arrastre el pin naranja en el mapa hasta la vivienda exacta; la dirección de la '
-                  'ficha se irá actualizando al moverlo y al soltarlo quedará guardada ahí.',
-                  style: TextStyle(fontSize: 12))),
-            ]),
+          const _LocationNotice(
+            key: Key('street-location-warning'),
+            message: 'Ubicación aproximada sobre un tramo de calle. No confirma una vivienda ni un número; revise la referencia antes de usarla.',
           ),
         ],
+        if (approxLocation && ws.pinDragPreview == null) ...[
+          const SizedBox(height: 12),
+          const _LocationNotice(
+            key: Key('approx-location-warning'),
+            message: 'Ubicación general o sin precisión confirmada. El pin no identifica necesariamente la vivienda; verifique la ubicación antes de usarla.',
+          ),
+        ],
+        ],
+        if (showActions && canAct) ...[
         const SizedBox(height: 12),
         _SectionCard(
+          key: const Key('detail-actions-section'),
           icon: Icons.tune_outlined,
           title: 'Acciones',
           child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -141,7 +194,7 @@ class PersonDetailPanel extends StatelessWidget {
                 label: const Text('Editar'),
                 onPressed: () async {
                   final r = await showPersonFormDialog(context, p);
-                  if (r != null) ws.replaceSelected(r);
+                  if (r != null && ws.selected?.id == r.id) ws.replaceSelected(r);
                 },
               ),
             if (can('locations.write'))
@@ -151,7 +204,7 @@ class PersonDetailPanel extends StatelessWidget {
                 label: Text(loc == null ? 'Asignar ubicación' : 'Cambiar ubicación'),
                 onPressed: () async {
                   final r = await showLocationDialog(context, p, ws);
-                  if (r != null) ws.replaceSelected(r);
+                  if (r != null && ws.selected?.id == r.id) ws.replaceSelected(r);
                 },
               ),
             if (can('locations.write') && loc?.point != null)
@@ -163,9 +216,9 @@ class PersonDetailPanel extends StatelessWidget {
                   ws.centerOn(loc!.point!, 17);
                   ws.focusSelectedPin();
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Arrastre el pin naranja hasta la vivienda exacta o muévalo con '
-                        'las flechas (Mayús 10 m, Ctrl 25 m): la dirección se actualizará al '
-                        'moverlo, Enter guarda y Esc cancela.'),
+                    content: Text('Arrastre el pin al punto que haya comprobado o muévalo con '
+                        'las flechas (Mayús 10 m, Ctrl 25 m). La dirección cercana es una '
+                        'sugerencia aproximada; Enter guarda y Esc cancela.'),
                   ));
                 },
               ),
@@ -192,25 +245,40 @@ class PersonDetailPanel extends StatelessWidget {
               ),
             if (can('persons.write'))
               TextButton(
-                onPressed: () => _act(context, () => ws.persons.setActive(p.id, !p.isActive),
-                    p.isActive ? 'Persona desactivada' : 'Persona reactivada'),
+                key: const Key('detail-toggle-active'),
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+                    title: Text(p.isActive ? 'Desactivar ficha' : 'Reactivar ficha'),
+                    content: Text('${p.fullName} · ${p.code}\nLa ficha no se elimina. ¿Desea continuar?'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+                      FilledButton(key: const Key('detail-confirm-active'),
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        child: Text(p.isActive ? 'Desactivar' : 'Reactivar')),
+                    ],
+                  ));
+                  if (confirmed != true || !context.mounted || ws.selected?.id != p.id) return;
+                  await _act(context, () => ws.persons.setActive(p.id, !p.isActive),
+                      p.isActive ? 'Persona desactivada' : 'Persona reactivada');
+                },
                 child: Text(p.isActive ? 'Desactivar' : 'Reactivar'),
               ),
           ]),
         ),
-        if (can('audit.read') && can('persons.read')) ...[
+        ],
+        if (showRelated && can('audit.read') && can('persons.read')) ...[
           const SizedBox(height: 12),
           PersonHistoryPanel(key: ValueKey('history-${p.id}'), personId: p.id, repo: ws.persons),
         ],
-        if (can('passes.read')) ...[
+        if (showRelated && can('passes.read')) ...[
           const SizedBox(height: 12),
           _Surface(child: PassesSection(key: ValueKey(p.id), person: p)),
         ],
-        if (can('personnel.read') && loc != null) ...[
+        if (showRelated && can('personnel.read') && loc != null) ...[
           const SizedBox(height: 12),
           _Surface(child: NearbyPersonnelSection(key: ValueKey(p.id), person: p)),
         ],
-        if (can('proximity.query') && loc != null) ...[
+        if (showRelated && can('proximity.query') && loc != null) ...[
           const SizedBox(height: 12),
           _Surface(child: ProximitySection(key: ValueKey(p.id))),
         ],
@@ -297,8 +365,10 @@ class PersonDetailPanel extends StatelessWidget {
     }
     final l = loc!;
     final precisionColor = Labels.precisionColor(l.precisionLevel);
-    final address = l.addressText ??
-        [l.locality, l.municipality].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+    final address = !l.exact
+        ? 'Dirección detallada no disponible para su cuenta'
+        : l.addressText ??
+            [l.locality, l.municipality].whereType<String>().where((s) => s.isNotEmpty).join(', ');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 6, runSpacing: 6, children: [
         _StatusChip(
@@ -610,9 +680,28 @@ class _PhotoAvatarState extends State<_PhotoAvatar> {
   }
 }
 
+/// Aviso textual: el color no es la única forma de distinguir precisión.
+class _LocationNotice extends StatelessWidget {
+  const _LocationNotice({super.key, required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF3E0), borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: LexairColors.warn),
+    ),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(Icons.info_outline, size: 18, color: LexairColors.warn),
+      const SizedBox(width: 8), Expanded(child: Text(message, style: const TextStyle(fontSize: 12))),
+    ]),
+  );
+}
+
 /// Tarjeta de sección de la ficha (fondo blanco, borde suave, título icono).
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.icon, required this.title, required this.child});
+  const _SectionCard({super.key, required this.icon, required this.title, required this.child});
   final IconData icon;
   final String title;
   final Widget child;

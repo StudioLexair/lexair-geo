@@ -266,7 +266,7 @@ void main() {
         displayName: 'Operador Ficticio',
         role: 'operator',
         mustChangePassword: false,
-        permissions: {'persons.read', 'persons.write', 'locations.write'},
+        permissions: {'persons.read', 'persons.write', 'locations.write', 'locations.exact.read'},
         groups: [GroupInfo(code: 'B', name: 'Grupo B', colorHex: '#C62828')],
       );
     final ws = _controller(fake);
@@ -348,7 +348,7 @@ void main() {
         displayName: 'Operador Ficticio',
         role: 'operator',
         mustChangePassword: false,
-        permissions: {'persons.read', 'persons.write', 'locations.write'},
+        permissions: {'persons.read', 'persons.write', 'locations.write', 'locations.exact.read'},
         groups: [GroupInfo(code: 'B', name: 'Grupo B', colorHex: '#C62828')],
       );
     final ws = _controller(fake);
