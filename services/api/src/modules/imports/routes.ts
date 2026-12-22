@@ -136,24 +136,35 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       errors: outcome.errors.slice(0, 100) };
   });
 
-  app.get('/imports', { preHandler: guard('imports.run') }, async () => {
+  // Los ficheros y errores pueden contener datos personales. Cada usuario
+  // consulta únicamente sus propios trabajos en grupos que aún puede ver.
+  // Si pierde acceso a un grupo, tampoco puede recuperar trabajos anteriores.
+  app.get('/imports', { preHandler: guard('imports.run') }, async (req) => {
+    const user = requireUser(req);
+    const groupIds = allowedGroups(ctx, user);
+    const codes = ctx.groups.filter((g) => groupIds.includes(g.id)).map((g) => g.code);
     const { rows } = await ctx.db.query(
       `SELECT j.id, j.kind, j.filename, j.target_group AS "targetGroup", j.status, j.dry_run AS "dryRun",
               j.total_rows AS "totalRows", j.ok_rows AS "okRows", j.error_rows AS "errorRows",
               j.created_at AS "createdAt", j.finished_at AS "finishedAt", u.username AS "createdBy"
          FROM directory.import_jobs j LEFT JOIN identity.users u ON u.id = j.created_by
-        ORDER BY j.created_at DESC LIMIT 200`,
+        WHERE j.created_by = $1 AND j.target_group = ANY($2::text[])
+        ORDER BY j.created_at DESC LIMIT 200`, [user.id, codes],
     );
     return { items: rows };
   });
 
   app.get('/imports/:id', { preHandler: guard('imports.run') }, async (req) => {
+    const user = requireUser(req);
+    const groupIds = allowedGroups(ctx, user);
+    const codes = ctx.groups.filter((g) => groupIds.includes(g.id)).map((g) => g.code);
     const { id } = IdParams.parse(req.params);
     const { rows } = await ctx.db.query(
       `SELECT id, kind, filename, target_group AS "targetGroup", status, dry_run AS "dryRun",
               total_rows AS "totalRows", ok_rows AS "okRows", error_rows AS "errorRows", errors,
               created_at AS "createdAt"
-         FROM directory.import_jobs WHERE id = $1`, [id],
+         FROM directory.import_jobs WHERE id = $1 AND created_by = $2 AND target_group = ANY($3::text[])`,
+      [id, user.id, codes],
     );
     if (!rows[0]) throw notFound('Importación no encontrada');
     return rows[0];

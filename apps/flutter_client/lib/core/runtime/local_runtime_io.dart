@@ -431,7 +431,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
         ['api/dist/index.js'],
         workingDirectory: plan.baseDir,
         environment: {...env, 'DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
-            'NODE_ENV': 'production', 'PORT': '$puertoApi',
+            'NODE_ENV': 'production', 'HOST': '127.0.0.1', 'PORT': '$puertoApi',
             'MAP_MANIFEST_PATH': '$mapaDir\\manifest.json',
             'TILE_SERVICE_URL': 'http://127.0.0.1:$puertoMapa'},
         mode: ProcessStartMode.detached,

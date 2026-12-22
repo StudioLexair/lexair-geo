@@ -38,6 +38,24 @@ describe.skipIf(!integrationEnabled)('importaciones, administración y salud', (
     expect(job.json().errors).toHaveLength(3);
   });
 
+  it('protege los trabajos y sus errores frente a otros usuarios', async () => {
+    const a = await importCsv(h.tokens.admin!, 'group=A&dryRun=true&filename=solo-admin.csv');
+    const b = await importCsv(h.tokens.superadmin!, 'group=B&dryRun=true&filename=solo-super.csv');
+    expect(a.statusCode).toBe(200);
+    expect(b.statusCode).toBe(200);
+    const adminId = a.json().jobId as string;
+    const superId = b.json().jobId as string;
+    const get = (token: string, id: string) => h.app.inject({ method: 'GET',
+      url: `/api/v1/imports/${id}`, headers: auth(token) });
+    expect((await get(h.tokens.admin!, adminId)).statusCode).toBe(200);
+    expect((await get(h.tokens.superadmin!, adminId)).statusCode).toBe(404);
+    expect((await get(h.tokens.admin!, superId)).statusCode).toBe(404);
+    const list = await h.app.inject({ method: 'GET', url: '/api/v1/imports', headers: auth(h.tokens.admin!) });
+    const ids = list.json().items.map((job: { id: string }) => job.id);
+    expect(ids).toContain(adminId);
+    expect(ids).not.toContain(superId);
+  });
+
   it('reimportar a otro grupo añade membresía sin duplicar identidad', async () => {
     const res = await importCsv(h.tokens.admin!, 'group=B&dryRun=false',
       'code,given_names,family_names,data_source\nIMP-001,Ficticia,Importada Uno,import pruebas');

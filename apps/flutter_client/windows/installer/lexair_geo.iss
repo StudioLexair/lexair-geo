@@ -416,11 +416,12 @@ begin
     if DirExists(Datos) and not WizardSilent then begin
       Msg := 'Se han encontrado datos de VIGÍA en este equipo.' #13#10#13#10 +
         '¿Desea CONSERVAR la base de datos, las fichas y las ubicaciones?' #13#10#13#10 +
-        'Sí: conservar. No: solicitar borrar la base y empezar de cero.';
+        'Sí: conservar. No: solicitar borrar la base de este usuario y empezar de cero.' #13#10#13#10 +
+        'Antes de continuar, haga una copia independiente. La configuración, los registros y las copias externas pueden permanecer aunque se borre la base.';
       if MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then begin
         Msg := '¿Eliminar PERMANENTEMENTE la base de datos de este usuario?' #13#10#13#10 +
           'Se perderán las fichas, cuentas y ubicaciones guardadas en ella. ' +
-          'Esta acción no se puede deshacer. Haga primero una copia de seguridad.';
+          'Esta acción no se puede deshacer. No elimina necesariamente la configuración, los registros ni las copias externas. Haga primero una copia independiente.';
         Borrar := MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
         if not Borrar then begin
           Result := False;

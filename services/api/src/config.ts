@@ -6,7 +6,9 @@ import { z } from 'zod';
  */
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
-  HOST: z.string().default('0.0.0.0'),
+  // Por defecto el API solo atiende desde este equipo. La exposición a red
+  // requiere configuración explícita y protección externa; no proporciona TLS.
+  HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().min(10),
   DB_POOL_MAX: z.coerce.number().int().min(2).max(40).default(12),
