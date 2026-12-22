@@ -636,3 +636,23 @@ hay release nueva. El bloque del usuario no está terminado. Ver también
   terminar historial, acciones masivas y diseño de fusión con recuperación.
   No publicar sin autorización y pruebas de distribución; seguridad/red y
   respaldo integral también siguen pendientes.
+
+### Denominación visual configurable de grupos (continuación, sin publicar)
+
+Rama `feat/personas-grupos-089`. `7b08976` agrega nombres singulares/plurales
+editables para `settings.manage`, almacenados juntos y auditados en
+`ui.group_terms`, y distribuidos en `/auth/me`. Se adaptaron etiquetas de las
+pantallas principales; nombres particulares y códigos de grupos permanecen.
+Otros clientes necesitan refrescar perfil o iniciar sesión nuevamente; la caché
+servidor en otros procesos puede tardar 30 s. No se cambian permisos ni
+membresías; pruebas PostGIS con ficha ficticia `51124882222` success en
+`126159d`. La CI `51125940297` success en `9fbebde` prueba también el
+formulario con Equipo/Equipos. Windows `51123374528` success en `7b08976`,
+cuya aplicación es idéntica a los dos commits posteriores de pruebas solamente.
+La primera CI `51122595696` falló dos reglas de estilo Dart y se corrigió.
+
+Quedan posibles textos del servidor y documentación que dicen «grupo», además
+de concordancias gramaticales, prueba de múltiples clientes y revisión visual
+completa. Sin release ni instalación en el equipo del usuario. Esta mejora no
+termina la fusión, el historial integral, las acciones masivas ni los problemas
+de seguridad previos. Véase `docs/PERSONAS_GRUPOS_PLAN.md`.

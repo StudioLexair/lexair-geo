@@ -39,3 +39,30 @@ equipo del usuario.
 - Probar la interacción y el API con datos sintéticos en GitHub Actions;
   documentar también resultados fallidos y la versión exacta. No publicar una
   release hasta autorización expresa y validación.
+
+## Denominación configurable · avance
+
+En `7b08976` administración permite cambiar dos etiquetas de interfaz
+(singular y plural, p. ej. Equipo/Equipos), con permiso `settings.manage`.
+Se guardan juntas como `ui.group_terms`, auditadas; el perfil `/auth/me` las
+entrega a usuarios autenticados. Los valores predeterminados son Grupo/Grupos.
+Los nombres concretos personalizados de A, B y otros se conservan. Solo los
+nombres de origen exactamente iguales a los predeterminados «Grupo A/B» se
+presentan usando la nueva denominación. La etiqueta no modifica las claves
+internas, permisos ni membresías. Los demás clientes la reciben al refrescar
+el perfil o volver a iniciar sesión; hay caché de ajustes de hasta 30 segundos
+en cada proceso API. No se ha probado propagación en red real ni actualización
+instantánea de múltiples clientes.
+
+Se adaptaron los principales rótulos de grupos en administración, alta y
+búsqueda de personas, ficha, mapa, importación/exportación, kárdex, vistas y
+comparación/historial. Los mensajes del servidor, documentación, registros,
+formatos exportados y textos de seguridad pueden seguir diciendo «grupo»;
+no se ha revisado cada pantalla visualmente ni tratado concordancia gramatical
+para todos los nombres. En el perfil ausente/servidor antiguo se usa Grupo.
+Pruebas: CI `51123365811` y Windows `51123374528` success sobre `7b08976`;
+integración `51124882222` success sobre `126159d` (solo añade prueba de
+membresías); CI `51125940297` success sobre `9fbebde` (solo añade prueba de
+formulario). La compilación Windows no demuestra interacción visual completa ni
+uso en el equipo del usuario. CI `51122595696` falló análisis por dos avisos
+de llaves, corregidos en `7b08976`.
