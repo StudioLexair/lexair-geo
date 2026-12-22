@@ -172,7 +172,7 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
           const SizedBox(height: 12),
           const _LocationNotice(
             key: Key('street-location-warning'),
-            message: 'Ubicación aproximada sobre un tramo de calle. No confirma una vivienda ni un número; revise la referencia antes de usarla.',
+            message: 'Ubicación aproximada sobre una calle o tramo. No confirma una vivienda ni un número; revise la referencia antes de usarla.',
           ),
         ],
         if (approxLocation && ws.pinDragPreview == null) ...[
@@ -228,16 +228,16 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.verified_outlined, size: 18),
                 label: const Text('Verificar'),
-                onPressed: () => _act(context, () => ws.persons.verifyLocation(p.id), 'Ubicación verificada'),
+                onPressed: _acting ? null : () => _act(context, () => ws.persons.verifyLocation(p.id), 'Ubicación verificada'),
               ),
             if (can('locations.verify') && loc != null && loc.validationStatus != 'rejected')
               TextButton.icon(
                 key: const Key('detail-reject-location'),
                 icon: const Icon(Icons.cancel_outlined, size: 18),
                 label: const Text('Rechazar'),
-                onPressed: () async {
+                onPressed: _acting ? null : () async {
                   final reason = await showVerificationRejectReasonDialog(context);
-                  if (reason == null || !context.mounted) return;
+                  if (reason == null || !context.mounted || ws.selected?.id != p.id) return;
                   await _act(
                       context,
                       () => ws.persons
@@ -248,7 +248,7 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
             if (can('persons.write'))
               TextButton(
                 key: const Key('detail-toggle-active'),
-                onPressed: () async {
+                onPressed: _acting ? null : () async {
                   final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
                     title: Text(p.isActive ? 'Desactivar ficha' : 'Reactivar ficha'),
                     content: Text('${p.fullName} · ${p.code}\nLa ficha no se elimina. ¿Desea continuar?'),
@@ -722,7 +722,7 @@ class _SectionCard extends StatelessWidget {
         Row(children: [
           Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 6),
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleSmall)),
         ]),
         const SizedBox(height: 10),
         child,

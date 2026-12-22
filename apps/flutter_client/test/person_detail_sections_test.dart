@@ -68,9 +68,13 @@ void main() {
     expect(find.byKey(const Key('detail-location-section')), findsOneWidget);
     expect(find.text('Dirección detallada no disponible para su cuenta'), findsOneWidget);
     expect(find.text('calle privada ficticia'), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const Key('street-location-warning')), 250,
+      scrollable: find.descendant(of: find.byKey(const Key('person-detail-scroll')), matching: find.byType(Scrollable)));
     expect(find.byKey(const Key('street-location-warning')), findsOneWidget);
     expect(find.textContaining('No confirma una vivienda'), findsOneWidget);
     ws.replaceSelected(Person.fromJson(person('p2')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const Key('person-detail-scroll')), const Offset(0, 1500));
     await tester.pumpAndSettle();
     expect(tester.widget<ChoiceChip>(find.byKey(const Key('detail-tab-all'))).selected, isTrue);
   });
