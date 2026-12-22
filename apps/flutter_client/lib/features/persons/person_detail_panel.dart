@@ -15,6 +15,7 @@ import '../personnel/nearby_personnel_section.dart';
 import 'location_dialog.dart';
 import 'person.dart';
 import 'person_form_dialog.dart';
+import 'person_history_panel.dart';
 import 'photo_cache.dart';
 import 'proximity_section.dart';
 import 'verification_queue_panel.dart';
@@ -195,6 +196,10 @@ class PersonDetailPanel extends StatelessWidget {
               ),
           ]),
         ),
+        if (can('audit.read') && can('persons.read')) ...[
+          const SizedBox(height: 12),
+          PersonHistoryPanel(key: ValueKey('history-${p.id}'), personId: p.id, repo: ws.persons),
+        ],
         if (can('passes.read')) ...[
           const SizedBox(height: 12),
           _Surface(child: PassesSection(key: ValueKey(p.id), person: p)),

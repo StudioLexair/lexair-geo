@@ -83,6 +83,9 @@ class PersonsRepository {
         .cast<Map<String, dynamic>>().map(PersonSuggestion.fromJson).toList();
   }
 
+  /// Historial limitado a metadatos de auditoría; no contiene valores anteriores.
+  Future<Map<String, dynamic>> history(String personId) => _api.getJson('/persons/$personId/history');
+
   Future<Person> get(String id) async => Person.fromJson(await _api.getJson('/persons/$id'));
 
   Future<Person> create(Map<String, dynamic> body) async =>

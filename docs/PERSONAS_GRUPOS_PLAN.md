@@ -14,6 +14,11 @@ si falta `persons.read`, se pide confirmar que no se pudo revisar. Si falla
 la consulta, no guarda. Ante un cambio de nombre durante la revisión se pide
 repetirla. Las escrituras siguen autorizándose en el servidor.
 
+Se incorpora una consulta de historial limitada a eventos existentes de la
+ficha, reservada a quienes tienen `persons.read`, `audit.read` y visibilidad de
+la persona. Muestra acción, usuario, fecha y nombres de campos de algunas
+ediciones; no muestra valores anteriores, ubicaciones ni historial completo.
+
 La fusión continúa desactivada. Los nombres visibles de grupos y mensajes de
 error de creación ya existían, pero falta verificar el problema concreto en el
 equipo del usuario.
@@ -24,8 +29,8 @@ equipo del usuario.
   identificadores, permisos o membresías; contempla estado de sesión y caché.
 - Verificar creación y renombrado en Windows real con roles diferentes.
 - Ficha más clara, evitando exponer campos fuera de permisos.
-- Historial por ficha: solo datos autorizados, distinguir auditoría existente
-  que registra nombres de campos de un historial de valores; no inventar datos.
+- Historial por ficha: verificar el bloque de metadatos y estudiar, por separado,
+  qué eventos faltan y cómo conservar valores anteriores sin revelar datos.
 - Acciones masivas: vista previa, permisos por ficha, concurrencia, confirmación,
   resultados, límites y auditoría antes de permitir escritura.
 - Fusión: vista previa, permisos, conflictos, bloqueo de concurrencia,

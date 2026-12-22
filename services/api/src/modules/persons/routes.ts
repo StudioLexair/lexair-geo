@@ -1,24 +1,22 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
 import { createHash } from 'node:crypto';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { normalizeText } from '../../lib/text.js';
 import { buildPage } from '../../lib/pagination.js';
-import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
+import { allowedGroups, guard, requireUser } from '../../plugins/auth.js';
 import type { AppContext, GroupCode } from '../../types.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { upsertLocation } from '../locations/location-service.js';
+import { personHistoryRoutes } from './history.js';
 import { toPersonDto } from './dto.js';
-import { COUNT_CAP, findPersonById, searchPersons, setMemberships, type Visibility } from './repo.js';
+import { COUNT_CAP, findPersonById, searchPersons, setMemberships } from './repo.js';
+import { visibilityFor } from './visibility.js';
+export { visibilityFor } from './visibility.js';
 import { CreatePersonBody, SearchPersonsQuery, SetGroupsBody, UpdatePersonBody } from './schemas.js';
 
 const IdParams = z.object({ id: z.uuid() });
-
-export function visibilityFor(ctx: AppContext, req: FastifyRequest, groups?: GroupCode[]): Visibility {
-  const user = requireUser(req);
-  return { groupIds: allowedGroups(ctx, user, groups), restricted: canSeeRestricted(user) };
-}
 
 function groupIdsFor(ctx: AppContext, codes: GroupCode[]): number[] {
   return ctx.groups.filter((g) => codes.includes(g.code)).map((g) => g.id);
@@ -33,6 +31,7 @@ const FIELD_MAP: Record<string, string> = {
 
 export async function personRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
+  await personHistoryRoutes(app);
 
   app.get('/persons', { preHandler: guard('persons.read') }, async (req) => {
     const q = SearchPersonsQuery.parse(req.query);
