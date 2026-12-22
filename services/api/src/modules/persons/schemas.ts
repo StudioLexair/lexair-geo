@@ -56,6 +56,12 @@ export type CreatePersonBody = z.infer<typeof CreatePersonBody>;
 
 export const UpdatePersonBody = CreatePersonBody.omit({ code: true, groups: true, location: true })
   .partial()
+  // En Zod 4 un default dentro de optional se sigue aplicando. En PATCH estos
+  // campos deben omitirse de verdad: nunca resetear visibilidad o consentimiento.
+  .extend({
+    visibility: z.enum(['normal', 'restricted']).optional(),
+    consentStatus: z.enum(['granted', 'not_required', 'pending', 'revoked']).optional(),
+  })
   .refine((o) => Object.keys(o).length > 0, 'Sin cambios');
 
 export const SetGroupsBody = z.object({ groups: groupsArray });

@@ -38,7 +38,7 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
       TextButton.icon(
         key: const Key('person-history-load'), icon: const Icon(Icons.history),
         label: Text(_history == null ? 'Consultar historial' : 'Actualizar historial'),
-        onPressed: () => setState(() => _history = widget.repo.history(widget.personId)),
+        onPressed: () => setState(() { _history = widget.repo.history(widget.personId); }),
       ),
       if (_history != null) FutureBuilder<Map<String, dynamic>>(
         future: _history,

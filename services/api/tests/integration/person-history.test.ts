@@ -15,6 +15,8 @@ describe.skipIf(!integrationEnabled)('historial limitado de una ficha', () => {
     const edit = await h.app.inject({ method: 'PATCH', url: `/api/v1/persons/${id}`, headers: auth(h.tokens.admin!),
       payload: { familyNames: 'Editada', notes: 'texto privado ficticio' } });
     expect(edit.statusCode).toBe(200);
+    expect(edit.json().consentStatus).toBe('not_required');
+    expect(edit.json().visibility).toBe('normal');
     const get = (token: string) => h.app.inject({ method: 'GET', url: `/api/v1/persons/${id}/history`, headers: auth(token) });
     const forbidden = await get(h.tokens.readonly!);
     expect(forbidden.statusCode).toBe(403);

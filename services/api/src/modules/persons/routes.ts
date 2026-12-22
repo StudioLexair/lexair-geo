@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { normalizeText } from '../../lib/text.js';
 import { buildPage } from '../../lib/pagination.js';
-import { allowedGroups, guard, requireUser } from '../../plugins/auth.js';
+import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
 import type { AppContext, GroupCode } from '../../types.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { upsertLocation } from '../locations/location-service.js';
@@ -79,6 +79,9 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
     const user = requireUser(req);
     const body = CreatePersonBody.parse(req.body);
     allowedGroups(ctx, user, body.groups); // solo grupos que puede consultar
+    if (body.visibility === 'restricted' && !canSeeRestricted(user)) {
+      throw forbidden('No puede crear fichas restringidas que su cuenta no puede consultar');
+    }
     if (body.location && !user.permissions.has('locations.write')) {
       throw forbidden('Requiere permiso locations.write para registrar ubicación');
     }
@@ -109,6 +112,9 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/persons/:id', { preHandler: guard('persons.write') }, async (req) => {
     const { id } = IdParams.parse(req.params);
     const body = UpdatePersonBody.parse(req.body);
+    if (body.visibility === 'restricted' && !canSeeRestricted(requireUser(req))) {
+      throw forbidden('No puede establecer una visibilidad que su cuenta no puede consultar');
+    }
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     const sets: string[] = [];
@@ -209,6 +215,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
     const { id } = IdParams.parse(req.params);
     const body = SetGroupsBody.parse(req.body);
     const user = requireUser(req);
+    allowedGroups(ctx, user, body.groups);
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     await withTransaction(ctx.db, async (c) => {
