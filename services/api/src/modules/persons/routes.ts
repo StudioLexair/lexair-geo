@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
 import { createHash } from 'node:crypto';
-import { forbidden, notFound } from '../../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { normalizeText } from '../../lib/text.js';
 import { buildPage } from '../../lib/pagination.js';
 import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
 import type { AppContext, GroupCode } from '../../types.js';
@@ -39,6 +40,33 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
     const { rows, total } = await searchPersons(ctx.db, q, v);
     const user = requireUser(req);
     return buildPage(rows.map((r) => toPersonDto(r, user)), q, total, COUNT_CAP);
+  });
+
+  // Sugerencias para revisar antes de crear. No busca por teléfono ni dirección
+  // (evita inferir campos sensibles), no identifica personas y no escribe.
+  app.post('/persons/duplicate-suggestions', { preHandler: guard('persons.read') }, async (req) => {
+    const body = z.object({
+      givenNames: z.string().trim().min(1).max(120),
+      familyNames: z.string().trim().min(1).max(120),
+    }).strict().parse(req.body);
+    const name = normalizeText(`${body.givenNames} ${body.familyNames}`);
+    if (name.length < 3) throw badRequest('Escriba un nombre y apellidos válidos para revisar');
+    const v = visibilityFor(ctx, req);
+    const { rows } = await ctx.db.query<{
+      id: string; code: string; givenNames: string; familyNames: string; isActive: boolean;
+    }>(
+      `SELECT p.id, p.code, p.given_names AS "givenNames", p.family_names AS "familyNames",
+              p.is_active AS "isActive"
+         FROM directory.persons p
+        WHERE EXISTS (SELECT 1 FROM directory.person_memberships m
+                       WHERE m.person_id = p.id AND m.group_id = ANY($1::smallint[]))
+          AND (p.visibility = 'normal' OR $2::boolean)
+          AND p.full_name_norm % $3 AND similarity(p.full_name_norm, $3) >= 0.45
+        ORDER BY similarity(p.full_name_norm, $3) DESC, p.id
+        LIMIT 10`,
+      [v.groupIds, v.restricted, name],
+    );
+    return { items: rows };
   });
 
   app.get('/persons/:id', { preHandler: guard('persons.read') }, async (req) => {

@@ -36,6 +36,23 @@ class RadiusOptions {
   final int maxCustom;
 }
 
+/// Coincidencia orientativa por nombre; no demuestra que sea la misma persona.
+class PersonSuggestion {
+  const PersonSuggestion({required this.id, required this.code, required this.givenNames,
+    required this.familyNames, required this.isActive});
+  final String id;
+  final String code;
+  final String givenNames;
+  final String familyNames;
+  final bool isActive;
+
+  factory PersonSuggestion.fromJson(Map<String, dynamic> j) => PersonSuggestion(
+    id: j['id'] as String, code: j['code'] as String,
+    givenNames: j['givenNames'] as String, familyNames: j['familyNames'] as String,
+    isActive: j['isActive'] == true,
+  );
+}
+
 class PersonsRepository {
   PersonsRepository(this._api);
   final ApiClient _api;
@@ -55,6 +72,15 @@ class PersonsRepository {
       'validation': validation, 'onPass': onPass, 'page': page, 'pageSize': pageSize,
     });
     return PageResult.fromJson(j, Person.fromJson);
+  }
+
+  /// Solo por nombre y dentro de las fichas visibles al usuario.
+  Future<List<PersonSuggestion>> suggestDuplicates(String givenNames, String familyNames) async {
+    final j = await _api.postJson('/persons/duplicate-suggestions', {
+      'givenNames': givenNames, 'familyNames': familyNames,
+    });
+    return ((j['items'] as List<dynamic>?) ?? const [])
+        .cast<Map<String, dynamic>>().map(PersonSuggestion.fromJson).toList();
   }
 
   Future<Person> get(String id) async => Person.fromJson(await _api.getJson('/persons/$id'));

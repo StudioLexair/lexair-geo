@@ -25,6 +25,16 @@ void main() {
       'crear el grupo «Estudiantes» lo asigna al guardar', (tester) async {
     final fake = FakeApi();
     fake.on('GET /persons', {'items': [], 'total': 0, 'page': 1, 'pageSize': 50});
+    var hasSuggestion = true;
+    fake.routes['POST /persons/duplicate-suggestions'] = (req) {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(body['givenNames'], 'Ana');
+      expect(body['familyNames'], 'Prueba');
+      return http.Response(jsonEncode({'items': hasSuggestion ? [
+        {'id': 'p-existente', 'code': 'EX-001', 'givenNames': 'Ana',
+          'familyNames': 'Prueba', 'isActive': true},
+      ] : []}), 200, headers: {'content-type': 'application/json'});
+    };
     fake.on('GET /groups', {
       'items': [
         {'code': 'A', 'name': 'Grupo A', 'colorHex': '#1565C0', 'activeMembers': 3},
@@ -113,9 +123,19 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('pf-save')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Posibles coincidencias'), findsOneWidget);
+    expect(find.text('Ana Prueba'), findsWidgets);
+    expect(fake.calls.where((c) => c == 'POST /groups'), isEmpty);
+    expect(fake.calls.where((c) => c == 'POST /persons'), isEmpty);
+    await tester.tap(find.byKey(const Key('pf-suggest-cancel')));
+    await tester.pumpAndSettle();
+    expect(fake.calls.where((c) => c == 'POST /persons'), isEmpty);
+    await tester.tap(find.byKey(const Key('pf-save')));
+    await tester.pumpAndSettle();
+    hasSuggestion = false;
+    await tester.tap(find.byKey(const Key('pf-suggest-continue')));
+    await tester.pumpAndSettle();
 
     expect(find.text('Código ya existe'), findsOneWidget);
     expect(fake.calls.where((c) => c == 'POST /groups').length, 1);

@@ -9,6 +9,7 @@ import '../auth/auth_controller.dart';
 import '../auth/user_profile.dart';
 import '../map/workspace_controller.dart';
 import 'person.dart';
+import 'persons_repository.dart';
 
 /// Alta o edición de una persona. Los grupos se gestionan como
 /// pertenencias (una persona conserva su grupo de origen A/B y puede
@@ -91,6 +92,40 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
 
   String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
 
+  Future<bool> _confirmSuggestions(List<PersonSuggestion>? items) async {
+    final allowed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(items == null ? 'No se pueden revisar duplicados' : 'Posibles coincidencias'),
+        content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(items == null
+                ? 'Su cuenta no tiene permiso para buscar fichas. No se puede comprobar si ya existe una persona parecida.'
+                : 'Estos nombres son parecidos, pero eso no confirma que sean la misma persona. Revise antes de crear.'),
+            if (items != null) ...[
+              const SizedBox(height: 8),
+              for (final item in items) ListTile(
+                dense: true,
+                title: Text('${item.givenNames} ${item.familyNames}'),
+                subtitle: Text('${item.code} · ${item.isActive ? 'Activa' : 'Inactiva'}'),
+              ),
+              const Text('Solo se muestran hasta 10 fichas visibles para su cuenta.'),
+            ],
+          ],
+        ))),
+        actions: [
+          TextButton(key: const Key('pf-suggest-cancel'),
+            onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Volver y revisar')),
+          FilledButton(key: const Key('pf-suggest-continue'),
+            onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Continuar de todos modos')),
+        ],
+      ),
+    );
+    return allowed == true;
+  }
+
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) {
       setState(() => _error = 'Revise los campos obligatorios o con formato incorrecto. Desplace el formulario para verlos.');
@@ -114,6 +149,22 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
     };
     setState(() { _busy = true; _error = null; });
     try {
+      if (_isNew) {
+        final given = _given.text.trim();
+        final family = _family.text.trim();
+        final canRead = context.read<AuthController>().user?.can('persons.read') ?? false;
+        final List<PersonSuggestion>? matches = canRead ? await repo.suggestDuplicates(given, family) : null;
+        if (!mounted) return;
+        if (matches == null || matches.isNotEmpty) {
+          if (!await _confirmSuggestions(matches)) return;
+        }
+        if (!mounted) return;
+        // El usuario puede editar mientras se consulta o está abierto el aviso.
+        if (_given.text.trim() != given || _family.text.trim() != family) {
+          setState(() => _error = 'El nombre cambió durante la revisión. Vuelva a guardar para revisarlo de nuevo.');
+          return;
+        }
+      }
       // Grupo con nombre nuevo: se crea primero en el servidor («Estudiantes»,
       // «Profesores»…) y queda seleccionado antes de guardar la persona.
       if (canCreateGroup && _newGroupName.text.trim().isNotEmpty) {
