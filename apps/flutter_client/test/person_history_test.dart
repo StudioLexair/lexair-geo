@@ -16,7 +16,7 @@ void main() {
       child: PersonHistoryPanel(personId: 'p1', repo: PersonsRepository(fake.client())),
     ))));
     expect(fake.calls, isEmpty);
-    expect(find.textContaining('no guarda valores anteriores'), findsOneWidget);
+    expect(find.textContaining('No guarda valores anteriores'), findsOneWidget);
     await tester.tap(find.byKey(const Key('person-history-load')));
     await tester.pumpAndSettle();
     expect(fake.calls, ['GET /persons/p1/history']);
