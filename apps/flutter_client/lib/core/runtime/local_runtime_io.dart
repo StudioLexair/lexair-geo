@@ -341,18 +341,25 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     // El catálogo de vías es independiente del catálogo antiguo y también se
     // instala en una base ya existente. Nunca modifica ubicaciones personales.
     final archivoVias = '${plan.baseDir}\\sql\\cargar_vias.sql';
-    if (!File(archivoVias).existsSync()) throw Exception('Falta el catálogo de vías');
-    final conteoVias = _run('${plan.pgBin}\\psql.exe',
-        ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-tAc',
-         "SELECT count(*) FROM geo.road_segments WHERE source_code='osm_vias_geofabrik'"]);
-    if (conteoVias.exitCode != 0 || int.tryParse(conteoVias.stdout.toString().trim()) == null) {
-      throw Exception('No se pudo consultar el catálogo de vías: ${_tail(conteoVias)}');
-    }
-    if (int.parse(conteoVias.stdout.toString().trim()) == 0) {
-      log('Cargando vías OSM de Villa Clara para ubicación entre calles…');
-      final vias = _run('${plan.pgBin}\\psql.exe',
-          ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-f', archivoVias]);
-      if (vias.exitCode != 0) throw Exception('Catálogo de vías falló: ${_tail(vias)}');
+    if (!File(archivoVias).existsSync()) {
+      log('AVISO: falta el catálogo de vías; la búsqueda entre calles no estará disponible.');
+    } else {
+      final conteoVias = _run('${plan.pgBin}\\psql.exe',
+          ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-tAc',
+           "SELECT count(*) FROM geo.road_segments WHERE source_code='osm_vias_geofabrik'"]);
+      final totalVias = int.tryParse(conteoVias.stdout.toString().trim());
+      if (conteoVias.exitCode != 0 || totalVias == null) {
+        log('AVISO: no se pudo consultar el catálogo de vías; revise el registro.');
+      } else if (totalVias == 0) {
+        log('Cargando vías OSM de Villa Clara para ubicación entre calles…');
+        final vias = _run('${plan.pgBin}\\psql.exe',
+            ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-f', archivoVias]);
+        if (vias.exitCode != 0) {
+          // La carga SQL es transaccional. No impedir abrir fichas existentes
+          // si una base antigua carece de municipios OSM compatibles.
+          log('AVISO: no se cargaron las vías; búsqueda entre calles no disponible: ${_tail(vias)}');
+        }
+      }
     }
 
     // 6 · Cuenta inicial (solo si no hay usuarios).

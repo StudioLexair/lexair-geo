@@ -1,0 +1,15 @@
+VIGÍA · CINCO DOCUMENTOS DE PRUEBA CON TRAMOS PÚBLICOS DE VILLA CLARA
+
+Las personas, nombres e identificadores de estos libros son ficticios.
+Las direcciones son descripciones de tramos públicos entre calles de
+OpenStreetMap: no son viviendas, no contienen números de casa y no dicen
+que ninguna persona viva allí. © OpenStreetMap contributors, ODbL 1.0.
+
+Estas son copias adaptadas de DATOS_EJEMPLO_01.xml a 05.xml. Se completó
+Santa Clara en dos filas sin municipio y se vaciaron consejo/CDR ficticios.
+En una prueba aislada se importaron 121 fichas: 119 tramos aproximados y
+2 ubicaciones municipales por ambigüedad. Un punto no es una casa verificada.
+
+Use estos archivos únicamente en una base de pruebas aislada. La importación
+puede actualizar fichas con códigos coincidentes. No los mezcle con datos
+reales ni los abra en una instalación sin respaldo independiente.

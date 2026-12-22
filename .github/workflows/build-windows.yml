@@ -214,6 +214,8 @@ jobs:
           Copy-Item 'services\tile_service\package.json' "$srv\tiles\package.json"
           Copy-Item 'apps\flutter_client\windows\servidor\mapa\LEEME-MAPAS.txt' "$srv\mapa\LEEME-MAPAS.txt"
           Copy-Item 'datos\ejemplo\*' "$rel\datos_ejemplo\"
+          New-Item -ItemType Directory -Force "$rel\datos_ejemplo\tramos_osm" | Out-Null
+          Copy-Item 'services\api\tests\fixtures\xml_tramos_osm\*' "$rel\datos_ejemplo\tramos_osm\"
           $sz = [math]::Round((Get-ChildItem $srv -Recurse | Measure-Object Length -Sum).Sum / 1MB)
           Write-Host "servidor/ montado: $sz MB"
 

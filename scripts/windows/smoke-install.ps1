@@ -8,7 +8,7 @@ if (-not $exe) { throw 'No se encontró el instalador de servidor' }
 $installer = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=red',"/DIR=$root") -Wait -PassThru
 if ($installer.ExitCode -ne 0) { throw "Instalador falló: $($installer.ExitCode)" }
 $app = Join-Path $root 'lexair_geo.exe'
-foreach ($f in @('lexair_geo.exe','servidor\sql\migrations\0001_extensions_and_schemas.sql','servidor\pg\lib\postgis-3.dll','servidor\tiles\src\server.mjs','servidor\mapa\manifest.json','servidor\mapa\standard.mbtiles')) {
+foreach ($f in @('lexair_geo.exe','datos_ejemplo\tramos_osm\DATOS_EJEMPLO_01.xml','datos_ejemplo\tramos_osm\LEEME.txt','servidor\sql\cargar_vias.sql','servidor\sql\migrations\0001_extensions_and_schemas.sql','servidor\pg\lib\postgis-3.dll','servidor\tiles\src\server.mjs','servidor\mapa\manifest.json','servidor\mapa\standard.mbtiles')) {
   if (-not (Test-Path (Join-Path $root $f))) { throw "Falta en la instalación: $f" }
 }
 # La cuenta se crea mediante la pantalla real con datos ficticios en CI.
@@ -66,6 +66,9 @@ public static class VigiaCiWindow {
 }
 '@
   $psql = Join-Path $root 'servidor\pg\bin\psql.exe'
+  $roadCount = [int]((& $psql -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc "SELECT count(*) FROM geo.road_segments WHERE source_code='osm_vias_geofabrik'" | Out-String).Trim())
+  if ($roadCount -ne 6228) { throw "Catálogo de vías incompleto: $roadCount" }
+  Write-Host "Catálogo de vías OSM cargado: $roadCount segmentos."
   $sql = 'SELECT count(*) FROM security.sessions'
   $before = [int]((& $psql -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc $sql | Out-String).Trim())
   $process.Refresh()
