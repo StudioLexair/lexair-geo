@@ -88,7 +88,7 @@ void main() {
     expect(find.text('Dirección detallada no disponible para su cuenta'), findsOneWidget);
     expect(find.text('calle privada ficticia'), findsNothing);
     await tester.scrollUntilVisible(find.byKey(const Key('street-location-warning')), 250,
-      scrollable: find.descendant(of: find.byKey(const Key('person-detail-scroll')), matching: find.byType(Scrollable)));
+      scrollable: find.descendant(of: find.byKey(const Key('person-detail-scroll')), matching: find.byType(Scrollable)).first);
     expect(find.byKey(const Key('street-location-warning')), findsOneWidget);
     expect(find.textContaining('No confirma una vivienda'), findsOneWidget);
     ws.replaceSelected(Person.fromJson(person('p2')));
