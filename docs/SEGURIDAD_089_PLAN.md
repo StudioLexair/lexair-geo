@@ -47,3 +47,11 @@ Registrar commit, resultados y enlaces concretos de CI, PostGIS y Windows en
 `docs/CONTINUIDAD_VIGIA.md` al terminar cada bloque. Una prueba de CI con datos
 ficticios no equivale a una auditoría, una prueba en el equipo del usuario ni
 una garantía de preservación de datos.
+
+## Prueba aislada de restauración (0.8.9 publicada)
+
+[Windows 51108675819](https://github.com/StudioLexair/lexair-geo/actions/runs/51108675819)
+creó una copia de la base ficticia y la restauró en otra base del mismo runner.
+Coincidieron ficha, coordenadas y membresía; se comprobó existencia de la
+cuenta y de auditoría. No prueba inicio de sesión sobre la copia, instalación
+independiente ni procedimiento para el usuario; véase continuidad.

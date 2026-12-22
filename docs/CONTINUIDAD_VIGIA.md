@@ -557,3 +557,36 @@ usuario, respaldos, cachés, dependencias generadas ni grandes paquetes locales.
 El instalador público está en la release enlazada arriba. Solo se incorporaron
 capturas automatizadas seleccionadas de runners con datos ficticios; las demás
 capturas o registros locales no forman parte de este repositorio.
+
+## Bloque inicial de seguridad integral (desarrollo posterior a 0.8.9)
+
+Rama `feat/seguridad-integral-089`. No se ha publicado una nueva release; la
+0.8.9 publicada sigue sin estas correcciones. Los siete puntos solicitados NO
+están terminados; leer `docs/SEGURIDAD_089_PLAN.md` para riesgos y pendientes.
+
+Código `b54b483`: API escucha por defecto en 127.0.0.1 y el servidor integrado
+fuerza ese valor. Un HOST independiente explícito puede seguir exponer la API;
+no hay TLS, firewall ni autenticación de equipos implementados. La lista y
+el detalle de importaciones solo muestran trabajos creados por el usuario,
+en grupos que puede consultar; también se aplica al superadministrador. Los
+avisos del instalador indican que borrar base no equivale a borrar configuración,
+registros o copias externas. La API sigue teniendo el riesgo de importación
+por código sin autorización integral por ficha y auditoría transaccional.
+CI `51107562403` e integración PostGIS `51107566700`: success sobre `b54b483`.
+Build Windows `51107570267` estaba en ejecución al redactar; consultar antes de
+considerarlo aprobado. Los cambios no están en la release 0.8.9.
+
+Prueba `51108675819` success sobre `f14bcd4`: Windows efímero instaló el
+TodoEnUno publicado 0.8.9 del artefacto `51083914469`, creó una cuenta y
+ficha ficticias, exportó PostgreSQL y restauró en **otra base del mismo runner**;
+comparó ficha, coordenadas y membresía y comprobó existencia de cuenta y
+entradas de auditoría. No reemplazó la base original ni probó restaurar en
+otro equipo, iniciar sesión con la base restaurada, fotos, roles externos,
+claves o una aplicación de restauración para usuarios. No cargar datos reales.
+
+Siguen pendientes PostgreSQL trust, gestión de secretos y roles, autenticación
+entre equipos y TLS, copia/recuperación para usuarios con ensayos completos,
+pruebas de borrado y desinstalación, permisos y concurrencia por ficha,
+auditoría transaccional y recuperación ante fallos/servicios desconocidos.
+La restricción a loopback impide usar sin configuración la opción de servidor
+para otros equipos, decisión preventiva mientras no haya transporte seguro.
