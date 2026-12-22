@@ -26,7 +26,7 @@ jobs:
           $path = Join-Path $env:RUNNER_TEMP 'Vigia-0.8.8-TodoEnUno-x64.exe'
           Invoke-WebRequest -Uri 'https://github.com/StudioLexair/lexair-geo/releases/download/v0.8.8/Vigia-0.8.8-TodoEnUno-x64.exe' -OutFile $path
           $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower()
-          if ($hash -ne '03be69506da91c52fefa3eaf453c7aefffc62481c46f6c686ff390411a8b51ef') { throw 'SHA-256 anterior no coincide' }
+          if ($hash -ne 'e40fb3d32570b10dc80976ad8fa051c4e09ab210f93d9701aad4b7425d3966ef') { throw 'SHA-256 anterior no coincide' }
       - name: Actualizar y comprobar datos ficticios conservados
         shell: pwsh
         run: ./scripts/windows/smoke-upgrade-088-089.ps1
