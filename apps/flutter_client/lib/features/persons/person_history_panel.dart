@@ -16,7 +16,7 @@ class PersonHistoryPanel extends StatefulWidget {
 class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
   Future<Map<String, dynamic>>? _history;
   static const _actions = {
-    'person.create': 'Ficha creada', 'person.update': 'Datos editados',
+    'person.create': 'Ficha creada', 'person.update': 'Edición de datos',
     'person.deactivate': 'Ficha desactivada', 'person.reactivate': 'Ficha reactivada',
     'person.groups_set': 'Grupos modificados', 'person.photo.set': 'Foto actualizada',
     'person.photo.delete': 'Foto eliminada',
@@ -34,7 +34,7 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Historial de la ficha', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
-      const Text('Muestra acciones registradas y campos editados; no guarda valores anteriores ni incluye todos los cambios.'),
+      const Text('Muestra acciones y campos registrados, que pueden incluir datos sin cambios. No guarda valores anteriores ni incluye todos los cambios.'),
       TextButton.icon(
         key: const Key('person-history-load'), icon: const Icon(Icons.history),
         label: Text(_history == null ? 'Consultar historial' : 'Actualizar historial'),
@@ -61,7 +61,7 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
                   subtitle: Text([
                     '${raw['occurredAt'] ?? 'Fecha desconocida'} · ${raw['actor'] ?? 'Usuario desconocido'}',
                     if (raw['fields'] is List && (raw['fields'] as List).isNotEmpty)
-                      'Campos: ${(raw['fields'] as List).map((f) => _fields[f] ?? 'otro').join(', ')}',
+                      'Campos registrados: ${(raw['fields'] as List).map((f) => _fields[f] ?? 'otro').join(', ')}',
                   ].join('\n')),
                 ),
           ]);

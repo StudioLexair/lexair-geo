@@ -20,7 +20,7 @@ void main() {
     await tester.tap(find.byKey(const Key('person-history-load')));
     await tester.pumpAndSettle();
     expect(fake.calls, ['GET /persons/p1/history']);
-    expect(find.text('Datos editados'), findsOneWidget);
+    expect(find.text('Edición de datos'), findsOneWidget);
     expect(find.textContaining('admin-ficticio'), findsOneWidget);
     expect(find.textContaining('nombres, notas'), findsOneWidget);
   });

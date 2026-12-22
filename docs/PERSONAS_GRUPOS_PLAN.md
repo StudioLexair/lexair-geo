@@ -16,8 +16,9 @@ repetirla. Las escrituras siguen autorizándose en el servidor.
 
 Se incorpora una consulta de historial limitada a eventos existentes de la
 ficha, reservada a quienes tienen `persons.read`, `audit.read` y visibilidad de
-la persona. Muestra acción, usuario, fecha y nombres de campos de algunas
-ediciones; no muestra valores anteriores, ubicaciones ni historial completo.
+la persona. Muestra acción, usuario, fecha y nombres de campos registrados en algunas ediciones; pueden incluir campos que
+no cambiaron (especialmente en entradas anteriores). No muestra valores previos,
+ubicaciones ni historial completo.
 
 La fusión continúa desactivada. Los nombres visibles de grupos y mensajes de
 error de creación ya existían, pero falta verificar el problema concreto en el
