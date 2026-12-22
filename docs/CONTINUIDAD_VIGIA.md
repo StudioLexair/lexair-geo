@@ -595,3 +595,44 @@ Prueba adicional `51110236830` success: instalador mínimo de cliente compilado
 con el script de esta rama y ensayo interactivo sobre archivos ficticios de
 conservar, borrar con doble confirmación y bloqueo/reintento ante PID incierto.
 No prueba desinstalación, todos los perfiles ni eliminación de copias externas.
+
+## Personas, grupos y funcionamiento (trabajo parcial sin publicar)
+
+Rama `feat/personas-grupos-089`, parte de la rama de seguridad incompleta; no
+hay release nueva. El bloque del usuario no está terminado. Ver también
+`docs/PERSONAS_GRUPOS_PLAN.md`.
+
+- En `fb1ad97` se agregó revisión orientativa previa al alta por similitud de
+  nombre, limitada a 10 fichas visibles y sin consultar teléfono ni dirección.
+  El aviso permite volver o continuar, y no crea ni fusiona nada antes de la
+  revisión. Si el nombre cambia durante la consulta, exige repetirla; si no
+  hay permiso de lectura avisa que no se pudo comprobar. No detecta todos los
+  duplicados, ni las fichas que la cuenta no puede ver. El formulario anterior
+  ya mostraba errores, pero no se ha diagnosticado el equipo del usuario.
+- En `9cb8e11` se incorporó historial limitado en la ficha para usuarios con
+  `persons.read`, `audit.read` y visibilidad de esa persona. Muestra acción,
+  actor, fecha y campos registrados, no valores previos. No incluye todos los
+  eventos y los campos registrados pueden no haber cambiado. En `83739f3` se
+  aclaró este límite. La fusión y acciones masivas siguen sin habilitarse.
+- En `89051df` se corrigió un fallo previo: Zod aplicaba valores por defecto a
+  `visibility` y `consentStatus` en PATCH parcial aunque no se enviaran. Una
+  edición parcial podía cambiar visibilidad restringida a normal o restablecer
+  consentimiento. La 0.8.9 publicada sigue afectada; no usar con datos reales.
+  Se rechaza crear o convertir fichas a restringidas si el usuario no puede
+  consultarlas, y se validan los grupos solicitados al cambiar membresías.
+  Son comprobaciones concretas, no una auditoría integral de permisos ni de
+  concurrencia. El formulario existente envía normalmente esos dos campos;
+  el defecto afecta especialmente a clientes que omiten campos en PATCH.
+- Pruebas: integración PostGIS `51116559022` success y Windows build/instalador
+  `51116564351` success sobre `83739f3`. CI `51117370194` success sobre
+  `55bb0a7`, cuya única diferencia respecto a `83739f3` es una corrección de
+  texto esperado en prueba. `51113964062` falló lint (archivo de prueba largo),
+  `51114721691` falló por setState devolviendo un Future y `51114726821` reveló
+  defaults inesperados de PATCH; corregidos y vueltos a probar. `51116553863`
+  falló por diferencia de mayúsculas en texto esperado, corregida en `55bb0a7`.
+  Las pruebas son automatizadas con datos ficticios, no en el equipo del usuario.
+- Falta personalizar la palabra genérica «Grupo» en toda la app, mejorar la
+  ficha de forma completa, comprobar creación/renombre en el equipo real y
+  terminar historial, acciones masivas y diseño de fusión con recuperación.
+  No publicar sin autorización y pruebas de distribución; seguridad/red y
+  respaldo integral también siguen pendientes.
