@@ -37,13 +37,17 @@ class _GroupTermsDialogState extends State<GroupTermsDialog> {
       await auth.refreshProfile();
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = saved
-          ? 'Se guardó, pero no se pudo actualizar la sesión. Cierre sesión y vuelva a entrar.'
-          : e.userMessage);
+      if (mounted) {
+        setState(() => _error = saved
+            ? 'Se guardó, pero no se pudo actualizar la sesión. Cierre sesión y vuelva a entrar.'
+            : e.userMessage);
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = saved
-          ? 'Se guardó, pero no se pudo actualizar la sesión. Cierre sesión y vuelva a entrar.'
-          : 'No se pudo confirmar el cambio. Revise la conexión y la configuración.');
+      if (mounted) {
+        setState(() => _error = saved
+            ? 'Se guardó, pero no se pudo actualizar la sesión. Cierre sesión y vuelva a entrar.'
+            : 'No se pudo confirmar el cambio. Revise la conexión y la configuración.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
