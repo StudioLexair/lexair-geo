@@ -1,0 +1,83 @@
+# Publicación autorizada por el usuario: solo el instalador probado y su suma.
+name: publicar-vigia-089
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/publicar-089.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CANDIDATE: 6704bd3121c35857303046df3c34066faf9cf058
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verificar pruebas y commits de los artefactos
+        run: |
+          set -euo pipefail
+          check() {
+            local run="$1" sha="$2" data
+            data=$(gh api "repos/$GH_REPO/actions/runs/$run")
+            test "$(jq -r .status <<<"$data")" = completed
+            test "$(jq -r .conclusion <<<"$data")" = success
+            test "$(jq -r .head_sha <<<"$data")" = "$sha"
+            echo "Ejecución $run verificada"
+          }
+          check 51083914469 "$CANDIDATE"
+          check 51083904388 "$CANDIDATE"
+          check 51083909388 "$CANDIDATE"
+          check 51088682862 fdc1d3db72cc2d411c1760e3a6cc49f952f12c15
+          check 51088687259 fdc1d3db72cc2d411c1760e3a6cc49f952f12c15
+          check 51089549598 8f011673ea0ef877186fe3c3b5b54c91c6441c9f
+          if gh release view v0.8.9 >/dev/null 2>&1; then echo 'La release ya existe; no se modifica'; exit 1; fi
+          if gh api "repos/$GH_REPO/git/ref/tags/v0.8.9" >/dev/null 2>&1; then echo 'La etiqueta ya existe; no se modifica'; exit 1; fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lexair-geo-windows
+          run-id: 51083914469
+          github-token: ${{ github.token }}
+          path: out
+      - name: Verificar integridad y preparar notas
+        run: |
+          set -euo pipefail
+          cd out
+          test -s Vigia-0.8.9-TodoEnUno-x64.exe
+          tr -d '\r' < SHA256SUMS-windows.txt | grep -F '  Vigia-0.8.9-TodoEnUno-x64.exe' > SHA256SUMS-0.8.9.txt
+          test "$(wc -l < SHA256SUMS-0.8.9.txt)" = 1
+          sha256sum -c SHA256SUMS-0.8.9.txt
+          cd ..
+          cp docs/RELEASE_0.8.9.md /tmp/notas-089.md
+          cat >> /tmp/notas-089.md <<'NOTES'
+
+          ## Evidencias automatizadas
+          - [Compilación e instalación Windows](https://github.com/StudioLexair/lexair-geo/actions/runs/51083914469)
+          - [Instalación y reinstalación Todo en Uno](https://github.com/StudioLexair/lexair-geo/actions/runs/51088682862)
+          - [Cinco XML sintéticos y mapa en Todo en Uno](https://github.com/StudioLexair/lexair-geo/actions/runs/51088687259)
+          - [Actualización 0.8.8 a 0.8.9 con datos ficticios](https://github.com/StudioLexair/lexair-geo/actions/runs/51089549598)
+          NOTES
+      - name: Crear borrador y subir instalador
+        run: |
+          set -euo pipefail
+          gh release create v0.8.9 --target "$CANDIDATE" --draft --prerelease \
+            --title 'VIGÍA (Lexair Geo) 0.8.9 · prueba' --notes-file /tmp/notas-089.md
+          gh release upload v0.8.9 out/Vigia-0.8.9-TodoEnUno-x64.exe out/SHA256SUMS-0.8.9.txt
+      - name: Comparar suma remota y publicar versión preliminar
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name=="v0.8.9") | .id')
+          test -n "$id"
+          metadata=$(gh api "repos/$GH_REPO/releases/$id")
+          test "$(jq -r .draft <<<"$metadata")" = true
+          test "$(jq -r .target_commitish <<<"$metadata")" = "$CANDIDATE"
+          expected=$(cut -d ' ' -f1 out/SHA256SUMS-0.8.9.txt)
+          digest=$(jq -r '.assets[] | select(.name=="Vigia-0.8.9-TodoEnUno-x64.exe") | .digest' <<<"$metadata")
+          test "$digest" = "sha256:$expected"
+          gh release edit v0.8.9 --draft=false --prerelease
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/v0.8.9" --jq .object.sha)
+          test "$ref" = "$CANDIDATE"
+          echo "Versión publicada con SHA-256 $expected"
