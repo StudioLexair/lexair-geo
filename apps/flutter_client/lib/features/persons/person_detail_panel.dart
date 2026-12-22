@@ -51,8 +51,10 @@ class _PersonDetailPanelState extends State<PersonDetailPanel> {
     } on ApiException catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
     } catch (_) {
-      if (mounted) messenger.showSnackBar(const SnackBar(
-          content: Text('No se pudo confirmar la operación. Revise la ficha antes de reintentar.')));
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('No se pudo confirmar la operación. Revise la ficha antes de reintentar.')));
+      }
     } finally {
       if (mounted) setState(() => _acting = false);
     }
