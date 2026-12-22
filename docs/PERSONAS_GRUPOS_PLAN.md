@@ -26,10 +26,11 @@ equipo del usuario.
 
 ## Pendiente
 
-- Personalizar la palabra genérica «grupo» de manera consistente sin modificar
-  identificadores, permisos o membresías; contempla estado de sesión y caché.
+- Completar la personalización de «grupo» en los textos restantes y revisar
+  concordancia y propagación entre clientes; ver el avance posterior.
 - Verificar creación y renombrado en Windows real con roles diferentes.
-- Ficha más clara, evitando exponer campos fuera de permisos.
+- Completar la revisión visual y de accesibilidad de la ficha, además de
+  comprobar permisos y relaciones con roles y datos ficticios adicionales.
 - Historial por ficha: verificar el bloque de metadatos y estudiar, por separado,
   qué eventos faltan y cómo conservar valores anteriores sin revelar datos.
 - Acciones masivas: vista previa, permisos por ficha, concurrencia, confirmación,
@@ -66,3 +67,30 @@ membresías); CI `51125940297` success sobre `9fbebde` (solo añade prueba de
 formulario). La compilación Windows no demuestra interacción visual completa ni
 uso en el equipo del usuario. CI `51122595696` falló análisis por dos avisos
 de llaves, corregidos en `7b08976`.
+
+
+## Organización de ficha · avance sin publicar
+
+En `22bfad1` la ficha ofrece navegación por Todo, Datos, Ubicación, Acciones y
+Relaciones e historial (estos últimos solo si corresponden a permisos). La foto
+continúa en la cabecera. Las ubicaciones aproximadas por calle o generales
+avisan que no prueban la vivienda; la dirección detallada y teléfono se muestran
+según el contrato de permisos del servidor. El servidor sigue siendo la barrera
+de autorización, no la ocultación visual. Activar/desactivar requiere confirmar;
+se bloquean acciones de la ficha mientras se espera una respuesta y se evita
+reemplazar la persona seleccionada si llegó la respuesta de otra ficha.
+Los cambios de selección al terminar los diálogos de edición, ubicación y rechazo
+se comprueban también; esto no es una garantía general frente a concurrencia,
+operaciones desde otros clientes o cambios del servidor durante el diálogo.
+
+CI `51132607472` success en `22bfad1` (análisis y 67 pruebas Flutter, entre
+ellas secciones estrechas, permisos visuales, cancelación/confirmación de
+activar y respuesta tardía), Windows `51132613431` success en el mismo commit
+(compilación, instaladores y prueba automatizada de arranque/acceso). La
+integración PostGIS `51129443616` success en `5b0a9f1`; los cambios posteriores
+son de Flutter y sus pruebas. Estas pruebas usan datos ficticios y no demuestran
+una revisión visual integral, accesibilidad completa ni funcionamiento en el
+equipo del usuario. CI `51129436730` falló una regla de estilo; `51130304947`
+detectó desbordamiento en pantalla estrecha y una expectativa fuera de pantalla;
+`51131394043` falló por seleccionar varios scrollables en la prueba. Se
+corrigieron antes de la CI final. Ninguna publicación nueva fue autorizada.

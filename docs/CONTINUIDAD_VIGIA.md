@@ -656,3 +656,20 @@ de concordancias gramaticales, prueba de múltiples clientes y revisión visual
 completa. Sin release ni instalación en el equipo del usuario. Esta mejora no
 termina la fusión, el historial integral, las acciones masivas ni los problemas
 de seguridad previos. Véase `docs/PERSONAS_GRUPOS_PLAN.md`.
+
+
+### Ficha de persona organizada (continuación, sin publicar)
+
+Rama `feat/personas-grupos-089`, código `22bfad1`. La ficha ahora agrupa
+secciones, advierte que una ubicación aproximada no confirma una vivienda y
+pide confirmación para desactivar/reactivar. Restringe datos según el contrato
+del servidor y evita sustituir otra ficha al llegar una respuesta tardía; no
+sustituye una auditoría de permisos ni resuelve toda la concurrencia.
+CI `51132607472` success (67 pruebas Flutter), compilación/ensayo Windows
+`51132613431` success, ambos en `22bfad1`; integración `51129443616` success
+sobre `5b0a9f1`, con cambios posteriores solo del cliente y sus pruebas.
+`51129436730`, `51130304947` y `51131394043` fallaron durante el desarrollo y
+se corrigieron como se detalla en `docs/PERSONAS_GRUPOS_PLAN.md`. Todo fue en
+Actions con datos ficticios, no en el equipo del usuario. Quedan revisión
+visual y accesibilidad completas, acciones masivas, historial completo, seguridad
+y respaldo; la fusión sigue desactivada. No se ha publicado nueva versión.
