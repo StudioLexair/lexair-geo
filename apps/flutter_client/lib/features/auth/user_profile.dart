@@ -1,3 +1,25 @@
+/// Etiquetas visuales compartidas por el servidor; no cambian permisos ni códigos.
+class GroupTerms {
+  const GroupTerms({this.singular = 'Grupo', this.plural = 'Grupos'});
+  final String singular;
+  final String plural;
+  String get lowerSingular => singular.toLowerCase();
+  String get lowerPlural => plural.toLowerCase();
+
+  String name(String code, String storedName) {
+    if ((code == 'A' || code == 'B') && storedName == 'Grupo $code') return '$singular $code';
+    return storedName.isEmpty ? ((code == 'A' || code == 'B') ? '$singular $code' : code) : storedName;
+  }
+
+  factory GroupTerms.fromJson(Object? raw) {
+    if (raw is! Map<String, dynamic>) return const GroupTerms();
+    final s = raw['singular'];
+    final p = raw['plural'];
+    if (s is! String || p is! String || s.trim().isEmpty || p.trim().isEmpty) return const GroupTerms();
+    return GroupTerms(singular: s.trim(), plural: p.trim());
+  }
+}
+
 class GroupInfo {
   const GroupInfo({required this.code, required this.name, required this.colorHex});
   final String code;
@@ -22,6 +44,7 @@ class UserProfile {
     required this.permissions,
     required this.groups,
     required this.mustChangePassword,
+    this.groupTerms = const GroupTerms(),
   });
 
   final String id;
@@ -31,6 +54,12 @@ class UserProfile {
   final Set<String> permissions;
   final List<GroupInfo> groups;
   final bool mustChangePassword;
+  final GroupTerms groupTerms;
+
+  String groupDisplay(String code) {
+    final matches = groups.where((g) => g.code == code);
+    return groupTerms.name(code, matches.isEmpty ? '' : matches.first.name);
+  }
 
   bool can(String permission) => permissions.contains(permission);
 
@@ -56,5 +85,6 @@ class UserProfile {
         .map((g) => GroupInfo.fromJson(g as Map<String, dynamic>))
         .toList(),
     mustChangePassword: j['mustChangePassword'] == true,
+    groupTerms: GroupTerms.fromJson(j['groupTerms']),
   );
 }

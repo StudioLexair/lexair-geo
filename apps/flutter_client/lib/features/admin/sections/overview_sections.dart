@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/auth_controller.dart';
+import '../../auth/user_profile.dart';
+import 'group_terms_dialog.dart';
 
 import '../../../core/util/labels.dart';
 import '../../../core/net/api_exception.dart';
@@ -34,7 +36,7 @@ class DashboardSection extends StatelessWidget {
         Wrap(spacing: 8, runSpacing: 8, children: [
           card('Personas activas', d['persons_active'], Icons.people_outline),
           card('Personas totales', d['persons_total'], Icons.groups_outlined),
-          for (final e in byGroup.entries) card('Miembros Grupo ${e.key}', e.value, Icons.label_outline),
+          for (final e in byGroup.entries) card('Miembros · ${context.watch<AuthController>().user?.groupDisplay(e.key) ?? e.key}', e.value, Icons.label_outline),
           card('Ubicaciones', d['locations_total'], Icons.place_outlined),
           card('Usuarios activos', d['users_active'], Icons.badge_outlined),
           card('Municipios', d['municipalities'], Icons.map_outlined),
@@ -157,19 +159,29 @@ class GroupsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canManage = context.watch<AuthController>().user?.can('groups.manage') ?? false;
+    final user = context.watch<AuthController>().user;
+    final canManage = user?.can('groups.manage') ?? false;
+    final terms = user?.groupTerms ?? const GroupTerms();
     return AsyncSection<List<Json>>(
-      title: 'Grupos', load: repo.groups,
-      actions: (reload) => [if (canManage) FilledButton.icon(
-        key: const Key('group-create'), onPressed: () => _edit(context, reload),
-        icon: const Icon(Icons.add), label: const Text('Crear grupo'))],
+      title: terms.plural, load: repo.groups,
+      actions: (reload) => [
+        if (user?.can('settings.manage') ?? false) IconButton(
+          key: const Key('group-terms-configure'), tooltip: 'Personalizar denominación',
+          icon: const Icon(Icons.translate), onPressed: () async {
+            final changed = await showDialog<bool>(context: context, barrierDismissible: false,
+                builder: (_) => GroupTermsDialog(repo: repo));
+            if (changed == true && context.mounted) reload();
+          }),
+        if (canManage) FilledButton.icon(
+          key: const Key('group-create'), onPressed: () => _edit(context, reload),
+          icon: const Icon(Icons.add), label: Text('Crear ${terms.lowerSingular}'))],
       builder: (context, items, reload) => ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Los grupos A y B son de origen y controlan acceso; sus nombres visibles se pueden cambiar sin alterar permisos. Los demás son clasificaciones adicionales.'),
+        Text('Los ${terms.lowerPlural} A y B son de origen y controlan acceso; sus nombres visibles se pueden cambiar sin alterar permisos. Los demás son clasificaciones adicionales.'),
         for (final g in items)
           ListTile(
             leading: CircleAvatar(backgroundColor: Labels.groupColor([g['code'] as String]),
               child: const Icon(Icons.group_outlined, color: Colors.white)),
-            title: Text('${g['name']}'),
+            title: Text(terms.name(g['code'] as String, g['name'] as String)),
             subtitle: Text('Código: ${g['code']} · ${g['activeMembers']} activos'),
             trailing: canManage ? IconButton(key: Key('group-edit-${g['code']}'),
               tooltip: 'Cambiar nombre', icon: const Icon(Icons.edit_outlined),
@@ -221,7 +233,7 @@ class _GroupDialogState extends State<_GroupDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.code == null ? 'Crear grupo' : 'Cambiar nombre de ${widget.code}'),
+    title: Text(widget.code == null ? 'Crear ${context.read<AuthController>().user?.groupTerms.lowerSingular ?? 'grupo'}' : 'Cambiar nombre de ${widget.code}'),
     content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
       if (widget.code != null) const Text('El código y los permisos se conservan.'),
       TextField(key: const Key('group-name'), controller: _name, autofocus: true,

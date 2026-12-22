@@ -6,6 +6,7 @@ import { slugifyGroupCode } from '../../lib/group-code.js';
 import { guard, invalidateAllSessions, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { serverStatus } from './status.js';
+import { GroupTermsSchema } from './group-terms.js';
 
 const SettingBody = z.object({ value: z.unknown() });
 const KeyParams = z.object({ key: z.string().regex(/^[a-z][a-z0-9_.]{2,63}$/) });
@@ -23,6 +24,7 @@ const GROUP_PALETTE = ['#6A1B9A', '#EF6C00', '#2E7D32', '#00838F', '#AD1457', '#
 
 /** Validadores por clave para no aceptar configuraciones absurdas. */
 const SETTING_VALIDATORS: Record<string, z.ZodType> = {
+  'ui.group_terms': GroupTermsSchema,
   'proximity.radii_m': z.array(z.number().int().min(10).max(50000)).min(1).max(12),
   'proximity.max_custom_radius_m': z.number().int().min(100).max(50000),
   'proximity.max_results': z.number().int().min(10).max(5000),

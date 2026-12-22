@@ -172,9 +172,9 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
                 isDense: true,
                 underline: const SizedBox.shrink(),
                 items: [
-                  const DropdownMenuItem(value: 'all', child: Text('Todos los grupos')),
+                  DropdownMenuItem(value: 'all', child: Text('Todos los ${user?.groupTerms.lowerPlural ?? 'grupos'}')),
                   for (final g in userGroups)
-                    DropdownMenuItem(value: g.code, child: Text(g.name)),
+                    DropdownMenuItem(value: g.code, child: Text(user?.groupTerms.name(g.code, g.name) ?? g.name)),
                 ],
                 onChanged: (v) {
                   ws.setGroupFilter(v ?? 'all');

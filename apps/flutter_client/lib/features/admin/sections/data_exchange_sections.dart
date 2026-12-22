@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../auth/auth_controller.dart';
 
 import '../../../core/net/api_exception.dart';
 import '../admin_repository.dart';
@@ -108,6 +111,7 @@ class _ImportSectionState extends State<ImportSection> {
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthController>().user;
     final r = _result;
     final errors = r == null ? const <Json>[] : itemsOf(r, 'errors');
     final x = _xmlResult;
@@ -134,9 +138,9 @@ class _ImportSectionState extends State<ImportSection> {
         Expanded(child: Text(_xml != null ? (_xmlFilename ?? '') : 'Ningún libro seleccionado')),
         DropdownButton<String>(
           value: _group,
-          items: const [
-            DropdownMenuItem(value: 'A', child: Text('Grupo A')),
-            DropdownMenuItem(value: 'B', child: Text('Grupo B')),
+          items: [
+            DropdownMenuItem(value: 'A', child: Text(user?.groupDisplay('A') ?? 'Grupo A')),
+            DropdownMenuItem(value: 'B', child: Text(user?.groupDisplay('B') ?? 'Grupo B')),
           ],
           onChanged: _busy ? null : _changeGroup,
         ),
@@ -193,9 +197,9 @@ class _ImportSectionState extends State<ImportSection> {
         Expanded(child: Text(_csvFilename ?? 'Ningún fichero seleccionado')),
         DropdownButton<String>(
           value: _group,
-          items: const [
-            DropdownMenuItem(value: 'A', child: Text('Grupo A')),
-            DropdownMenuItem(value: 'B', child: Text('Grupo B')),
+          items: [
+            DropdownMenuItem(value: 'A', child: Text(user?.groupDisplay('A') ?? 'Grupo A')),
+            DropdownMenuItem(value: 'B', child: Text(user?.groupDisplay('B') ?? 'Grupo B')),
           ],
           onChanged: _busy ? null : _changeGroup,
         ),
@@ -240,7 +244,7 @@ class ImportHistorySection extends StatelessWidget {
               ListTile(
                 dense: true,
                 leading: Icon(j['dryRun'] == true ? Icons.rule : Icons.upload_file),
-                title: Text('${j['filename']} → Grupo ${j['targetGroup']} · ${j['status']}'),
+                title: Text('${j['filename']} → ${context.watch<AuthController>().user?.groupDisplay('${j['targetGroup']}') ?? j['targetGroup']} · ${j['status']}'),
                 subtitle: Text('${fmtDate(j['createdAt'])} · ${j['createdBy'] ?? ''} · '
                     '${j['okRows']}/${j['totalRows']} válidas · ${j['errorRows']} errores'
                     '${j['dryRun'] == true ? ' · solo validación' : ''}'),
@@ -283,15 +287,15 @@ class _ExportSectionState extends State<ExportSection> {
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
     Text('Exportar personas (CSV)', style: Theme.of(context).textTheme.titleLarge),
     const SizedBox(height: 8),
-    const Text('Solo se exportan los grupos y campos que su rol permite ver. Cada exportación queda '
+    Text('Solo se exportan los ${context.watch<AuthController>().user?.groupTerms.lowerPlural ?? 'grupos'} y campos que su rol permite ver. Cada exportación queda '
         'registrada en la auditoría. Trate el fichero como información sensible.'),
     Row(children: [
       DropdownButton<String>(
         value: _groups,
-        items: const [
-          DropdownMenuItem(value: 'A,B', child: Text('Grupos A y B')),
-          DropdownMenuItem(value: 'A', child: Text('Grupo A')),
-          DropdownMenuItem(value: 'B', child: Text('Grupo B')),
+        items: [
+          DropdownMenuItem(value: 'A,B', child: Text('${context.watch<AuthController>().user?.groupTerms.plural ?? 'Grupos'} A y B')),
+          DropdownMenuItem(value: 'A', child: Text(context.watch<AuthController>().user?.groupDisplay('A') ?? 'Grupo A')),
+          DropdownMenuItem(value: 'B', child: Text(context.watch<AuthController>().user?.groupDisplay('B') ?? 'Grupo B')),
         ],
         onChanged: (v) => setState(() => _groups = v ?? 'A,B'),
       ),

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { badRequest, unauthorized } from '../../lib/errors.js';
 import { authenticate, invalidateSession, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
+import { DEFAULT_GROUP_TERMS, GroupTermsSchema } from '../admin/group-terms.js';
 import { burnVerifyTime, checkPasswordPolicy, hashPassword, verifyPassword } from './password.js';
 
 const LoginBody = z.object({
@@ -89,7 +90,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/auth/me', { preHandler: authenticate({ allowPasswordChange: true }) }, async (req) => {
     const u = requireUser(req);
+    const groupTerms = GroupTermsSchema.safeParse((await ctx.settings.all()).get('ui.group_terms'));
     return {
+      groupTerms: groupTerms.success ? groupTerms.data : DEFAULT_GROUP_TERMS,
       id: u.id,
       username: u.username,
       displayName: u.displayName,

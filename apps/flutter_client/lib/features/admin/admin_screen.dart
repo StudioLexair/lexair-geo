@@ -93,7 +93,7 @@ class _AdminScreenState extends State<AdminScreen> {
               dense: true,
               selected: s.id == current.id,
               leading: Icon(s.icon, size: 20),
-              title: Text(s.label),
+              title: Text(s.id == 'groups' ? (context.watch<AuthController>().user?.groupTerms.plural ?? 'Grupos') : s.label),
               onTap: () => setState(() => _current = s.id),
             ),
         ]),

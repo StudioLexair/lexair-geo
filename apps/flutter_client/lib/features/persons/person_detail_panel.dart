@@ -46,7 +46,9 @@ class PersonDetailPanel extends StatelessWidget {
     final loc = p.location;
     final can = user?.can ?? (_) => false;
     final groupNames = <String, String>{
-      for (final g in user?.groups ?? const <GroupInfo>[]) g.code: g.name,
+      if (user != null) 'A': user.groupDisplay('A'),
+      if (user != null) 'B': user.groupDisplay('B'),
+      for (final g in user?.groups ?? const <GroupInfo>[]) g.code: user?.groupTerms.name(g.code, g.name) ?? g.name,
     };
     final approxLocation = loc != null &&
         (loc.addressGranularity == 'municipality' ||

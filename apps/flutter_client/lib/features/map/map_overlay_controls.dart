@@ -262,7 +262,8 @@ class _LayerSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final styles = ws.package?.styles ?? const [];
-    final userGroups = context.watch<AuthController>().user?.groups ?? const [];
+    final user = context.watch<AuthController>().user;
+    final userGroups = user?.groups ?? const [];
     return PopupMenuButton<String>(
       key: const Key('layer-selector'),
       tooltip: 'Capas del mapa',
@@ -291,10 +292,10 @@ class _LayerSelector extends StatelessWidget {
         CheckedPopupMenuItem(value: 'toggle-personnel', checked: ws.showPersonnel, child: const Text('Personal de la fuerza')),
         const PopupMenuDivider(),
         CheckedPopupMenuItem(value: 'groups:all', checked: ws.groupFilter == 'all',
-            child: const Text('Todos los grupos permitidos')),
+            child: Text('Todos los ${user?.groupTerms.lowerPlural ?? 'grupos'} permitidos')),
         for (final g in userGroups)
           CheckedPopupMenuItem(value: 'groups:${g.code}', checked: ws.groupFilter == g.code,
-              child: Text(g.name)),
+              child: Text(user?.groupTerms.name(g.code, g.name) ?? g.name)),
       ],
       child: Material(
         color: Colors.white,

@@ -501,8 +501,8 @@ class _KardexPersonModalState extends State<_KardexPersonModal> {
             if (p.cdr != null && p.cdr!.isNotEmpty) _row('CDR', p.cdr!),
             if (p.defenseZone != null && p.defenseZone!.isNotEmpty) _row('Zona de defensa', p.defenseZone!),
             _row('Origen del dato', p.dataSource),
-            _row('Grupos', p.groups.map((g) => Labels.groupLabel(g, <String, String>{
-                  for (final gu in user?.groups ?? const <GroupInfo>[]) gu.code: gu.name,
+            _row(user?.groupTerms.plural ?? 'Grupos', p.groups.map((g) => Labels.groupLabel(g, <String, String>{
+                  for (final gu in user?.groups ?? const <GroupInfo>[]) gu.code: user?.groupTerms.name(gu.code, gu.name) ?? gu.name,
                 })).join(', ')),
             _row('Visibilidad', p.visibility),
             if (p.notes != null && p.notes!.isNotEmpty) _row('Notas', p.notes!),

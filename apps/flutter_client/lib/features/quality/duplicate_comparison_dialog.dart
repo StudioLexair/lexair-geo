@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../auth/auth_controller.dart';
 
 import '../../core/net/api_exception.dart';
 import '../persons/person.dart';
@@ -44,8 +47,8 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
     return v.isEmpty ? 'Sin dato visible' : v;
   }
 
-  static String _groups(Person person) {
-    if (person.groups.isEmpty) return 'Sin grupos visibles';
+  String _groups(Person person) {
+    if (person.groups.isEmpty) return 'Sin ${context.watch<AuthController?>()?.user?.groupTerms.lowerPlural ?? 'grupos'} visibles';
     final groups = [...person.groups]..sort();
     return groups.join(', ');
   }
@@ -110,7 +113,7 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
             style: const TextStyle(fontWeight: FontWeight.bold)),
         const Text('No se ejecuta ninguna operación y no se ha decidido qué conservar.',
             style: TextStyle(fontSize: 12)),
-        Text('Grupos a revisar: ${groups.isEmpty ? 'ninguno visible' : groups}'),
+        Text('${context.watch<AuthController?>()?.user?.groupTerms.plural ?? 'Grupos'} a revisar: ${groups.isEmpty ? 'ninguno visible' : groups}'),
         Text('Foto: ${presence('photo')}'),
         Text('Ubicación: ${presence('location')}'),
         Text('Interno: ${presence('inmate')}'),
@@ -159,7 +162,7 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
         if (flags.isNotEmpty) ...[
           const SizedBox(height: 8),
           const Text('Aspectos que requieren revisión', style: TextStyle(fontWeight: FontWeight.bold)),
-          for (final flag in flags) Text('• ${_flagLabels[flag] ?? flag}'),
+          for (final flag in flags) Text('• ${flag == 'different-groups' ? 'Los ${context.watch<AuthController?>()?.user?.groupTerms.lowerPlural ?? 'grupos'} son distintos: revisar permisos y membresías.' : (_flagLabels[flag] ?? flag)}'),
         ],
         const SizedBox(height: 8),
         const Text('Datos en el momento de la consulta al servidor',
@@ -240,7 +243,7 @@ class _DuplicateComparisonDialogState extends State<DuplicateComparisonDialog> {
             _field('Apellidos', _value(a.familyNames), _value(b.familyNames)),
             _field('Teléfono', _value(a.phone), _value(b.phone)),
             _field('Dirección visible', _value(a.location?.addressText), _value(b.location?.addressText)),
-            _field('Grupos visibles', _groups(a), _groups(b)),
+            _field('${context.watch<AuthController?>()?.user?.groupTerms.plural ?? 'Grupos'} visibles', _groups(a), _groups(b)),
             _field('Origen', _value(a.dataSource), _value(b.dataSource)),
             _field('Consentimiento', _value(a.consentStatus), _value(b.consentStatus)),
           ]),

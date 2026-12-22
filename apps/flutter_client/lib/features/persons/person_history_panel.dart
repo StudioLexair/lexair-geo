@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../auth/auth_controller.dart';
 
 import '../../core/net/api_exception.dart';
 import 'persons_repository.dart';
@@ -57,7 +60,9 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
               if (raw is Map<String, dynamic>)
                 ListTile(
                   dense: true,
-                  title: Text(_actions[raw['action']] ?? 'Acción registrada'),
+                  title: Text(raw['action'] == 'person.groups_set'
+                      ? '${context.watch<AuthController?>()?.user?.groupTerms.plural ?? 'Grupos'} modificados'
+                      : (_actions[raw['action']] ?? 'Acción registrada')),
                   subtitle: Text([
                     '${raw['occurredAt'] ?? 'Fecha desconocida'} · ${raw['actor'] ?? 'Usuario desconocido'}',
                     if (raw['fields'] is List && (raw['fields'] as List).isNotEmpty)

@@ -74,7 +74,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
     } on ApiException {
       // Se conservan los grupos de la sesión (auth/me).
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudieron cargar los grupos. Compruebe la conexión e intente de nuevo.');
+      if (mounted) setState(() => _error = 'No se pudieron cargar los ${context.read<AuthController>().user?.groupTerms.lowerPlural ?? 'grupos'}. Compruebe la conexión e intente de nuevo.');
     }
     if (mounted && _isNew && _groups.isEmpty && _availableGroups.isNotEmpty) {
       final origin = _availableGroups.where((g) => g.code == 'B' || g.code == 'A');
@@ -132,7 +132,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
       return;
     }
     if (!_groups.contains('A') && !_groups.contains('B')) {
-      setState(() => _error = 'Seleccione al menos un grupo de origen (Grupo A o Grupo B)');
+      setState(() => _error = 'Seleccione al menos un ${context.read<AuthController>().user?.groupTerms.lowerSingular ?? 'grupo'} de origen (A o B)');
       return;
     }
     final repo = context.read<WorkspaceController>().persons;
@@ -199,6 +199,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
   @override
   Widget build(BuildContext context) {
     final user = context.read<AuthController>().user;
+    final terms = user?.groupTerms ?? const GroupTerms();
     final canGroups = _isNew || (user?.can('groups.manage') ?? false);
     final canCreateGroup = user?.can('groups.manage') ?? false;
     final shownGroups = _availableGroups.isEmpty
@@ -241,7 +242,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Grupos:', style: Theme.of(context).textTheme.labelLarge),
+                child: Text('${terms.plural}:', style: Theme.of(context).textTheme.labelLarge),
               ),
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 6, children: [
@@ -249,7 +250,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
                   FilterChip(
                     key: Key('pf-group-${g.code}'),
                     avatar: CircleAvatar(radius: 6, backgroundColor: _hexColor(g.colorHex)),
-                    label: Text(g.name),
+                    label: Text(terms.name(g.code, g.name)),
                     selected: _groups.contains(g.code),
                     onSelected: canGroups
                         ? (s) => setState(() => _groups = s
@@ -264,11 +265,11 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
                   key: const Key('pf-new-group-name'),
                   controller: _newGroupName,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Crear grupo con nombre (opcional)',
+                  decoration: InputDecoration(
+                    labelText: 'Crear ${terms.lowerSingular} con nombre (opcional)',
                     hintText: 'Ej.: Estudiantes, Profesores…',
-                    helperText: 'Al guardar, se crea el grupo con ese nombre y la persona '
-                        'queda asignada a él. La ficha conserva además su grupo de origen A o B.',
+                    helperText: 'Al guardar, se crea el ${terms.lowerSingular} con ese nombre y la persona '
+                        'queda asignada a él. La ficha conserva además su ${terms.lowerSingular} de origen A o B.',
                     isDense: true,
                   ),
                 ),

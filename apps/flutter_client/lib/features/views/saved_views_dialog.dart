@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_services.dart';
 import '../../core/net/api_exception.dart';
 import '../auth/auth_controller.dart';
+import '../auth/user_profile.dart';
 import '../map/workspace_controller.dart';
 import 'saved_view.dart';
 
@@ -143,18 +144,19 @@ class _SavedViewsDialogState extends State<SavedViewsDialog> {
     }
     ws.applySavedView(toApply);
     final messenger = ScaffoldMessenger.of(context);
+    final terms = context.read<AuthController>().user?.groupTerms ?? const GroupTerms();
     Navigator.of(context).pop();
     messenger.showSnackBar(SnackBar(content: Text(groupFellBack
-        ? 'Vista «${view.name}» aplicada con todos los grupos '
-            '(su grupo guardado ya no está disponible).'
+        ? 'Vista «${view.name}» aplicada con todos los ${terms.lowerPlural} '
+            '(su ${terms.lowerSingular} guardado ya no está disponible).'
         : 'Vista «${view.name}» aplicada')));
   }
 
-  static String _summary(SavedView v) {
+  static String _summary(SavedView v, UserProfile? user) {
     final parts = <String>[
       v.groupFilter == null || v.groupFilter == 'all'
-          ? 'Todos los grupos'
-          : 'Grupo ${v.groupFilter}',
+          ? 'Todos los ${user?.groupTerms.lowerPlural ?? 'grupos'}'
+          : (user?.groupDisplay(v.groupFilter!) ?? 'Grupo ${v.groupFilter}'),
       switch (v.tab) {
         'addresses' => 'Dirección',
         'zones' => 'Zonas',
@@ -224,7 +226,7 @@ class _SavedViewsDialogState extends State<SavedViewsDialog> {
                     key: Key('saved-view-row-${view.id}'),
                     leading: const Icon(Icons.bookmark_outlined),
                     title: Text(view.name),
-                    subtitle: Text(_summary(view),
+                    subtitle: Text(_summary(view, context.watch<AuthController>().user),
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       TextButton(
