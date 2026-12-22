@@ -1,0 +1,32 @@
+name: upgrade-088-089
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/upgrade-088-089.yml', 'scripts/windows/smoke-upgrade-088-089.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: 51083914469
+          github-token: ${{ github.token }}
+          path: out
+      - name: Descargar instalador anterior y verificar SHA-256
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'Vigia-0.8.8-TodoEnUno-x64.exe'
+          Invoke-WebRequest -Uri 'https://github.com/StudioLexair/lexair-geo/releases/download/v0.8.8/Vigia-0.8.8-TodoEnUno-x64.exe' -OutFile $path
+          $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne '03be69506da91c52fefa3eaf453c7aefffc62481c46f6c686ff390411a8b51ef') { throw 'SHA-256 anterior no coincide' }
+      - name: Actualizar y comprobar datos ficticios conservados
+        shell: pwsh
+        run: ./scripts/windows/smoke-upgrade-088-089.ps1

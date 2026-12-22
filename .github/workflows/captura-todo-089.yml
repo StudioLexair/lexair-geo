@@ -1,0 +1,33 @@
+name: captura-todo-089
+on:
+  push:
+    branches: ['feat/fusion-duplicados-087']
+    paths: ['.github/workflows/captura-todo-089.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  captura:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: 51083914469
+          github-token: ${{ github.token }}
+          path: out
+      - name: Instalar Todo en Uno y probar cinco XML ficticios con calles OSM
+        shell: pwsh
+        run: ./scripts/windows/captura-tramos-ci.ps1 -InstallerPattern '*TodoEnUno-x64.exe'
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: captura-todo-089
+          path: ${{ runner.temp }}/vigia-tramos-*.png
+          if-no-files-found: warn
+          retention-days: 14
