@@ -573,8 +573,7 @@ avisos del instalador indican que borrar base no equivale a borrar configuració
 registros o copias externas. La API sigue teniendo el riesgo de importación
 por código sin autorización integral por ficha y auditoría transaccional.
 CI `51107562403` e integración PostGIS `51107566700`: success sobre `b54b483`.
-Build Windows `51107570267` estaba en ejecución al redactar; consultar antes de
-considerarlo aprobado. Los cambios no están en la release 0.8.9.
+Build Windows `51107570267`: success para `b54b483` (runner Windows; no es ensayo en el equipo del usuario). Los cambios no están en la release 0.8.9.
 
 Prueba `51108675819` success sobre `f14bcd4`: Windows efímero instaló el
 TodoEnUno publicado 0.8.9 del artefacto `51083914469`, creó una cuenta y
@@ -590,3 +589,9 @@ pruebas de borrado y desinstalación, permisos y concurrencia por ficha,
 auditoría transaccional y recuperación ante fallos/servicios desconocidos.
 La restricción a loopback impide usar sin configuración la opción de servidor
 para otros equipos, decisión preventiva mientras no haya transporte seguro.
+
+
+Prueba adicional `51110236830` success: instalador mínimo de cliente compilado
+con el script de esta rama y ensayo interactivo sobre archivos ficticios de
+conservar, borrar con doble confirmación y bloqueo/reintento ante PID incierto.
+No prueba desinstalación, todos los perfiles ni eliminación de copias externas.
