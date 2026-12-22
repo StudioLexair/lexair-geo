@@ -1,0 +1,24 @@
+name: prueba-restauracion-aislada
+on:
+  push:
+    branches: ['feat/seguridad-integral-089']
+    paths: ['scripts/windows/test-restore-isolated-ci.ps1', '.github/workflows/restore-isolated-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prueba:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lexair-geo-windows
+          run-id: 51083914469
+          github-token: ${{ github.token }}
+          path: out
+      - name: Probar copia y restauración en base aislada con datos ficticios
+        shell: pwsh
+        run: ./scripts/windows/test-restore-isolated-ci.ps1
