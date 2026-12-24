@@ -102,3 +102,14 @@ anteriores, el cierre normal, concurrencia, PostgreSQL o todas las carreras.
 `51603315691` probó la actualización ficticia y terminó correctamente. La
 identidad del servidor, el ciclo de vida y la seguridad integral siguen siendo
 asuntos separados; no usar esta prueba como justificación para publicar.
+
+## Entorno y fallos al consultar PostgreSQL · avance parcial
+
+El modo integrado `7bf64f5` fija la URL local de migración, filtra `PG*`,
+`MIGRATION_DATABASE_URL` y `NODE_OPTIONS` heredadas en los procesos que pasan
+por el entorno controlado, y comprueba códigos de salida y respuestas antes de
+interpretar la base o recuentos. El ensayo ficticio Windows `51610494845`
+arrancó con tres variables PG/migración deliberadamente incompatibles; la
+actualización ficticia `51610494760` pasó. No es una auditoría de todas las
+variables ni resuelve identidad de PostgreSQL, confidencialidad o autorización.
+`trust`, la separación de roles y la protección de contraseñas siguen pendientes.

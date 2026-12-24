@@ -769,3 +769,31 @@ no demuestra una protección integral frente a la filtración de credenciales.
 
 Persisten los pendientes de seguridad, funcionalidad, importación y restauración
 señalados arriba; no publicar ni activar la fusión mientras sigan sin resolver.
+
+### Arranque de PostgreSQL: validaciones y entorno (avance parcial)
+
+`7bf64f5` evita que la variable heredada `MIGRATION_DATABASE_URL` redirija las
+migraciones del modo integrado: fija explícitamente la URL local. El entorno
+usado para los procesos del servidor filtra variables `PG*` y `NODE_OPTIONS`
+heredadas, y psql ignora configuración interactiva y se detiene ante errores
+SQL. Antes de crear la base o interpretar recuentos como cero, se comprueba el
+código de salida y el formato de la respuesta; si fallan estas consultas se
+aborta el arranque en lugar de inferir que faltan datos. Las pruebas unitarias
+simulan errores y respuestas inesperadas; no ejercitan todas las averías reales
+ni garantizan identidad del servidor PostgreSQL.
+
+En el commit `7bf64f5`: CI `51606952255` success (77 Flutter y 82 API),
+integración PostGIS `51606958376` success (157 pruebas) y build/ensayos Windows
+`51606955497` success. La prueba Windows `51610494845` arrancó en runner
+ficticio con `MIGRATION_DATABASE_URL` apuntando a una dirección no válida y
+`PGSERVICE`/`PGOPTIONS` incompatibles, además de un HTTP ajeno en el puerto
+habitual; el arranque y el acceso de prueba terminaron correctamente. La
+actualización desde 0.8.9 `51610494760` conservó la cuenta, una ficha y sus
+coordenadas ficticias y verificó 6.228 vías. No se probó el equipo del usuario,
+todos los casos de configuración ni recuperación tras interrupciones.
+
+**No se ha sustituido `trust`**: las conexiones locales de PostgreSQL siguen
+sin contraseña y el proceso de aplicación usa el superusuario. Faltan
+credenciales protegidas, roles separados y migración reversible verificada con
+interrupciones. No instalar sobre datos reales ni publicar. La fusión continúa
+desactivada; siguen pendientes las demás funciones y puntos de seguridad.
