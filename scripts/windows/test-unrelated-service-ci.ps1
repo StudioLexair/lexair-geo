@@ -78,6 +78,14 @@ try {
     location=@{lat=22.4;lon=-79.95;coordSource='map_pick';precisionLevel='high';addressGranularity='street';addressText='Calle ficticia'}} | ConvertTo-Json -Depth 5
   $created = Invoke-RestMethod -Method Post -ContentType 'application/json' -Headers $headers -Body $person 'http://127.0.0.1:3001/api/v1/persons'
   if (-not $created.id) { throw 'El API no pudo crear la ficha ficticia con el rol limitado' }
+  # Importación XLSX de datos totalmente ficticios mediante el API empaquetado.
+  $xlsx = Join-Path $env:GITHUB_WORKSPACE 'services\api\tests\fixtures\personas-ficticias.xlsx'
+  $converted = Invoke-RestMethod -Method Post -ContentType 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' -Headers $headers -InFile $xlsx 'http://127.0.0.1:3001/api/v1/imports/spreadsheet-preview'
+  if ($converted.total -ne 2 -or $converted.sheet -ne 'Personas') { throw 'Conversión XLSX no coincide' }
+  $validateXlsx = Invoke-RestMethod -Method Post -ContentType 'text/csv; charset=utf-8' -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($converted.csv)) 'http://127.0.0.1:3001/api/v1/imports/persons?group=A&dryRun=true&filename=prueba-ficticia.xlsx'
+  if ($validateXlsx.okRows -ne 2) { throw 'Validación XLSX no produjo dos filas válidas' }
+  $importXlsx = Invoke-RestMethod -Method Post -ContentType 'text/csv; charset=utf-8' -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($converted.csv)) 'http://127.0.0.1:3001/api/v1/imports/persons?group=A&dryRun=false&filename=prueba-ficticia.xlsx'
+  if ($importXlsx.okRows -ne 2) { throw 'Importación XLSX ficticia falló' }
   # Confirma el usuario real del pool, no solo que el rol exista.
   $psql = Join-Path $root 'servidor\pg\bin\psql.exe'
   $roleSql = "SELECT CASE WHEN NOT r.rolsuper AND NOT r.rolcreatedb AND NOT r.rolcreaterole AND NOT r.rolreplication AND NOT r.rolbypassrls AND pg_has_role(r.rolname, 'lexair_api', 'MEMBER') AND NOT has_schema_privilege(r.rolname, 'directory', 'CREATE') AND NOT has_table_privilege(r.rolname, 'audit.person_merge_evidence', 'SELECT') THEN 'ok' ELSE 'bad' END FROM pg_roles r WHERE r.rolname='vigia_local_api'"
