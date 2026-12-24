@@ -113,3 +113,15 @@ arrancó con tres variables PG/migración deliberadamente incompatibles; la
 actualización ficticia `51610494760` pasó. No es una auditoría de todas las
 variables ni resuelve identidad de PostgreSQL, confidencialidad o autorización.
 `trust`, la separación de roles y la protección de contraseñas siguen pendientes.
+
+
+## Rol limitado del API integrado (avance parcial)
+
+`1041ef8` separa el rol del pool API (`vigia_local_api`) del superusuario que
+migra y prepara la base en Windows. `51615346132` comprobó la sesión real y
+varios permisos en un runner ficticio; `51616309558` ensayó rechazo de un rol
+preexistente SUPERUSER y reapertura posterior con una ficha ficticia. No cubre
+todos los privilegios directos ni todas las rutas. `trust` sigue activo y
+permite suplantar usuarios locales de PostgreSQL, incluido el propietario: el
+cambio NO resuelve autenticación ni autoriza uso con datos reales. Actualización
+ficticia desde 0.8.9 `51615346148` success.

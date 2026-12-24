@@ -793,7 +793,36 @@ coordenadas ficticias y verificó 6.228 vías. No se probó el equipo del usuari
 todos los casos de configuración ni recuperación tras interrupciones.
 
 **No se ha sustituido `trust`**: las conexiones locales de PostgreSQL siguen
-sin contraseña y el proceso de aplicación usa el superusuario. Faltan
-credenciales protegidas, roles separados y migración reversible verificada con
+sin contraseña; en ese commit el proceso de aplicación aún usaba el superusuario
+(véase el avance posterior). Faltan credenciales protegidas y migración reversible con
 interrupciones. No instalar sobre datos reales ni publicar. La fusión continúa
 desactivada; siguen pendientes las demás funciones y puntos de seguridad.
+
+
+### Separación parcial del rol del API integrado
+
+`1041ef8` mantiene al propietario para migraciones y preparación y hace que
+el pool del API integrado utilice `vigia_local_api`, miembro del rol de
+privilegios de aplicación `lexair_api`, sin atributos de superusuario,
+creación de bases o roles, replicación ni bypass de RLS. Si ese rol preexiste
+con atributos o membresías directas incompatibles, el arranque falla; no se
+corrige silenciosamente. La comprobación no audita todos los privilegios
+concedidos directamente ni todas las propiedades del rol. PostgreSQL aún usa
+`trust`: cualquier proceso local que alcance la base podría hacerse pasar por
+el propietario. No hay contraseñas protegidas ni migración segura de `trust`
+todavía, y esto no es seguridad frente a usuarios locales hostiles.
+
+Sobre el código `1041ef8`: CI `51611803457`, integración PostGIS `51611814118`
+y build/ensayos Windows `51611810903` success. Windows `51615346132` comprobó
+que una conexión real del pool usa el rol limitado, que no tiene varios
+privilegios específicos, e inició sesión y creó una ficha ficticia.
+`51615346148` actualizó desde 0.8.9 y conservó cuenta, ficha y coordenadas
+ficticias. La ampliación de ensayo `51616309558` asignó temporalmente
+SUPERUSER al rol en un runner desechable: se rechazó el arranque; tras retirar
+ese atributo, se reabrió y se recuperó la ficha ficticia. No cubre todos los
+permisos, las funciones ni el equipo real. No se publicó una nueva versión.
+
+No confundir el permiso del usuario para lanzar la versión terminada con que
+ya esté terminada: siguen pendientes autenticación PostgreSQL, TLS, respaldo y
+restauración integrales, importación Excel/Word/PDF, historial y revisión de
+permisos completos. Fusión desactivada; no instalar sobre datos reales.
