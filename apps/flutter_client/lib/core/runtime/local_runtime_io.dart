@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'local_identity.dart';
 import 'runtime_secrets.dart';
 import 'runtime_exceptions.dart';
 
@@ -158,31 +159,14 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     onPaso?.call(k, e);
   }
 
-  // ¿Hay un servidor nuestro ya activo (por ejemplo arrancado antes)?
+  // La respuesta /health no demuestra identidad. Cada arranque selecciona
+  // un puerto libre y solo acepta la prueba del API que él mismo inició.
   final cfg = _puertosConfigurados(_configLocal());
-  if (await _apiOk('http://127.0.0.1:${cfg.$1}')) {
-    log('Servidor integrado ya activo en el puerto ${cfg.$1}');
-    return LocalRuntimePlan(
-      baseDir: base.baseDir, pgBin: base.pgBin, nodeExe: base.nodeExe,
-      apiEntry: base.apiEntry, sqlCatalogo: base.sqlCatalogo,
-      puertoApi: cfg.$1, puertoBd: cfg.$2,
-    );
-  }
-
-  // Elección de puertos: configurado → siguientes. Un puerto ocupado por
-  // UNA COPIA NUESTRA (base o servidor ya iniciados) se reutiliza; los que
-  // ocupa otra aplicación se saltan.
   log('Buscando puertos libres (API desde ${cfg.$1}, base desde ${cfg.$2})…');
   var puertoApi = -1;
-  var reusarApi = false;
   for (var p = cfg.$1; p <= cfg.$1 + 25; p++) {
     if (await _puertoLibre(p)) {
       puertoApi = p;
-      break;
-    }
-    if (await _apiOk('http://127.0.0.1:$p')) {
-      puertoApi = p;
-      reusarApi = true;
       break;
     }
   }
@@ -201,8 +185,8 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     }
   }
   if (puertoBd < 0) throw Exception('No hay puertos libres para la base de datos');
-  if (reusarApi || reusarBd) {
-    log('Reutilizando servicios ya en marcha (API $puertoApi, base $puertoBd)…');
+  if (reusarBd) {
+    log('Comprobando base de datos ya en marcha (puerto $puertoBd)…');
   } else if (puertoApi != cfg.$1 || puertoBd != cfg.$2) {
     log('Puerto configurado ocupado por otra aplicación: se usará API $puertoApi y base $puertoBd');
   }
@@ -220,6 +204,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
   Directory(logDir).createSync(recursive: true);
   final dbUrl = 'postgres://$_dbUser@127.0.0.1:$puertoBd/$_dbName';
   final jwtSecret = generarSecretoSesion();
+  final instanceSecret = generarSecretoSesion();
   final env = {
     ...Platform.environment,
     'PGPORT': '$puertoBd',
@@ -399,11 +384,9 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     }
     if (users == '0') paso('cuenta', 'listo');
 
-    // 7 · API (si ya responde, se reutiliza).
+    // 7 · API: se valida un desafío específico, no solo un HTTP 200.
     paso('api', 'iniciando');
-    if (reusarApi) {
-      log('Servidor local ya en marcha en el puerto $puertoApi.');
-    } else {
+    {
       final mapaDir = '${plan.baseDir}\\mapa';
       final mosaicos = '${plan.baseDir}\\tiles\\src\\server.mjs';
       if (!File('$mapaDir\\manifest.json').existsSync() || !File(mosaicos).existsSync()) {
@@ -432,11 +415,12 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
         workingDirectory: plan.baseDir,
         environment: {...env, 'DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
             'NODE_ENV': 'production', 'HOST': '127.0.0.1', 'PORT': '$puertoApi',
+            'LEXAIR_INSTANCE_SECRET': instanceSecret,
             'MAP_MANIFEST_PATH': '$mapaDir\\manifest.json',
             'TILE_SERVICE_URL': 'http://127.0.0.1:$puertoMapa'},
         mode: ProcessStartMode.detached,
       );
-      if (!await _esperarApi(plan.serverUrl, const Duration(seconds: 90))) {
+      if (!await _esperarApi(plan.serverUrl, instanceSecret, const Duration(seconds: 90))) {
         throw Exception('El servidor no respondió en ${plan.serverUrl}');
       }
     }
@@ -485,25 +469,11 @@ Future<bool> _esperarPuerto(int port, Duration timeout) async {
   return false;
 }
 
-Future<bool> _esperarApi(String url, Duration timeout) async {
+Future<bool> _esperarApi(String url, String secret, Duration timeout) async {
   final fin = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(fin)) {
-    if (await _apiOk(url)) return true;
+    if (await verificarApiPropia(url, secret)) return true;
     await Future<void>.delayed(const Duration(milliseconds: 900));
   }
   return false;
-}
-
-Future<bool> _apiOk(String url) async {
-  try {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
-    final req = await client.getUrl(Uri.parse('$url/api/v1/health/live'));
-    final res = await req.close().timeout(const Duration(seconds: 5));
-    final ok = res.statusCode == 200;
-    await res.drain<void>();
-    client.close();
-    return ok;
-  } catch (_) {
-    return false;
-  }
 }

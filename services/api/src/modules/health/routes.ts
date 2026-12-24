@@ -1,4 +1,6 @@
 import type { FastifyInstance } from 'fastify';
+import { createHmac } from 'node:crypto';
+import { z } from 'zod';
 import { readManifest } from '../maps/manifest.js';
 import { tileServiceHealth } from '../admin/status.js';
 
@@ -10,6 +12,19 @@ export async function healthRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
 
   app.get('/health/live', { config: { rateLimit: false } }, async () => ({ status: 'ok' }));
+
+  // Solo el arranque integrado conoce esta clave efímera. El cliente envía
+  // un desafío nuevo, nunca la clave; la respuesta no identifica el equipo
+  // ni sustituye TLS o la protección del sistema operativo.
+  app.get('/health/instance', async (req, reply) => {
+    const secret = process.env['LEXAIR_INSTANCE_SECRET'];
+    if (!secret || !/^[A-Za-z0-9_-]{64}$/.test(secret)) return reply.code(404).send({ error: 'NOT_FOUND' });
+    const parsed = z.object({ nonce: z.string().regex(/^[0-9a-f]{32}$/) }).strict().safeParse(req.query);
+    if (!parsed.success) return reply.code(400).send({ error: 'BAD_REQUEST' });
+    reply.header('Cache-Control', 'no-store');
+    return { proof: createHmac('sha256', secret).update(`vigia-local:${parsed.data.nonce}`).digest('hex') };
+  });
+
 
   app.get('/health', { config: { rateLimit: false } }, async (_req, reply) => {
     let dbOk: boolean;
