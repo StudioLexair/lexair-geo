@@ -18,13 +18,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $run = gh api "repos/$env:GH_REPO/actions/runs/51606955497" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.status -ne 'completed' -or $run.conclusion -ne 'success' -or $run.head_sha -ne '7bf64f5c3db6710b49b5057ea3916de03560ddc4' -or $run.name -ne 'build-windows') { throw 'Build no coincide o no pasó' }
+          $run = gh api "repos/$env:GH_REPO/actions/runs/51611810903" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.status -ne 'completed' -or $run.conclusion -ne 'success' -or $run.head_sha -ne '1041ef879114edda7a7c17a57cb20c760eeb15e1' -or $run.name -ne 'build-windows') { throw 'Build no coincide o no pasó' }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: lexair-geo-windows*
           merge-multiple: true
-          run-id: 51606955497
+          run-id: 51611810903
           github-token: ${{ github.token }}
           path: out
       - name: Probar arranque con un servicio ajeno en el puerto configurado
