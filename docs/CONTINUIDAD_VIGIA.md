@@ -748,3 +748,24 @@ cierre de procesos que no termine servicios ajenos ni pierda datos; no publicar
 esta revisión como final. Continúan sin resolver `trust`, TLS, claves protegidas,
 respaldos/restauración completos, permisos integrales e historial anterior no
 registrado. La fusión sigue desactivada. No usar datos reales.
+
+### Ciclo de vida de procesos · avance posterior
+
+En `46e75f9` los servicios Node nuevos del cliente integrado terminan al
+cerrarse la entrada estándar que conserva su cliente; no se buscan ni matan
+procesos ajenos por PID. El cierre del mapa y del API se solicitó también ante
+fallo de arranque. La compilación Windows `51600050404`, CI `51600047033` y
+PostGIS `51600053596` terminaron satisfactoriamente para ese commit.
+
+En un runner Windows efímero, `51603315613` arrancó con un servicio ajeno en
+3000, comprobó API en 3001 y, tras terminar forzosamente el cliente, comprobó
+que los procesos Node de esa instalación habían acabado. La prueba no verifica
+el cierre normal, procesos heredados de versiones anteriores, múltiples
+instancias, PostgreSQL ni todos los fallos y condiciones de carrera. La
+actualización ficticia `51603315691` terminó con éxito. Ninguna prueba se ha
+realizado en el equipo del usuario. El registro del servicio ajeno solo guarda
+la primera línea y no se introdujeron credenciales en el formulario de acceso;
+no demuestra una protección integral frente a la filtración de credenciales.
+
+Persisten los pendientes de seguridad, funcionalidad, importación y restauración
+señalados arriba; no publicar ni activar la fusión mientras sigan sin resolver.

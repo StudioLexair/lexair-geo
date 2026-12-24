@@ -94,3 +94,11 @@ No cubre todos los tiempos de carrera ni ataques locales. Al no reutilizar API
 previas pueden acumularse procesos y puertos; resolver cierre y propiedad segura
 antes de distribuir. CI `51594928982`, PostGIS `51593748776`, Windows build
 `51594932022` y actualización `51598673806` success; ver commits en continuidad.
+
+En `46e75f9` el API y mosaicos locales nuevos escuchan el cierre del canal de su
+cliente. Windows `51603315613` comprobó que esos Node finalizan después de
+terminar forzosamente el cliente en un runner aislado. No cubre procesos
+anteriores, el cierre normal, concurrencia, PostgreSQL o todas las carreras.
+`51603315691` probó la actualización ficticia y terminó correctamente. La
+identidad del servidor, el ciclo de vida y la seguridad integral siguen siendo
+asuntos separados; no usar esta prueba como justificación para publicar.
