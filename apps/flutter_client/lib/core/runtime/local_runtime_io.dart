@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'local_db_checks.dart';
 import 'local_identity.dart';
 import 'runtime_secrets.dart';
 import 'runtime_exceptions.dart';
@@ -218,7 +219,11 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
   final jwtSecret = generarSecretoSesion();
   final instanceSecret = generarSecretoSesion();
   final env = {
-    ...Platform.environment,
+    ...Map.fromEntries(Platform.environment.entries.where(
+      (entry) => !entry.key.toUpperCase().startsWith('PG') &&
+          entry.key.toUpperCase() != 'MIGRATION_DATABASE_URL' &&
+          entry.key.toUpperCase() != 'NODE_OPTIONS',
+    )),
     'PGPORT': '$puertoBd',
     'PGHOST': '127.0.0.1',
     'PGUSER': _dbUser,
@@ -235,7 +240,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     if (!File('$dataDir\\PG_VERSION').existsSync()) {
       log('Inicializando base de datos local (solo la primera vez)…');
       final r = _run('${plan.pgBin}\\initdb.exe',
-          ['-D', dataDir, '-U', _dbUser, '-A', 'trust', '-E', 'UTF8', '--locale=C']);
+          ['-D', dataDir, '-U', _dbUser, '-A', 'trust', '-E', 'UTF8', '--locale=C'], env: env);
       if (r.exitCode != 0) throw Exception('initdb falló: ${_tail(r)}');
     }
 
@@ -243,7 +248,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     log('Iniciando base de datos local (puerto $puertoBd)…');
     // Nunca utilizar un servidor ajeno simplemente porque ocupa el puerto.
     if (reusarBd) {
-      final estado = _run('${plan.pgBin}\\pg_ctl.exe', ['-D', dataDir, 'status']);
+      final estado = _run('${plan.pgBin}\\pg_ctl.exe', ['-D', dataDir, 'status'], env: env);
       final pid = File('$dataDir\\postmaster.pid');
       final lineas = pid.existsSync() ? pid.readAsLinesSync() : <String>[];
       final puertoPropio = lineas.length > 3 ? int.tryParse(lineas[3].trim()) : null;
@@ -260,6 +265,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
         '${plan.pgBin}\\pg_ctl.exe',
         ['-D', dataDir, '-o', '-p $puertoBd', '-l', '$logDir\\postgresql.log', '-w', 'start'],
         environment: env,
+        includeParentEnvironment: false,
       );
       final salidaPg = StringBuffer();
       void guardarSalida(List<int> bytes) {
@@ -278,30 +284,30 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
       throw Exception('La base de datos no abrió el puerto $puertoBd (ver $logDir)');
     }
 
-    // 3 · Base de datos + extensiones.
-    final hayDb = _run('${plan.pgBin}\\psql.exe',
-            ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', 'postgres', '-tAc',
-             "SELECT 1 FROM pg_database WHERE datname='$_dbName'"])
-        .stdout
-        .toString()
-        .trim();
-    if (hayDb != '1') {
+    // 3 · Base de datos + extensiones. Ignorar archivos psqlrc y errores SQL.
+    ProcessResult consultar(String database, String sql) => _run(
+      '${plan.pgBin}\\psql.exe',
+      ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', '$puertoBd',
+        '-U', _dbUser, '-d', database, '-tAc', sql],
+      env: env,
+    );
+    final hayDb = existeBaseLocal(consultar(
+      'postgres', "SELECT 1 FROM pg_database WHERE datname='$_dbName'",
+    ));
+    if (!hayDb) {
       log('Creando base de datos…');
       final r = _run('${plan.pgBin}\\createdb.exe',
-          ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, _dbName]);
+          ['-w', '-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, _dbName], env: env);
       if (r.exitCode != 0) throw Exception('createdb falló: ${_tail(r)}');
     }
-    final extOut = _run('${plan.pgBin}\\psql.exe',
-            ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-tAc',
-             "SELECT count(*) FROM pg_extension WHERE extname IN ('postgis','pg_trgm','unaccent')"])
-        .stdout
-        .toString()
-        .trim();
-    if (int.tryParse(extOut) == null || int.parse(extOut) < 3) {
+    final extCount = contarFilasLocal(consultar(
+      _dbName, "SELECT count(*) FROM pg_extension WHERE extname IN ('postgis','pg_trgm','unaccent')",
+    ), 'comprobar las extensiones');
+    if (extCount < 3) {
       log('Instalando extensiones geográficas…');
       final r = _run('${plan.pgBin}\\psql.exe',
-          ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-c',
-           'CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;']);
+          ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-c',
+           'CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;'], env: env);
       if (r.exitCode != 0) throw Exception('Extensiones fallaron: ${_tail(r)}');
     }
     paso('bd', 'listo');
@@ -311,29 +317,26 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     log('Aplicando esquema y migraciones…');
     final mig = _run(plan.nodeExe, ['api/dist/cli/migrate.js'],
         workingDirectory: plan.baseDir,
-        env: {...env, 'DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
+        env: {...env, 'DATABASE_URL': dbUrl, 'MIGRATION_DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
           'MIGRATIONS_DIR': '${plan.baseDir}\\sql\\migrations', 'NODE_ENV': 'production'});
     if (mig.exitCode != 0) throw Exception('Migraciones fallaron: ${_tail(mig)}');
     paso('esquema', 'listo');
 
     // 5 · Catálogo del territorio (si está vacío).
     paso('catalogo', 'iniciando');
-    final munis = _run('${plan.pgBin}\\psql.exe',
-            ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-tAc',
-             'SELECT count(*) FROM geo.municipalities'])
-        .stdout
-        .toString()
-        .trim();
-    if (munis == '0') {
+    final munis = contarFilasLocal(consultar(
+      _dbName, 'SELECT count(*) FROM geo.municipalities',
+    ), 'comprobar el catálogo');
+    if (munis == 0) {
       log('Cargando catálogo del territorio (13 municipios, calles y alias)…');
       final r = _run('${plan.pgBin}\\psql.exe',
-          ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-f', plan.sqlCatalogo]);
+          ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-f', plan.sqlCatalogo], env: env);
       if (r.exitCode != 0) throw Exception('Catálogo falló: ${_tail(r)}');
     } else {
       paso('catalogo', 'omitido');
       log('Catálogo del territorio ya cargado.');
     }
-    if (munis == '0') paso('catalogo', 'listo');
+    if (munis == 0) paso('catalogo', 'listo');
 
     // El catálogo de vías es independiente del catálogo antiguo y también se
     // instala en una base ya existente. Nunca modifica ubicaciones personales.
@@ -341,16 +344,13 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     if (!File(archivoVias).existsSync()) {
       log('AVISO: falta el catálogo de vías; la búsqueda entre calles no estará disponible.');
     } else {
-      final conteoVias = _run('${plan.pgBin}\\psql.exe',
-          ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-tAc',
-           "SELECT count(*) FROM geo.road_segments WHERE source_code='osm_vias_geofabrik'"]);
-      final totalVias = int.tryParse(conteoVias.stdout.toString().trim());
-      if (conteoVias.exitCode != 0 || totalVias == null) {
-        log('AVISO: no se pudo consultar el catálogo de vías; revise el registro.');
-      } else if (totalVias == 0) {
+      final totalVias = contarFilasLocal(consultar(
+        _dbName, "SELECT count(*) FROM geo.road_segments WHERE source_code='osm_vias_geofabrik'",
+      ), 'comprobar el catálogo de vías');
+      if (totalVias == 0) {
         log('Cargando vías OSM de Villa Clara para ubicación entre calles…');
         final vias = _run('${plan.pgBin}\\psql.exe',
-            ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-f', archivoVias]);
+            ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-f', archivoVias], env: env);
         if (vias.exitCode != 0) {
           // La carga SQL es transaccional. No impedir abrir fichas existentes
           // si una base antigua carece de municipios OSM compatibles.
@@ -361,13 +361,10 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
 
     // 6 · Cuenta inicial (solo si no hay usuarios).
     paso('cuenta', 'iniciando');
-    final users = _run('${plan.pgBin}\\psql.exe',
-            ['-h', '127.0.0.1', '-p', '$puertoBd', '-U', _dbUser, '-d', _dbName, '-tAc',
-             'SELECT count(*) FROM identity.users'])
-        .stdout
-        .toString()
-        .trim();
-    if (users == '0') {
+    final users = contarFilasLocal(consultar(
+      _dbName, 'SELECT count(*) FROM identity.users',
+    ), 'comprobar las cuentas');
+    if (users == 0) {
       // Nunca crear una cuenta desde contraseñas antiguas guardadas en texto
       // claro. Las cuentas ya existentes de versiones anteriores se conservan.
       final usuario = usuarioInicial;
@@ -387,14 +384,12 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     }
     // La contraseña solo se necesita para crear la primera cuenta. No se
     // conserva en texto claro una vez que la cuenta está creada.
-    if (users == '0' || (int.tryParse(users) ?? 0) > 0) {
-      try {
-        await retirarClaveInicial(File('$local\\VIGIA\\servidor-local.json'));
-      } catch (_) {
-        log('No se pudo retirar la contraseña inicial del archivo de configuración.');
-      }
+    try {
+      await retirarClaveInicial(File('$local\\VIGIA\\servidor-local.json'));
+    } catch (_) {
+      log('No se pudo retirar la contraseña inicial del archivo de configuración.');
     }
-    if (users == '0') paso('cuenta', 'listo');
+    if (users == 0) paso('cuenta', 'listo');
 
     // 7 · API: se valida un desafío específico, no solo un HTTP 200.
     paso('api', 'iniciando');
@@ -414,6 +409,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
         workingDirectory: plan.baseDir,
         environment: {...env, 'MAP_DIR': mapaDir, 'HOST': '127.0.0.1', 'PORT': '$puertoMapa',
           'VIGIA_EXIT_ON_PARENT_STDIN_CLOSE': '1'},
+        includeParentEnvironment: false,
       );
       _vigilarProceso(procesoMapa);
       if (!await _esperarPuerto(puertoMapa, const Duration(seconds: 20))) {
@@ -432,6 +428,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
               'VIGIA_EXIT_ON_PARENT_STDIN_CLOSE': '1',
               'MAP_MANIFEST_PATH': '$mapaDir\\manifest.json',
               'TILE_SERVICE_URL': 'http://127.0.0.1:$puertoMapa'},
+          includeParentEnvironment: false,
         );
         _vigilarProceso(procesoApi);
         if (!await _esperarApi(plan.serverUrl, instanceSecret, const Duration(seconds: 90))) {
@@ -464,6 +461,7 @@ ProcessResult _run(String exe, List<String> args,
   return Process.runSync(exe, args,
       workingDirectory: workingDirectory,
       environment: env,
+      includeParentEnvironment: env == null,
       stdoutEncoding: const Utf8Codec(allowMalformed: true),
       stderrEncoding: const Utf8Codec(allowMalformed: true),
       runInShell: false);

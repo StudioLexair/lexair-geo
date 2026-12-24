@@ -46,7 +46,13 @@ try {
     try { $r = Invoke-RestMethod -TimeoutSec 2 'http://127.0.0.1:3000/api/v1/health/live'; if ($r.status -eq 'ok') { $online=$true; break } } catch {}
   }
   if (-not $online) { throw 'El servicio falso no inició' }
+  # Simula variables heredadas ajenas. No deben redirigir las migraciones ni
+  # inyectar opciones de conexión a la base de prueba.
+  $env:MIGRATION_DATABASE_URL = 'postgres://invalid@127.0.0.1:1/nonexistent'
+  $env:PGSERVICE = 'servicio-ficticio-inexistente'
+  $env:PGOPTIONS = '-c default_transaction_read_only=on'
   $process = Start-Process -FilePath $app -WorkingDirectory $root -PassThru
+  Remove-Item Env:MIGRATION_DATABASE_URL, Env:PGSERVICE, Env:PGOPTIONS -ErrorAction SilentlyContinue
   New-VigiaCiAccount $process $localDir 'ci-operator' 'Temporary-CI-8192'
   $online = $false
   for ($i=0; $i -lt 90; $i++) {
@@ -78,6 +84,7 @@ try {
   if (-not $closed) { throw 'Los procesos Node propios no finalizaron al cerrar el cliente' }
   Write-Host 'Servicio ajeno rechazado, API propia verificada y procesos propios cerrados al salir.'
 } finally {
+  Remove-Item Env:MIGRATION_DATABASE_URL, Env:PGSERVICE, Env:PGOPTIONS -ErrorAction SilentlyContinue
   if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
   $pgctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
   if ((Test-Path $pgctl) -and (Test-Path (Join-Path $data 'PG_VERSION'))) { & $pgctl -D $data -m fast -w stop 2>&1 | Out-Host }
