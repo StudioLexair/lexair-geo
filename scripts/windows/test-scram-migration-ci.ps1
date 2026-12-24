@@ -96,8 +96,15 @@ try {
   Write-Host 'Paso 4: autenticación y permisos SCRAM verificados.'
   # Reinicio, volcado y restauración en otra base del mismo clúster ficticio.
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-  & $ctl -D $data -m fast -l (Join-Path $localDir 'logs\postgresql.log') -w restart | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw 'No se pudo reiniciar la base' }
+  & $ctl -D $data -m fast -w stop | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo detener la base ficticia' }
+  # PostgreSQL puede heredar tuberías del runner. Esperar al proceso pg_ctl,
+  # no a que se cierren las salidas heredadas por el servidor de larga vida.
+  $pgLog = Join-Path $localDir 'logs\postgresql.log'
+  $startArgs = @('-D', ('"' + $data + '"'), '-l', ('"' + $pgLog + '"'), '-o', '"-p 5433"', '-w', 'start')
+  $startPg = Start-Process -FilePath $ctl -ArgumentList $startArgs -PassThru -WindowStyle Hidden
+  if (-not $startPg.WaitForExit(90000)) { Stop-Process -Id $startPg.Id -Force; throw 'El reinicio de PostgreSQL excedió el límite' }
+  if ($startPg.ExitCode -ne 0) { throw 'No se pudo iniciar la base ficticia tras detenerla' }
   Write-Host 'Paso 5: PostgreSQL reiniciado con SCRAM.'
   $env:PGPASSWORD = $recovered.owner
   & $dump -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -Fc --no-owner -f $dumpFile
