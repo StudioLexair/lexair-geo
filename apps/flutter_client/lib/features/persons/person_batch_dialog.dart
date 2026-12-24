@@ -55,17 +55,21 @@ class _PersonBatchDialogState extends State<_PersonBatchDialog> {
       await widget.repo.applyActiveBatch(_items!, widget.active);
       if (mounted) setState(() { _done = true; _busy = false; });
     } on ApiException catch (e) {
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _error = e.statusCode == 409
           ? 'No se aplicó el lote: alguna ficha cambió o dejó de estar disponible. Vuelva a revisar.'
           : 'No se pudo confirmar el resultado. Revise las fichas antes de volver a intentarlo.';
         _busy = false;
-      });
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _error = 'No se pudo confirmar el resultado. Revise las fichas antes de volver a intentarlo.';
         _busy = false;
-      });
+        });
+      }
     }
   }
 
