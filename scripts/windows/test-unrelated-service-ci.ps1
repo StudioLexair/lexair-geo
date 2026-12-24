@@ -97,7 +97,36 @@ try {
     if ($owned.Count -eq 0) { $closed=$true; break }
   }
   if (-not $closed) { throw 'Los procesos Node propios no finalizaron al cerrar el cliente' }
-  Write-Host 'Servicio ajeno rechazado, API propia verificada y procesos propios cerrados al salir.'
+  # Fuerza un rol preexistente inseguro SOLO en esta base ficticia: el
+  # siguiente arranque debe rechazarlo en vez de usarlo o repararlo en silencio.
+  & $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -c 'ALTER ROLE vigia_local_api SUPERUSER' | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la prueba de rol inseguro' }
+  Clear-Content -LiteralPath $startupLog
+  $process = Start-Process -FilePath $app -WorkingDirectory $root -PassThru
+  $refused = $false
+  for ($i=0; $i -lt 75; $i++) {
+    Start-Sleep -Seconds 2
+    if ((Test-Path $startupLog) -and (Select-String -Path $startupLog -Quiet -SimpleMatch 'El rol local existente tiene atributos incompatibles')) { $refused=$true; break }
+    if ($process.HasExited) { break }
+  }
+  if (-not $refused) { throw 'No se rechazó el rol preexistente con privilegios excesivos' }
+  if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
+  & $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -c 'ALTER ROLE vigia_local_api NOSUPERUSER' | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo restaurar el rol de prueba' }
+  Clear-Content -LiteralPath $startupLog
+  $process = Start-Process -FilePath $app -WorkingDirectory $root -PassThru
+  $reopened = $false
+  for ($i=0; $i -lt 90; $i++) {
+    Start-Sleep -Seconds 2
+    if ((Test-Path $startupLog) -and (Select-String -Path $startupLog -Quiet -SimpleMatch 'Servidor integrado listo en http://127.0.0.1:3001')) { $reopened=$true; break }
+    if ($process.HasExited) { break }
+  }
+  if (-not $reopened) { throw 'No se pudo volver a abrir con el rol corregido' }
+  $loginAgain = @{username='ci-operator';password='Changed-CI-4769';clientKind='windows'} | ConvertTo-Json
+  $authAgain = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $loginAgain 'http://127.0.0.1:3001/api/v1/auth/login'
+  $found = Invoke-RestMethod -Headers @{Authorization="Bearer $($authAgain.token)"} 'http://127.0.0.1:3001/api/v1/persons?q=PRUEBA-ROL-LOCAL'
+  if (@($found.items | Where-Object { $_.id -eq $created.id }).Count -ne 1) { throw 'No se conservó la ficha ficticia al reabrir' }
+  Write-Host 'Puerto ajeno rechazado; rol limitado verificado; rol inseguro rechazado; reapertura y ficha ficticia comprobadas.'
 } finally {
   Remove-Item Env:MIGRATION_DATABASE_URL, Env:PGSERVICE, Env:PGOPTIONS -ErrorAction SilentlyContinue
   if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
