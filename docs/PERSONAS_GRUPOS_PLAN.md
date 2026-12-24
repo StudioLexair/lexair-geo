@@ -149,3 +149,13 @@ operaciones ajenas al registro de ficha. No es un historial completo.
 CI y PostGIS de candidata `e404673`: `51586747523` y `51586750077`, success.
 La integración previa `51585206670` falló porque el origen de coordenadas del
 fixture no era admitido por el API; se corrigió en `c09e2c4`.
+
+### Avance XLSX · alcance inicial
+
+`d96c71b` añadió un flujo de XLSX de una hoja con cabeceras predefinidas,
+vista de hasta cinco filas, validación y confirmación mediante el importador CSV.
+No hay mapeo manual, selección entre hojas ni XLS, Word o PDF. CI `51618507952`,
+PostGIS `51618511092`, build Windows `51618514642` y ensayo de API empaquetada
+`51622027565` success con datos ficticios; no se automatizó la selección en la
+interfaz ni se ha probado con los archivos o el equipo del usuario. Sigue sin
+vista integral de cambios antes/después de fichas existentes.

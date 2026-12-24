@@ -826,3 +826,31 @@ No confundir el permiso del usuario para lanzar la versión terminada con que
 ya esté terminada: siguen pendientes autenticación PostgreSQL, TLS, respaldo y
 restauración integrales, importación Excel/Word/PDF, historial y revisión de
 permisos completos. Fusión desactivada; no instalar sobre datos reales.
+
+### Importación XLSX de personas: primer alcance funcional
+
+`d96c71b` agrega selección XLSX y una vista de encabezados y hasta cinco filas.
+El API primero convierte sin escribir, luego la pantalla obliga a validar y
+confirmar usando el mismo endpoint CSV y sus permisos, transacción y auditoría.
+Acepta un libro `.xlsx` de una hoja con encabezados exactos del CSV, hasta
+5.000 filas, 64 columnas y 10 MiB comprimidos/25 MiB descomprimidos. Rechaza
+fórmulas, celdas combinadas, filas/hojas ocultas detectadas, varias hojas y
+códigos y otros campos textuales numéricos, para evitar conversiones silenciosas
+(como perder ceros). No hay asignación de columnas, selector de hojas ni
+soporte de XLS binario, Word, PDF o tablas arbitrarias; la vista previa solo
+muestra cinco filas y no muestra una comparación completa con fichas existentes.
+La confirmación advierte que pueden actualizarse fichas y ubicaciones.
+
+CI `51618507952` success: 78 pruebas Flutter y 85 API; PostGIS `51618511092`
+success: 158 pruebas incluyendo previsualizar sin escribir, validar y confirmar
+XLSX ficticio con controles de permiso. Build Windows `51618514642` success.
+Windows `51622027565` success convirtió, validó e importó dos fichas ficticias
+mediante el API empaquetado; no automatizó el selector de archivos ni inspeccionó
+la vista gráfica. Actualización ficticia `51622027738` success desde 0.8.9.
+La prueba de análisis de dependencias de producción no reportó vulnerabilidades.
+No se ha probado en el equipo del usuario ni con todos los libros o amenazas;
+se requiere más revisión de archivos maliciosos y casos de error/interrupción.
+
+Siguen pendientes sustituir `trust`, restauración integral probada, Word/PDF,
+XLS, mapeo de columnas y el resto de alcance. No publicar como versión completa
+ni usar datos reales. La fusión sigue desactivada.
