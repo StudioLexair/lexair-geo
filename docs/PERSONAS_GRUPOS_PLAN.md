@@ -133,3 +133,19 @@ Faltan pruebas de interacción visual completa, cargas más amplias, escenarios
 multiinstancia y equipo real; no es una garantía general contra fallos o
 concurrencia en otras rutas. La fusión sigue desactivada. No publicar ni usar
 datos reales antes de atender la deuda de seguridad existente.
+
+
+## Historial ampliado · candidata 0.8.10
+
+En `2ccaae2` se pueden recorrer páginas de hasta 100 entradas antiguas de
+la auditoría existente sin depender de timestamps redondeados. Usuarios con
+permiso de ubicación exacta o verificación pueden ver eventos registrados de
+ubicación sin dirección, coordenadas, motivos ni valores previos; para cuentas
+sin permiso exacto se ocultan nombres de campos sensibles. En `d0578bd` nuevas
+importaciones CSV/XML registran una acción por ficha dentro de su transacción.
+No se han reconstruido cambios que nunca se auditaron, valores anteriores ni
+operaciones ajenas al registro de ficha. No es un historial completo.
+
+CI y PostGIS de candidata `e404673`: `51586747523` y `51586750077`, success.
+La integración previa `51585206670` falló porque el origen de coordenadas del
+fixture no era admitido por el API; se corrigió en `c09e2c4`.

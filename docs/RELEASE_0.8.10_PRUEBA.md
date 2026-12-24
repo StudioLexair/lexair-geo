@@ -20,3 +20,11 @@ real. Utilizar exclusivamente datos ficticios en un entorno aislado.
 La compilación y ensayos de GitHub Actions son automatizados en equipos
 efímeros. No equivalen a una prueba en el equipo del usuario ni a una auditoría
 integral. Consultar `docs/CONTINUIDAD_VIGIA.md` para las evidencias y sus límites.
+
+
+## Ensayos automatizados
+
+- [CI de código y widgets](https://github.com/StudioLexair/lexair-geo/actions/runs/51586747523).
+- [Integración PostGIS](https://github.com/StudioLexair/lexair-geo/actions/runs/51586750077).
+- [Compilación e instalación Windows](https://github.com/StudioLexair/lexair-geo/actions/runs/51586752672).
+- [Actualización 0.8.9 → 0.8.10 con datos ficticios](https://github.com/StudioLexair/lexair-geo/actions/runs/51591466592): cuenta, una ficha, coordenadas y vías, en un runner efímero. No valida todos los datos ni el equipo del usuario.

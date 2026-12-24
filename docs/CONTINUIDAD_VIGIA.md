@@ -692,3 +692,31 @@ equipo del usuario. En `docs/PERSONAS_GRUPOS_PLAN.md` se detallan fallos y
 límites. La caché de sesión existente puede demorar hasta 5 s permisos entre
 procesos; no se ha validado despliegue multiinstancia. Quedan otras acciones en
 lote, historial completo y seguridad integral; fusión desactivada y sin release.
+
+
+### Candidata 0.8.10 (no publicada, solo pruebas aisladas)
+
+El usuario autorizó preparar y desplegar una nueva versión y solicitó completar
+historial y seguridad. No se ha completado la seguridad integral y no debe
+presentarse como final ni apta para datos reales. Se preparó `e404673`, que
+amplía y pagina auditoría existente, incluye eventos de ubicación sin valores
+privados cuando hay permiso, y registra importaciones por ficha. Lo que nunca
+se auditó no se puede reconstruir. Fusión sigue desactivada.
+
+Las importaciones CSV/XML validan visibilidad de fichas existentes y exigen
+permiso de ubicación para XML; todas las filas válidas, trabajo y auditoría de
+una solicitud se ejecutan en una sola transacción. Puede haber filas inválidas
+no importadas e informadas por separado. Ensayos: CI `51586747523` success,
+PostGIS `51586750077` success, Windows `51586752672` success; todos del commit
+`e404673`, 73 pruebas Flutter, 82 unitarias API, 156 integración. Se ensayó
+reversión tras 500 filas y error de auditoría, no 50.000 ni red multiinstancia.
+Faltan PostgreSQL `trust`, TLS, identidad del servicio, respaldo completo,
+permisos de todas las rutas, historial completo y otras acciones de lote. No
+instalar encima de una instalación real. Véanse `SEGURIDAD_089_PLAN.md`,
+`PERSONAS_GRUPOS_PLAN.md` y `RELEASE_0.8.10_PRUEBA.md`.
+
+Ensayo de actualización Windows `51591466592` success: instaló 0.8.9 publicada
+con datos ficticios y actualizó al artefacto `51586752672` de `e404673`.
+Conservó la cuenta, una ficha y coordenadas y verificó 6.228 vías. No prueba
+fotos, todos los perfiles, copias externas, escenarios de fallo ni el equipo
+del usuario; no se autorizó sobreescribir una instalación con datos reales.

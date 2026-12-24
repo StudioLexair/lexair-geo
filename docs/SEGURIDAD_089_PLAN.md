@@ -55,3 +55,27 @@ creó una copia de la base ficticia y la restauró en otra base del mismo runner
 Coincidieron ficha, coordenadas y membresía; se comprobó existencia de la
 cuenta y de auditoría. No prueba inicio de sesión sobre la copia, instalación
 independiente ni procedimiento para el usuario; véase continuidad.
+
+
+## Refuerzo posterior · candidata 0.8.10, seguridad aún incompleta
+
+En `d0578bd` las importaciones CSV/XML bloquean las fichas y membresías
+existentes de cada lote, comprueban visibilidad y vuelven a exigirla en el
+conflicto de inserción, y el XML requiere `locations.write` para escribir
+ubicaciones incluso sin geocodificación por calles. Las filas válidas, su
+trabajo y auditoría por ficha se guardan en una transacción por solicitud:
+un fallo de acceso o auditoría revierte los cambios y la auditoría anteriores
+de esa solicitud. Los errores de validación pueden seguir dando lugar a una
+importación de las filas válidas con estado `completed_with_errors`; no es
+un modo de importar todo o nada respecto a las filas inválidas. No se registran
+valores anteriores. La prueba incluye conflicto después de 500 filas y fallo
+de auditoría final. No se ha probado con 50.000 filas ni todos los patrones de
+concurrencia, pérdida de conectividad o procesos en red. Las reglas existentes
+de sesión pueden conservar permisos en caché hasta 5 segundos.
+
+CI `51586747523` success (82 unitarias API, 73 Flutter); PostGIS `51586750077`
+success (156 de integración); Windows `51586752672` success, todos en
+`e404673`. `51585783482` y `51585786510` fallaron compilación por un tipo
+incorrecto; se corrigió en `b9e0d5d`. Estos ensayos no eliminan la deuda de
+`trust`, TLS, identidad de servicio, otros permisos, restauración completa y
+pruebas en equipo real. La candidata no es apta para datos reales ni redes.
