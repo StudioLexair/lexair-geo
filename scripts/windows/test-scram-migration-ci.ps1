@@ -13,6 +13,7 @@ $dumpFile = Join-Path $env:RUNNER_TEMP 'vigia-scram-ci.dump'
 $process = $null
 $freshData = Join-Path $env:RUNNER_TEMP 'vigia-scram-cluster-ficticio'
 $freshJob = $null
+$pwDir = Join-Path $env:RUNNER_TEMP 'vigia-initdb-solo-ci'
 . (Join-Path $env:GITHUB_WORKSPACE 'scripts\windows\create-initial-account-ci.ps1')
 try {
   $install = Start-Process -FilePath $setup.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=red',"/DIR=$root") -Wait -PassThru
@@ -127,18 +128,28 @@ try {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
   $afterRollback = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc "SELECT count(*) FROM directory.persons WHERE code='CI-SCRAM-001'" | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or $afterRollback -ne '1') { throw 'No se pudo comprobar la reversión ficticia' }
-  # Un clúster NUEVO usa SCRAM desde initdb. Las contraseñas de prueba se
-  # entregan por stdin, sin guardarlas en un archivo de texto claro.
+  # En Windows initdb -W no terminó al enviarle la clave por una tubería.
+  # Solo en CI se ensaya --pwfile dentro de una carpeta NTFS restringida al
+  # usuario actual; el archivo y la contraseña son exclusivamente ficticios.
   $initdb = Join-Path $bin 'initdb.exe'
-  $freshJob = Start-Job -ArgumentList $initdb,$freshData,$recovered.owner -ScriptBlock {
-    param($exe, $dir, $password)
-    $PSNativeCommandUseErrorActionPreference = $false
-    @($password, $password) | & $exe -D $dir -U lexair -A scram-sha-256 -E UTF8 --locale=C -W 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'initdb SCRAM falló' }
-  }
-  if (-not (Wait-Job $freshJob -Timeout 120)) { Stop-Job $freshJob; throw 'initdb SCRAM no terminó dentro del límite' }
-  if ($freshJob.State -ne 'Completed') { throw 'Falló initdb SCRAM con contraseña por stdin' }
-  Remove-Job $freshJob -Force; $freshJob = $null
+  New-Item -ItemType Directory -Path $pwDir -ErrorAction Stop | Out-Null
+  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+  $acl = [System.Security.AccessControl.DirectorySecurity]::new()
+  $acl.SetOwner($sid)
+  $acl.SetAccessRuleProtection($true,$false)
+  $inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+  $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid, [System.Security.AccessControl.FileSystemRights]::FullControl, $inherit, [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AccessControlType]::Allow)
+  $acl.AddAccessRule($rule)
+  Set-Acl -LiteralPath $pwDir -AclObject $acl
+  $effectiveAcl = Get-Acl -LiteralPath $pwDir
+  if (-not $effectiveAcl.AreAccessRulesProtected -or @($effectiveAcl.Access | Where-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) -ne $sid }).Count -ne 0) { throw 'ACL de prueba inesperada' }
+  $pwFile = Join-Path $pwDir 'clave-ficticia.tmp'
+  [IO.File]::WriteAllText($pwFile, $recovered.owner + "`n", [Text.UTF8Encoding]::new($false))
+  $initArgs = @('-D', ('"' + $freshData + '"'), '-U', 'lexair', '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C', ('--pwfile="' + $pwFile + '"'))
+  $initProc = Start-Process -FilePath $initdb -ArgumentList $initArgs -PassThru -WindowStyle Hidden
+  if (-not $initProc.WaitForExit(120000)) { Stop-Process -Id $initProc.Id -Force; throw 'initdb SCRAM excedió el límite' }
+  if ($initProc.ExitCode -ne 0) { throw 'Falló initdb SCRAM con archivo temporal restringido' }
+  Remove-Item -LiteralPath $pwFile -Force
   $freshLog = Join-Path $env:RUNNER_TEMP 'vigia-pg-fresh-ci.log'
   $freshArgs = @('-D', ('"' + $freshData + '"'), '-l', ('"' + $freshLog + '"'), '-o', '"-p 55433 -h 127.0.0.1"', '-w', 'start')
   $freshPg = Start-Process -FilePath $ctl -ArgumentList $freshArgs -PassThru -WindowStyle Hidden
@@ -157,6 +168,7 @@ try {
 } finally {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
   if ($freshJob) { Stop-Job $freshJob -ErrorAction SilentlyContinue; Remove-Job $freshJob -Force -ErrorAction SilentlyContinue }
+  Remove-Item -LiteralPath $pwDir -Recurse -Force -ErrorAction SilentlyContinue
   if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
   $ctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
   if ((Test-Path $ctl) -and (Test-Path (Join-Path $freshData 'postmaster.pid'))) { & $ctl -D $freshData -m fast -w stop 2>&1 | Out-Host }
