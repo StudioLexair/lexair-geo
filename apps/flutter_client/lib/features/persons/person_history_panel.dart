@@ -23,7 +23,7 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
     'person.create': 'Ficha creada', 'person.update': 'Edición de datos',
     'person.deactivate': 'Ficha desactivada', 'person.reactivate': 'Ficha reactivada',
     'person.groups_set': 'Grupos modificados', 'person.photo.set': 'Foto actualizada',
-    'person.photo.delete': 'Foto eliminada',
+    'person.photo.delete': 'Foto eliminada', 'person.import': 'Ficha importada o actualizada',
     'location.set': 'Ubicación actualizada', 'location.verify': 'Ubicación revisada',
     'location.delete': 'Ubicación eliminada',
   };

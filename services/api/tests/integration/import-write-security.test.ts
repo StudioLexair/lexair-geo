@@ -64,4 +64,40 @@ describe.skipIf(!integrationEnabled)('permisos al escribir importaciones', () =>
       invalidateAllSessions();
     }
   });
+
+  it('revierte también las primeras 500 filas si una posterior no es visible', async () => {
+    const batch = ['code,given_names,family_names,data_source',
+      ...Array.from({ length: 500 }, (_, i) => `MAS-${i.toString().padStart(4, '0')},Persona,Ficticia,prueba`),
+      'SEG-001,Otro,Nombre,prueba'].join('\n');
+    expect((await csv(batch)).statusCode).toBe(409);
+    const count = await h.db.query("SELECT count(*)::int AS n FROM directory.persons WHERE code LIKE 'MAS-%'");
+    expect(count.rows[0].n).toBe(0);
+    const audit = await h.db.query("SELECT count(*)::int AS n FROM audit.audit_logs WHERE action='person.import'");
+    expect(audit.rows[0].n).toBe(0);
+  });
+
+  it('revierte fichas y trabajo si falla la auditoría final del XML', async () => {
+    await h.db.query(`CREATE OR REPLACE FUNCTION audit.fail_test_import() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.action='import.run' THEN RAISE EXCEPTION 'fallo sintético'; END IF;
+        RETURN NEW;
+      END $$`);
+    await h.db.query(`CREATE TRIGGER fail_test_import BEFORE INSERT ON audit.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION audit.fail_test_import()`);
+    try {
+      const response = await h.app.inject({ method: 'POST', url: '/api/v1/imports/reclusos-xml?group=A&dryRun=false',
+        headers: { ...auth(h.tokens.admin!), 'content-type': 'application/xml' }, payload: xml });
+      expect(response.statusCode).toBe(500);
+      const rows = await h.db.query("SELECT code, given_names FROM directory.persons WHERE code LIKE '0001010000%' ORDER BY code");
+      expect(rows.rows).toEqual([{ code: '00010100001', given_names: 'Nombre' }]);
+      const jobs = await h.db.query("SELECT count(*)::int AS n FROM directory.import_jobs WHERE dry_run=false");
+      expect(jobs.rows[0].n).toBe(0);
+      const logs = await h.db.query("SELECT count(*)::int AS n FROM audit.audit_logs WHERE action='person.import'");
+      expect(logs.rows[0].n).toBe(0);
+    } finally {
+      await h.db.query('DROP TRIGGER fail_test_import ON audit.audit_logs');
+      await h.db.query('DROP FUNCTION audit.fail_test_import()');
+    }
+  });
+
 });

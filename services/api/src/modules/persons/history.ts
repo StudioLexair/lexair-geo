@@ -10,7 +10,7 @@ import { visibilityFor } from './visibility.js';
 const FIELDS = new Set(['givenNames', 'familyNames', 'phone', 'notes', 'cdr', 'defenseZone',
   'visibility', 'consentStatus', 'dataSource', 'retentionUntil']);
 const ACTIONS = ['person.create', 'person.update', 'person.deactivate', 'person.reactivate',
-  'person.groups_set', 'person.photo.set', 'person.photo.delete'];
+  'person.groups_set', 'person.photo.set', 'person.photo.delete', 'person.import'];
 const LOCATION_ACTIONS = ['location.set', 'location.verify', 'location.delete'];
 const PRIVATE_FIELDS = new Set(['phone', 'notes', 'cdr', 'defenseZone']);
 

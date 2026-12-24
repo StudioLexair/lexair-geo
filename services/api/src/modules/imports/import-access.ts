@@ -24,3 +24,11 @@ export async function lockImportAccess(c: PoolClient, codes: string[], v: Visibi
 export const importConflict = () => conflict(
   'No se puede aplicar el lote: alguna ficha existente no está disponible o cambió. Revise antes de continuar.',
 );
+
+/** Evento sin valores personales; forma parte de la misma transacción que los cambios. */
+export async function auditImported(c: PoolClient, codes: string[], userId: string,
+    username: string, ip: string, source: 'persons_csv' | 'reclusos_xml'): Promise<void> {
+  await c.query(`INSERT INTO audit.audit_logs (actor_user_id, actor_username, action, entity_type, entity_id, ip, details)
+    SELECT $2, $3, 'person.import', 'person', p.id::text, $4::inet, jsonb_build_object('source', $5::text)
+      FROM directory.persons p WHERE p.code=ANY($1::text[])`, [codes, userId, username, ip, source]);
+}

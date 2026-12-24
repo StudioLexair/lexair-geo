@@ -1,9 +1,9 @@
-import { withTransaction } from '../../db/pool.js';
+import type { PoolClient } from 'pg';
 import { normalizeText } from '../../lib/text.js';
 import { locateBetweenStreets, type BetweenResult } from '../geocoding/between-streets-repo.js';
 import { composeAddress, type ReclusoRow } from './reclusos-xml-parser.js';
 import type { Visibility } from '../persons/repo.js';
-import { importConflict, lockImportAccess } from './import-access.js';
+import { auditImported, importConflict, lockImportAccess } from './import-access.js';
 
 const BATCH = 500;
 
@@ -24,7 +24,7 @@ export type ReclusosOutcome = {
  * aproximada por municipio. La precisión exacta llega después con el kardex.
  */
 type ReclusosDeps = {
-  db: Parameters<typeof withTransaction>[0];
+  db: PoolClient;
   settings: { number(key: string, fallback: number): Promise<number> };
 };
 
@@ -32,7 +32,7 @@ export async function importReclusos(
   ctx: ReclusosDeps,
   rows: ReclusoRow[],
   muniMap: Map<string, number>,
-  opts: { groupId: number; userId: string; dryRun: boolean; rowCap: number; visibility: Visibility; geocodeStreets?: boolean },
+  opts: { groupId: number; userId: string; dryRun: boolean; rowCap: number; visibility: Visibility; username: string; ip: string; geocodeStreets?: boolean },
 ): Promise<ReclusosOutcome> {
   const errors: { row: number; message: string }[] = [];
   const capped = rows.slice(0, opts.rowCap);
@@ -111,7 +111,8 @@ export async function importReclusos(
       cdr: r.cdr, ...(() => { const m = matches.get(keyFor(r));
         return m?.status === 'found' ? { streetLon: m.lon, streetLat: m.lat } : { streetLon: null, streetLat: null }; })(),
     })));
-    const inserted = await withTransaction(ctx.db, async (c) => {
+    const inserted = await (async () => {
+      const c = ctx.db;
       await lockImportAccess(c, batch.map((r) => r.code), opts.visibility);
       const up = await c.query<{ n: number }>(
         `WITH src AS (
@@ -175,9 +176,10 @@ export async function importReclusos(
          SELECT count(*)::int AS n, count(*) FILTER (WHERE address_granularity='street')::int AS street FROM saved`,
         [data, opts.userId],
       );
+      await auditImported(c, batch.map((r) => r.code), opts.userId, opts.username, opts.ip, 'reclusos_xml');
       return { up: Number((up.rows[0] as { n?: number } | undefined)?.n ?? 0),
         inmates: inmates.rowCount ?? 0, locs: locs.rows[0]?.n ?? 0, street: locs.rows[0]?.street ?? 0 };
-    });
+    })();
     ok += inserted.up;
     located += inserted.locs;
     streetApplied += inserted.street;

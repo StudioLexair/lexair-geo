@@ -37,13 +37,13 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     if (hasCoords && !user.permissions.has('locations.write')) {
       throw forbidden('El fichero contiene coordenadas y requiere permiso locations.write');
     }
-    let okRows = outcome.rows.length;
-    if (!dryRun && outcome.rows.length > 0) {
-      okRows = await importRows(ctx.db, outcome.rows, groupId!, user.id, visibilityFor(ctx, req));
-    }
-    const status = outcome.errors.length === 0 ? 'completed'
-      : okRows > 0 ? 'completed_with_errors' : 'failed';
-    const job = await withTransaction(ctx.db, async (c) => {
+    const { job, status, okRows } = await withTransaction(ctx.db, async (c) => {
+      let okRows = outcome.rows.length;
+      if (!dryRun && outcome.rows.length > 0) {
+        okRows = await importRows(c, outcome.rows, groupId!, user.id, visibilityFor(ctx, req), user.username, req.ip);
+      }
+      const status = outcome.errors.length === 0 ? 'completed'
+        : okRows > 0 ? 'completed_with_errors' : 'failed';
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO directory.import_jobs (kind, filename, target_group, status, dry_run, total_rows,
            ok_rows, error_rows, errors, created_by, finished_at)
@@ -54,7 +54,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       await writeAudit(c, req, { action: dryRun ? 'import.validate' : 'import.run', entityType: 'import_job',
         entityId: rows[0]!.id, details: { group: q.group, total: outcome.total, ok: okRows,
           errors: outcome.errors.length, filename: q.filename } });
-      return rows[0]!.id;
+      return { job: rows[0]!.id, status, okRows };
     });
     reply.code(dryRun ? 200 : 201);
     return { jobId: job, dryRun, status, totalRows: outcome.total, okRows,
@@ -101,21 +101,16 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     const munis = await ctx.db.query<{ id: number; name: string }>(
       `SELECT id, name FROM geo.municipalities WHERE boundary IS NOT NULL`);
     const muniMap = new Map(munis.rows.map((m) => [normalizeText(m.name), m.id]));
-    const outcome = await importReclusos(ctx, parsed.rows, muniMap, {
-      groupId: groupId!,
-      userId: user.id,
-      visibility: visibilityFor(ctx, req),
-      dryRun,
-      rowCap,
-      geocodeStreets,
-    });
-    // Las filas que el parser descartó se informan como errores, no desaparecen.
-    outcome.total += parsed.skipped.length;
-    if (!dryRun) outcome.ok += 0;
-    for (const sk of parsed.skipped) outcome.errors.push({ row: sk.row, message: sk.reason });
-    const status = outcome.errors.length === 0 ? 'completed'
-      : outcome.ok > 0 ? 'completed_with_errors' : 'failed';
-    const job = await withTransaction(ctx.db, async (c) => {
+    const { outcome, status, job } = await withTransaction(ctx.db, async (c) => {
+      const outcome = await importReclusos({ db: c, settings: ctx.settings }, parsed.rows, muniMap, {
+        groupId: groupId!, userId: user.id, visibility: visibilityFor(ctx, req),
+        username: user.username, ip: req.ip, dryRun, rowCap, geocodeStreets,
+      });
+      // Las filas descartadas se informan; no se ocultan errores del parser.
+      outcome.total += parsed.skipped.length;
+      for (const sk of parsed.skipped) outcome.errors.push({ row: sk.row, message: sk.reason });
+      const status = outcome.errors.length === 0 ? 'completed'
+        : outcome.ok > 0 ? 'completed_with_errors' : 'failed';
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO directory.import_jobs (kind, filename, target_group, status, dry_run, total_rows,
            ok_rows, error_rows, errors, created_by, finished_at)
@@ -128,7 +123,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
         details: { kind: 'reclusos_xml', sheet: parsed.sheetUsed, total: outcome.total, ok: outcome.ok,
           inmates: outcome.inmates, located: outcome.located, errors: outcome.errors.length,
           filename: q.filename } });
-      return rows[0]!.id;
+      return { outcome, status, job: rows[0]!.id };
     });
     reply.code(dryRun ? 200 : 201);
     return { jobId: job, dryRun, status, sheet: parsed.sheetUsed, sheets: parsed.sheets,

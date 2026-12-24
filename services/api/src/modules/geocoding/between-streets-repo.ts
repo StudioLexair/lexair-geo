@@ -1,4 +1,4 @@
-import type { Db } from '../../db/pool.js';
+import type { DbClient } from '../../db/pool.js';
 import { parseBetweenStreets, roadNameVariants } from './between-streets.js';
 
 export type BetweenResult =
@@ -10,7 +10,7 @@ export type BetweenResult =
  * posibles no elige uno por puntuación: exige revisión. Nunca encuentra una
  * vivienda ni comprueba el número. Solo calles explícitas, municipio obligatorio.
  */
-export async function locateBetweenStreets(db: Db, raw: string, municipalityId: number): Promise<BetweenResult> {
+export async function locateBetweenStreets(db: DbClient, raw: string, municipalityId: number): Promise<BetweenResult> {
   const address = parseBetweenStreets(raw);
   if (!address) return { status: 'invalid' };
   const { rows } = await db.query<{ n: number; lon: number | null; lat: number | null; distance: number | null }>(
