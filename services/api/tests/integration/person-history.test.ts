@@ -53,7 +53,7 @@ describe.skipIf(!integrationEnabled)('historial limitado de una ficha', () => {
       SELECT 'actor-' || n, 'person.update', 'person', $1, '{"fields":["givenNames","notes"]}'::jsonb
       FROM generate_series(1,105) n`, [id]);
     const location = await h.app.inject({ method: 'PUT', url: `/api/v1/persons/${id}/location`,
-      headers: auth(h.tokens.admin!), payload: { lat: 22.4, lon: -79.95, coordSource: 'synthetic',
+      headers: auth(h.tokens.admin!), payload: { lat: 22.4, lon: -79.95, coordSource: 'map_pick',
         precisionLevel: 'approximate', addressGranularity: 'street', addressText: 'dirección ficticia privada' } });
     expect(location.statusCode).toBe(200);
     const get = (query = '') => h.app.inject({ method: 'GET', url: `/api/v1/persons/${id}/history${query}`,
