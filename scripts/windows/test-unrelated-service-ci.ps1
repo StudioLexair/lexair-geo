@@ -71,6 +71,21 @@ try {
   $body = @{username='ci-operator';password='Temporary-CI-8192';clientKind='windows'} | ConvertTo-Json
   $auth = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body 'http://127.0.0.1:3001/api/v1/auth/login'
   if (-not $auth.token) { throw 'No se pudo acceder al API real' }
+  $headers = @{Authorization="Bearer $($auth.token)"}
+  $change = @{currentPassword='Temporary-CI-8192';newPassword='Changed-CI-4769'} | ConvertTo-Json
+  Invoke-RestMethod -Method Post -ContentType 'application/json' -Headers $headers -Body $change 'http://127.0.0.1:3001/api/v1/auth/change-password' | Out-Null
+  $person = @{code='PRUEBA-ROL-LOCAL';givenNames='Ejemplo';familyNames='Rol Ficticio';groups=@('B');dataSource='Prueba CI';consentStatus='not_required';
+    location=@{lat=22.4;lon=-79.95;coordSource='map_pick';precisionLevel='high';addressGranularity='street';addressText='Calle ficticia'}} | ConvertTo-Json -Depth 5
+  $created = Invoke-RestMethod -Method Post -ContentType 'application/json' -Headers $headers -Body $person 'http://127.0.0.1:3001/api/v1/persons'
+  if (-not $created.id) { throw 'El API no pudo crear la ficha ficticia con el rol limitado' }
+  # Confirma el usuario real del pool, no solo que el rol exista.
+  $psql = Join-Path $root 'servidor\pg\bin\psql.exe'
+  $roleSql = "SELECT CASE WHEN NOT r.rolsuper AND NOT r.rolcreatedb AND NOT r.rolcreaterole AND NOT r.rolreplication AND NOT r.rolbypassrls AND pg_has_role(r.rolname, 'lexair_api', 'MEMBER') AND NOT has_schema_privilege(r.rolname, 'directory', 'CREATE') AND NOT has_table_privilege(r.rolname, 'audit.person_merge_evidence', 'SELECT') THEN 'ok' ELSE 'bad' END FROM pg_roles r WHERE r.rolname='vigia_local_api'"
+  $roleCheck = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc $roleSql | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0 -or $roleCheck -ne 'ok') { throw 'El rol de API tiene privilegios inesperados' }
+  $sessionSql = "SELECT count(*) FROM pg_stat_activity WHERE datname='lexair_geo' AND application_name='lexair-geo-api' AND usename='vigia_local_api'"
+  $sessions = [int]((& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc $sessionSql | Out-String).Trim())
+  if ($LASTEXITCODE -ne 0 -or $sessions -lt 1) { throw 'El pool de API no utiliza el rol limitado' }
   if ((Test-Path $fakeLog) -and (Select-String -Path $fakeLog -Quiet -Pattern '/api/v1/auth')) { throw 'Se enviaron credenciales al servicio ajeno' }
   Stop-Process -Id $process.Id -Force
   $process.WaitForExit()

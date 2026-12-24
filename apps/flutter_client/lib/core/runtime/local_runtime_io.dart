@@ -32,6 +32,7 @@ class LocalRuntimePlan {
 
 const String _dbUser = 'lexair';
 const String _dbName = 'lexair_geo';
+const String _dbApiUser = 'vigia_local_api';
 
 // Mantiene abiertos los canales de stdin de los procesos propios mientras
 // viva este cliente. El cierre de esos canales hace que cada servicio termine.
@@ -216,6 +217,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
   Directory(dataDir).createSync(recursive: true);
   Directory(logDir).createSync(recursive: true);
   final dbUrl = 'postgres://$_dbUser@127.0.0.1:$puertoBd/$_dbName';
+  final apiDbUrl = 'postgres://$_dbApiUser@127.0.0.1:$puertoBd/$_dbName';
   final jwtSecret = generarSecretoSesion();
   final instanceSecret = generarSecretoSesion();
   final env = {
@@ -322,6 +324,33 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
     if (mig.exitCode != 0) throw Exception('Migraciones fallaron: ${_tail(mig)}');
     paso('esquema', 'listo');
 
+    // El API no necesita usar el propietario/superusuario que migra la base.
+    // La autenticación sigue siendo trust: esto limita privilegios del proceso,
+    // NO protege frente a otro proceso local que se haga pasar por ese rol.
+    log('Preparando rol limitado para el servidor local…');
+    final rol = _run('${plan.pgBin}\\psql.exe',
+      ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', '$puertoBd',
+       '-U', _dbUser, '-d', _dbName, '-c', r'''
+DO $vigia$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vigia_local_api' AND
+       (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR NOT rolcanlogin OR NOT rolinherit)) THEN
+    RAISE EXCEPTION 'El rol local existente tiene atributos incompatibles';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members m
+      JOIN pg_roles member ON member.oid = m.member
+      JOIN pg_roles parent ON parent.oid = m.roleid
+      WHERE member.rolname = 'vigia_local_api' AND parent.rolname <> 'lexair_api') THEN
+    RAISE EXCEPTION 'El rol local existente pertenece a roles inesperados';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vigia_local_api') THEN
+    CREATE ROLE vigia_local_api LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+  GRANT lexair_api TO vigia_local_api;
+END
+$vigia$;'''], env: env);
+    if (rol.exitCode != 0) throw Exception('No se pudo preparar el rol limitado: ${_tail(rol)}');
+
     // 5 · Catálogo del territorio (si está vacío).
     paso('catalogo', 'iniciando');
     final munis = contarFilasLocal(consultar(
@@ -422,7 +451,7 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
           plan.nodeExe,
           ['api/dist/index.js'],
           workingDirectory: plan.baseDir,
-          environment: {...env, 'DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
+          environment: {...env, 'DATABASE_URL': apiDbUrl, 'JWT_SECRET': jwtSecret,
               'NODE_ENV': 'production', 'HOST': '127.0.0.1', 'PORT': '$puertoApi',
               'LEXAIR_INSTANCE_SECRET': instanceSecret,
               'VIGIA_EXIT_ON_PARENT_STDIN_CLOSE': '1',
