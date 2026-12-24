@@ -2,7 +2,8 @@ name: identidad-local-windows
 on:
   push:
     branches: ['feat/personas-grupos-089']
-    paths: ['.github/workflows/identidad-local-windows.yml']
+    paths: ['.github/workflows/identidad-local-windows.yml', 'scripts/windows/test-unrelated-service-ci.ps1']
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
