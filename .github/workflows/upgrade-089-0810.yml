@@ -27,8 +27,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          BUILD_RUN: ${{ inputs.build_run || '51586752672' }}
-          CANDIDATE_SHA: ${{ inputs.candidate_sha || 'e404673802102a065ce90bd9e5c55df5b4d8b626' }}
+          BUILD_RUN: ${{ inputs.build_run || '51594932022' }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha || '9279f33a3270bd7adb49f0f72e1452e6ec12b9de' }}
         run: |
           if ($env:BUILD_RUN -notmatch '^[0-9]+$' -or $env:CANDIDATE_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Parámetros no válidos' }
           $run = gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
@@ -37,7 +37,7 @@ jobs:
         with:
           pattern: lexair-geo-windows*
           merge-multiple: true
-          run-id: ${{ inputs.build_run || '51586752672' }}
+          run-id: ${{ inputs.build_run || '51594932022' }}
           github-token: ${{ github.token }}
           path: out
       - name: Descargar 0.8.9 publicada y verificar su suma
