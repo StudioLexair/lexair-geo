@@ -97,4 +97,47 @@ describe.skipIf(!integrationEnabled)('acciones de personas en lote', () => {
     }
   });
 
+
+  it('si otra transacción cambia la ficha mientras espera el bloqueo, rechaza todo', async () => {
+    const a = await create('LOT-009');
+    const b = await create('LOT-010');
+    const p = await preview(h.tokens.admin!, [a, b]);
+    expect(p.statusCode).toBe(200);
+    const other = await h.db.connect();
+    let committed = false;
+    try {
+      await other.query('BEGIN');
+      await other.query("UPDATE directory.persons SET family_names='Concurrente' WHERE id=$1", [b]);
+      const applying = apply(h.tokens.admin!, revisions(p));
+      let blocked = false;
+      for (let i = 0; i < 40 && !blocked; i++) {
+        const waiting = await h.db.query(`SELECT 1 FROM pg_stat_activity
+          WHERE application_name='lexair-geo-api' AND wait_event_type='Lock'
+            AND query LIKE 'SELECT id FROM directory.persons%'`);
+        blocked = waiting.rowCount !== 0;
+        if (!blocked) await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(blocked).toBe(true);
+      await other.query('COMMIT');
+      committed = true;
+      expect((await applying).statusCode).toBe(409);
+      const rows = await h.db.query('SELECT is_active FROM directory.persons WHERE id=ANY($1::uuid[])', [[a, b]]);
+      expect(rows.rows.every((r) => r.is_active)).toBe(true);
+    } finally {
+      if (!committed) await other.query('ROLLBACK');
+      other.release();
+    }
+  });
+
+  it('si se pierde la membresía después de revisar, no cambia el resto', async () => {
+    const a = await create('LOT-011');
+    const b = await create('LOT-012');
+    const p = await preview(h.tokens.operator!, [a, b]);
+    expect(p.statusCode).toBe(200);
+    await h.db.query('DELETE FROM directory.person_memberships WHERE person_id=$1', [b]);
+    expect((await apply(h.tokens.operator!, revisions(p))).statusCode).toBe(409);
+    const rows = await h.db.query('SELECT is_active FROM directory.persons WHERE id=ANY($1::uuid[])', [[a, b]]);
+    expect(rows.rows.every((r) => r.is_active)).toBe(true);
+  });
+
 });

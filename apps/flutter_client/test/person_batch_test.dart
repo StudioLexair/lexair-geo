@@ -23,8 +23,9 @@ Map<String, dynamic> person(String id, {bool active = true}) => {
   'visibility': 'normal', 'consentStatus': 'not_required', 'dataSource': 'prueba',
 };
 
-Future<void> mount(WidgetTester tester, FakeApi fake, Set<String> permissions) async {
-  tester.view.physicalSize = const Size(900, 1000);
+Future<void> mount(WidgetTester tester, FakeApi fake, Set<String> permissions,
+    {Size size = const Size(900, 1000)}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final api = fake.client();
@@ -123,4 +124,16 @@ void main() {
     expect(find.byKey(const Key('batch-confirm')), findsNothing);
     expect(fake.calls.where((c) => c == 'POST /persons/batch-active').length, 1);
   });
+
+  testWidgets('revisión disponible en ancho estrecho', (tester) async {
+    final fake = FakeApi();
+    fixtures(fake);
+    await mount(tester, fake, {'persons.read', 'persons.write'}, size: const Size(360, 700));
+    await selectBoth(tester);
+    await tester.tap(find.byKey(const Key('batch-review')));
+    await tester.pumpAndSettle();
+    expect(find.text('Se desactivarán 2 fichas. No se eliminan.'), findsOneWidget);
+    expect(find.byKey(const Key('batch-confirm')), findsOneWidget);
+  });
+
 }
