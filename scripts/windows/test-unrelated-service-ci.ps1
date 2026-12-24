@@ -55,6 +55,13 @@ try {
     if ($process.HasExited) { throw 'VIGÍA terminó durante el arranque' }
   }
   if (-not $online) { throw 'La API propia no inició en el puerto siguiente' }
+  $startupLog = Join-Path $localDir 'logs\arranque.log'
+  $verified = $false
+  for ($i=0; $i -lt 30; $i++) {
+    if ((Test-Path $startupLog) -and (Select-String -Quiet -Path $startupLog -SimpleMatch 'Servidor integrado listo en http://127.0.0.1:3001')) { $verified=$true; break }
+    Start-Sleep -Seconds 1
+  }
+  if (-not $verified) { throw 'El cliente no verificó el servidor propio' }
   $body = @{username='ci-operator';password='Temporary-CI-8192';clientKind='windows'} | ConvertTo-Json
   $auth = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body 'http://127.0.0.1:3001/api/v1/auth/login'
   if (-not $auth.token) { throw 'No se pudo acceder al API real' }
