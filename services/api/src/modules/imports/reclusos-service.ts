@@ -2,6 +2,8 @@ import { withTransaction, type DbClient } from '../../db/pool.js';
 import { normalizeText } from '../../lib/text.js';
 import { locateBetweenStreets, type BetweenResult } from '../geocoding/between-streets-repo.js';
 import { composeAddress, type ReclusoRow } from './reclusos-xml-parser.js';
+import type { Visibility } from '../persons/repo.js';
+import { importConflict, lockImportAccess } from './import-access.js';
 
 const BATCH = 500;
 
@@ -30,7 +32,7 @@ export async function importReclusos(
   ctx: ReclusosDeps,
   rows: ReclusoRow[],
   muniMap: Map<string, number>,
-  opts: { groupId: number; userId: string; dryRun: boolean; rowCap: number; geocodeStreets?: boolean },
+  opts: { groupId: number; userId: string; dryRun: boolean; rowCap: number; visibility: Visibility; geocodeStreets?: boolean },
 ): Promise<ReclusosOutcome> {
   const errors: { row: number; message: string }[] = [];
   const capped = rows.slice(0, opts.rowCap);
@@ -110,18 +112,22 @@ export async function importReclusos(
         return m?.status === 'found' ? { streetLon: m.lon, streetLat: m.lat } : { streetLon: null, streetLat: null }; })(),
     })));
     const inserted = await withTransaction(ctx.db, async (c: DbClient) => {
+      await lockImportAccess(c, batch.map((r) => r.code), opts.visibility);
       const up = await c.query<{ n: number }>(
         `WITH src AS (
            SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(code text, given text, family text, cdr text)
          ), up AS (
-           INSERT INTO directory.persons (code, given_names, family_names, data_source, cdr,
+           INSERT INTO directory.persons AS target (code, given_names, family_names, data_source, cdr,
              consent_status, consent_recorded_at, created_by)
            SELECT code, given, family, 'reclusos_xml', cdr, 'not_required', now(), $2
              FROM src
            ON CONFLICT (code) DO UPDATE SET given_names = EXCLUDED.given_names,
              family_names = EXCLUDED.family_names, data_source = EXCLUDED.data_source,
-             cdr = coalesce(EXCLUDED.cdr, directory.persons.cdr),
+             cdr = coalesce(EXCLUDED.cdr, target.cdr),
              is_active = true
+           WHERE (target.visibility='normal' OR $5::boolean) AND EXISTS (
+             SELECT 1 FROM directory.person_memberships m
+              WHERE m.person_id=target.id AND m.group_id=ANY($4::smallint[]))
            RETURNING id, code
          ), mem AS (
            INSERT INTO directory.person_memberships (person_id, group_id, source, added_by)
@@ -131,8 +137,9 @@ export async function importReclusos(
            SELECT count(*)::int AS n FROM up
          )
          SELECT n FROM res`,
-        [data, opts.userId, opts.groupId],
+        [data, opts.userId, opts.groupId, opts.visibility.groupIds, opts.visibility.restricted],
       );
+      if (up.rows[0]?.n !== batch.length) throw importConflict();
       const inmates = await c.query(
         `INSERT INTO directory.inmates AS im (person_id, intern_code, facility, status, notes, data_source, created_by)
          SELECT p.id, x."internCode", nullif(x."facility", ''), 'Internado', x.ingreso, 'reclusos_xml', $2

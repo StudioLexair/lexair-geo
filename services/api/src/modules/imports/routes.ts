@@ -5,6 +5,7 @@ import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { normalizeText } from '../../lib/text.js';
 import { allowedGroups, guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
+import { visibilityFor } from '../persons/visibility.js';
 import { importRows } from './import-service.js';
 import { importReclusos } from './reclusos-service.js';
 import { parseReclusosXml } from './reclusos-xml-parser.js';
@@ -38,7 +39,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     }
     let okRows = outcome.rows.length;
     if (!dryRun && outcome.rows.length > 0) {
-      okRows = await importRows(ctx.db, outcome.rows, groupId!, user.id);
+      okRows = await importRows(ctx.db, outcome.rows, groupId!, user.id, visibilityFor(ctx, req));
     }
     const status = outcome.errors.length === 0 ? 'completed'
       : okRows > 0 ? 'completed_with_errors' : 'failed';
@@ -91,8 +92,8 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       throw badRequest(`XML no válido: ${e instanceof Error ? e.message : String(e)}`);
     }
     const geocodeStreets = q.geocodeStreets === 'true';
-    if (geocodeStreets && !user.permissions.has('locations.write')) {
-      throw forbidden('La ubicación por calles requiere permiso locations.write');
+    if ((geocodeStreets || !dryRun) && !user.permissions.has('locations.write')) {
+      throw forbidden('La importación de ubicaciones requiere permiso locations.write');
     }
     if (geocodeStreets && parsed.rows.length > 200) {
       throw badRequest('La ubicación por calles admite hasta 200 filas por libro; divida el archivo para validar e importar.');
@@ -103,6 +104,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     const outcome = await importReclusos(ctx, parsed.rows, muniMap, {
       groupId: groupId!,
       userId: user.id,
+      visibility: visibilityFor(ctx, req),
       dryRun,
       rowCap,
       geocodeStreets,

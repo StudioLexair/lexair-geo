@@ -1,0 +1,67 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { invalidateAllSessions } from '../../src/plugins/auth.js';
+import { auth, integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
+
+describe.skipIf(!integrationEnabled)('permisos al escribir importaciones', () => {
+  let h: Harness;
+  const xml = readFileSync(fileURLToPath(new URL('./fixtures/reclusos_ejemplo.xml', import.meta.url)), 'utf8');
+  beforeAll(async () => {
+    h = await setupHarness();
+    await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
+      SELECT r.id, p.code FROM security.roles r CROSS JOIN security.permissions p
+       WHERE r.code='operator' AND p.code IN ('imports.run','passes.write') ON CONFLICT DO NOTHING`);
+    invalidateAllSessions();
+  });
+  afterAll(async () => {
+    if (h) {
+      await h.db.query(`DELETE FROM security.role_permissions WHERE role_id=(SELECT id FROM security.roles WHERE code='operator')
+        AND permission_code IN ('imports.run','passes.write')`);
+      await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
+        SELECT r.id, p.code FROM security.roles r CROSS JOIN security.permissions p
+         WHERE r.code='operator' AND p.code='locations.write' ON CONFLICT DO NOTHING`);
+      invalidateAllSessions();
+    }
+    await teardown(h);
+  });
+  const create = (code: string) => h.app.inject({ method: 'POST', url: '/api/v1/persons',
+    headers: auth(h.tokens.admin!), payload: { code, givenNames: 'Nombre', familyNames: 'Protegido', groups: ['A'],
+      visibility: 'restricted', dataSource: 'prueba', consentStatus: 'not_required' } });
+  const csv = (body: string) => h.app.inject({ method: 'POST', url: '/api/v1/imports/persons?group=A&dryRun=false',
+    headers: { ...auth(h.tokens.operator!), 'content-type': 'text/csv' }, payload: body });
+  const postXml = (dryRun: boolean) => h.app.inject({ method: 'POST',
+    url: `/api/v1/imports/reclusos-xml?group=A&dryRun=${dryRun}`,
+    headers: { ...auth(h.tokens.operator!), 'content-type': 'application/xml' }, payload: xml });
+
+  it('CSV no modifica una ficha restringida ni crea otra fila del mismo lote', async () => {
+    expect((await create('SEG-001')).statusCode).toBe(201);
+    const response = await csv('code,given_names,family_names,data_source\nSEG-001,Otro,Nombre,prueba\nSEG-002,Nueva,Ficticia,prueba');
+    expect(response.statusCode).toBe(409);
+    const rows = await h.db.query("SELECT code, given_names FROM directory.persons WHERE code LIKE 'SEG-%' ORDER BY code");
+    expect(rows.rows).toEqual([{ code: 'SEG-001', given_names: 'Nombre' }]);
+  });
+
+  it('XML no modifica una ficha restringida ni crea la otra del mismo lote', async () => {
+    expect((await create('00010100001')).statusCode).toBe(201);
+    expect((await postXml(false)).statusCode).toBe(409);
+    const rows = await h.db.query("SELECT code, given_names FROM directory.persons WHERE code LIKE '0001010000%' ORDER BY code");
+    expect(rows.rows).toEqual([{ code: '00010100001', given_names: 'Nombre' }]);
+    const inmates = await h.db.query('SELECT count(*)::int AS n FROM directory.inmates');
+    expect(inmates.rows[0].n).toBe(0);
+  });
+
+  it('XML exige permiso para escribir ubicaciones incluso sin geocodificación por calles', async () => {
+    await h.db.query(`DELETE FROM security.role_permissions WHERE role_id=(SELECT id FROM security.roles WHERE code='operator')
+      AND permission_code='locations.write'`);
+    invalidateAllSessions();
+    try {
+      expect((await postXml(true)).statusCode).toBe(200);
+      expect((await postXml(false)).statusCode).toBe(403);
+    } finally {
+      await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
+        SELECT id, 'locations.write' FROM security.roles WHERE code='operator' ON CONFLICT DO NOTHING`);
+      invalidateAllSessions();
+    }
+  });
+});
