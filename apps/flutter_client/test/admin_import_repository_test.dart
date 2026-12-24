@@ -23,4 +23,17 @@ void main() {
       group: 'B', dryRun: true, filename: 'fichero & pruebas.xml', geocodeStreets: true);
     expect(result['dryRun'], true);
   });
+
+  test('XLSX se envía en binario para revisión sin importarlo', () async {
+    final fake = FakeApi();
+    fake.routes['POST /imports/spreadsheet-preview'] = (request) {
+      expect(request.headers['content-type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      expect(request.bodyBytes, [80, 75, 3, 4]);
+      return http.Response(jsonEncode({'sheet': 'Personas', 'csv': 'code', 'sample': [['code']]}), 200,
+          headers: {'content-type': 'application/json'});
+    };
+    final result = await AdminRepository(fake.client()).previewXlsx([80, 75, 3, 4]);
+    expect(result['sheet'], 'Personas');
+  });
+
 }

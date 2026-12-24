@@ -69,6 +69,16 @@ class ApiClient {
     return decoded is Json ? decoded : <String, dynamic>{'items': decoded};
   }
 
+  /// Envío binario para previsualizar un archivo sin escribir registros.
+  Future<Json> postBytes(String path, List<int> bytes, String contentType) async {
+    final res = await _raw('POST', uri(path), binaryBody: bytes, contentType: contentType,
+        timeout: const Duration(seconds: 60));
+    _throwIfError(res);
+    if (res.bodyBytes.isEmpty) return <String, dynamic>{};
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    return decoded is Json ? decoded : <String, dynamic>{'items': decoded};
+  }
+
   /// Descarga binaria/texto (exportaciones CSV).
   Future<String> getText(String path, [Map<String, Object?>? query]) async {
     final res = await _raw('GET', uri(path, query));

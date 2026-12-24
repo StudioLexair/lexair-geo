@@ -27,6 +27,8 @@ class _ImportSectionState extends State<ImportSection> {
   String? _xml;
   String _group = 'A';
   Json? _result;
+  List<List<String>>? _xlsxSample;
+  String? _xlsxSheet;
   Json? _xmlResult;
   String? _error;
   bool _busy = false;
@@ -40,11 +42,35 @@ class _ImportSectionState extends State<ImportSection> {
       if (!mounted) return;
       if (bytes.length > 20 * 1024 * 1024) throw const FormatException('El fichero supera 20 MB');
       final text = utf8.decode(bytes, allowMalformed: false);
-      setState(() { _csvFilename = f.name; _csv = text; _result = null; _error = null; });
+      setState(() { _csvFilename = f.name; _csv = text; _result = null; _xlsxSample = null; _xlsxSheet = null; _error = null; });
     } on FormatException catch (e) {
-      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
     } catch (_) {
-      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _error = 'No se pudo leer el fichero CSV.'; });
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _error = 'No se pudo leer el fichero CSV.'; });
+    }
+  }
+
+  Future<void> _pickXlsx() async {
+    try {
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['xlsx']);
+      if (f == null || !mounted) return;
+      setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; });
+      final bytes = await f.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) throw const FormatException('El XLSX supera 10 MB');
+      final result = await widget.repo.previewXlsx(bytes);
+      final csv = result['csv'];
+      final sample = result['sample'];
+      if (csv is! String || sample is! List || result['sheet'] is! String) throw const FormatException('Respuesta inválida');
+      final rows = sample.map((r) => (r as List).map((v) => v.toString()).toList()).toList();
+      if (mounted) setState(() { _csv = csv; _csvFilename = f.name; _xlsxSample = rows; _xlsxSheet = result['sheet'] as String; });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.userMessage);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo leer o convertir el XLSX.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -119,7 +145,7 @@ class _ImportSectionState extends State<ImportSection> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('Importar reclusos en pase (Excel XML)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
-      const Text('Actualmente se admiten CSV UTF-8 y este formato XML específico. Excel .xlsx/.xls, Word y PDF todavía no son compatibles; no se importan automáticamente.'),
+      const Text('Se admiten CSV UTF-8, XLSX de una sola hoja y el XML específico de reclusos. XLS, Word y PDF todavía no son compatibles.'),
       const SizedBox(height: 8),
       const Text('Libro exportado por el registro penitenciario (hojas Hoja1 y '
           'BBDD_CON_DIRECCION). Reconoce NIDENTIDAD, nombres, apellidos, fecha de ingreso, '
@@ -184,16 +210,21 @@ class _ImportSectionState extends State<ImportSection> {
           Text('Fila ${e['row']}: ${e['message'] ?? e['reason']}', style: const TextStyle(fontSize: 12)),
       ],
       const Divider(height: 40),
-      Text('Importar personas (CSV)', style: Theme.of(context).textTheme.titleLarge),
+      Text('Importar personas (CSV o XLSX)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       const Text('Columnas obligatorias: code, given_names, family_names, data_source. Opcionales: phone, '
           'notes, cdr, defense_zone, lat, lon, address_text, municipality, precision_level, '
           'consent_status. Codificación UTF-8; máximo 50 000 filas. Las ubicaciones importadas '
           'nunca quedan como «exacta verificada».'),
       const SizedBox(height: 12),
-      Row(children: [
+      const Text('XLSX: una sola hoja, hasta 5000 filas, sin fórmulas ni celdas combinadas. Use los encabezados indicados y guarde los códigos y teléfonos como texto.'),
+      const SizedBox(height: 8),
+      Wrap(spacing: 12, children: [
         OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
-        const SizedBox(width: 12),
+        OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : _pickXlsx, icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
         Expanded(child: Text(_csvFilename ?? 'Ningún fichero seleccionado')),
         DropdownButton<String>(
           value: _group,
@@ -204,6 +235,14 @@ class _ImportSectionState extends State<ImportSection> {
           onChanged: _busy ? null : _changeGroup,
         ),
       ]),
+      if (_xlsxSample != null) ...[
+        const SizedBox(height: 12),
+        Text('Vista previa de la hoja $_xlsxSheet: encabezados y hasta cinco filas. Revise antes de validar.'),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+          columns: [for (final cell in _xlsxSample!.first) DataColumn(label: Text(cell))],
+          rows: [for (final row in _xlsxSample!.skip(1)) DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],
+        )),
+      ],
       const SizedBox(height: 12),
       Row(children: [
         OutlinedButton(onPressed: _csv == null || _busy ? null : () => _send(true), child: const Text('1. Validar')),

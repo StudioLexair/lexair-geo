@@ -10,6 +10,7 @@ import { importRows } from './import-service.js';
 import { importReclusos } from './reclusos-service.js';
 import { parseReclusosXml } from './reclusos-xml-parser.js';
 import { validateCsv } from './csv-validation.js';
+import { SpreadsheetError, spreadsheetToCsv } from './spreadsheet.js';
 
 const ImportQuery = z.object({
   group: z.enum(['A', 'B']),
@@ -20,6 +21,18 @@ const IdParams = z.object({ id: z.uuid() });
 
 export async function importRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
+
+  // Conversión sin escritura; el CSV vuelve a pasar por permisos y validación.
+  app.post('/imports/spreadsheet-preview', {
+    preHandler: guard('imports.run', 'persons.write'),
+    bodyLimit: 10 * 1024 * 1024,
+  }, async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw badRequest('Envíe un archivo XLSX');
+    try { return await spreadsheetToCsv(req.body); }
+    catch (err) {
+      throw badRequest(err instanceof SpreadsheetError ? err.message : 'Libro XLSX inválido o no admitido');
+    }
+  });
 
   app.post('/imports/persons', {
     preHandler: guard('imports.run', 'persons.write'),

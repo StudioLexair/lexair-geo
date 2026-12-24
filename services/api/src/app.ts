@@ -57,6 +57,8 @@ export async function buildApp(cfg: AppConfig, db: Db): Promise<FastifyInstance>
   (_req, body, done) => done(null, body));
 app.addContentTypeParser(['application/xml', 'text/xml'], { parseAs: 'string', bodyLimit: 30 * 1024 * 1024 },
     (_req, body, done) => done(null, body as string));
+  app.addContentTypeParser('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    { parseAs: 'buffer', bodyLimit: 10 * 1024 * 1024 }, (_req, body, done) => done(null, body));
   app.addContentTypeParser('text/csv', { parseAs: 'string', bodyLimit: 20 * 1024 * 1024 },
     (_req, body, done) => done(null, body));
 
