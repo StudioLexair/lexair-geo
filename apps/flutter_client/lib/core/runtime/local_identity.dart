@@ -10,7 +10,9 @@ Future<bool> verificarApiPropia(String url, String secret) async {
   final random = Random.secure();
   final nonce = List<int>.generate(16, (_) => random.nextInt(256))
       .map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 3)
+    ..findProxy = (_) => 'DIRECT';
   try {
     final uri = Uri.parse('$url/api/v1/health/instance').replace(queryParameters: {'nonce': nonce});
     final req = await client.getUrl(uri);
