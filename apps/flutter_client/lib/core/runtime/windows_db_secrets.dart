@@ -22,6 +22,8 @@ class WindowsDbSecretStore {
   Future<LocalDbSecrets> read() async {
     if (!await file.exists()) throw const FileSystemException('Falta el secreto local de la base');
     try {
+      final size = await file.length();
+      if (size <= 0 || size > 65536) throw const FormatException();
       final encrypted = await file.readAsBytes();
       if (encrypted.isEmpty || encrypted.length > 65536) throw const FormatException();
       final plain = dpapi.unprotect(encrypted);

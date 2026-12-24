@@ -12,7 +12,6 @@ $protectedFile = Join-Path $env:RUNNER_TEMP 'vigia-scram-ci.dpapi'
 $dumpFile = Join-Path $env:RUNNER_TEMP 'vigia-scram-ci.dump'
 $process = $null
 $freshData = Join-Path $env:RUNNER_TEMP 'vigia-scram-cluster-ficticio'
-$freshJob = $null
 $pwDir = Join-Path $env:RUNNER_TEMP 'vigia-initdb-solo-ci'
 . (Join-Path $env:GITHUB_WORKSPACE 'scripts\windows\create-initial-account-ci.ps1')
 try {
@@ -167,7 +166,6 @@ try {
   Write-Host 'Ensayo aislado: DPAPI, transición SCRAM, reinicio, copia, reversión y creación de clúster SCRAM nuevo.'
 } finally {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-  if ($freshJob) { Stop-Job $freshJob -ErrorAction SilentlyContinue; Remove-Job $freshJob -Force -ErrorAction SilentlyContinue }
   Remove-Item -LiteralPath $pwDir -Recurse -Force -ErrorAction SilentlyContinue
   if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
   $ctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'

@@ -125,3 +125,16 @@ todos los privilegios directos ni todas las rutas. `trust` sigue activo y
 permite suplantar usuarios locales de PostgreSQL, incluido el propietario: el
 cambio NO resuelve autenticación ni autoriza uso con datos reales. Actualización
 ficticia desde 0.8.9 `51615346148` success.
+
+## Ensayos de SCRAM y DPAPI, no integrados
+
+El runner Windows `51627615483` probó transición de una base ficticia a SCRAM,
+rechazo sin clave/clave incorrecta, reinicio, restauración a otra base y
+reversión HBA. `51630123033` probó clúster SCRAM nuevo usando temporal de
+contraseña ficticia en carpeta con ACL restringida. `initdb -W` por tubería en
+Windows no terminó (`51629325792`); no usar ese enfoque sin otra demostración.
+El almacenamiento DPAPI `f7be847` superó pruebas `51628824046` pero no se usa
+por el arranque, no cubre robo bajo el mismo usuario, recuperación en otro
+perfil, eliminación de temporales tras caída ni integridad frente a ese usuario.
+La instalación existente sigue con `trust`; no presentar estos ensayos como
+sustitución terminada ni como restauración integral.

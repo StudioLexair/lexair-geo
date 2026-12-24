@@ -854,3 +854,35 @@ se requiere más revisión de archivos maliciosos y casos de error/interrupción
 Siguen pendientes sustituir `trust`, restauración integral probada, Word/PDF,
 XLS, mapeo de columnas y el resto de alcance. No publicar como versión completa
 ni usar datos reales. La fusión sigue desactivada.
+
+### Preparación SCRAM y DPAPI · todavía no integrada al arranque
+
+En `726d616`, el ensayo Windows ficticio `51627615483` configuró los roles de
+una base de prueba con SCRAM, comprobó rechazo sin clave o con clave errónea,
+acceso del propietario y rol limitado, reinicio, volcado y restauración a otra
+base del mismo clúster y reversión del archivo HBA. La ficha ficticia y sus
+coordenadas se comprobaron en la base restaurada. No es restauración integral:
+no se probó el equipo de usuario, fotos, claves transferibles ni recuperación
+en otro equipo, ni se conectó el API real al clúster con SCRAM.
+
+El intento `51629325792` de pasar la contraseña a `initdb -W` por tubería en
+Windows se agotó y falló. `6fad58f`/`51630123033` logró crear un clúster nuevo
+SCRAM mediante archivo temporal *ficticio* en carpeta NTFS con ACL restringida;
+comprobó que rechaza conexión sin contraseña y acepta la correcta. Esto no
+resuelve limpieza tras caída o recuperación forense del archivo temporal en un
+producto real. Dos pruebas anteriores `51623891717` y `51625983534` se
+cancelaron por bloqueo al reiniciar PostgreSQL; se cambió a esperar el proceso
+`pg_ctl`, y el ensayo posterior terminó correctamente.
+
+`13963fe` implementa cifrado DPAPI ligado al perfil actual y `f7be847` prepara
+un almacén de dos claves distintas: crea una sola vez y no regenera ante
+pérdida o archivo dañado. `51628824046` pasó las pruebas Windows de cifrado,
+modificación, persistencia y no sobrescritura; CI `51628822133` pasó. El almacén
+**no está conectado al arranque ni a PostgreSQL**. DPAPI no protege contra
+procesos del mismo usuario y una copia DPAPI no garantiza recuperación en otro
+perfil o equipo. Falta una estrategia de recuperación de claves verificable.
+
+Por tanto el producto continúa utilizando `trust`. Antes de integrarlo hay que
+resolver la creación y eliminación segura de la clave temporal, interrupciones,
+concurrencia, migración sin pérdida y restauración en otro entorno; aún no se
+ha completado Word, PDF ni XLS y no se ha publicado una nueva versión.
