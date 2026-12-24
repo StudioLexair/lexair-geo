@@ -673,3 +673,22 @@ se corrigieron como se detalla en `docs/PERSONAS_GRUPOS_PLAN.md`. Todo fue en
 Actions con datos ficticios, no en el equipo del usuario. Quedan revisión
 visual y accesibilidad completas, acciones masivas, historial completo, seguridad
 y respaldo; la fusión sigue desactivada. No se ha publicado nueva versión.
+
+
+### Acciones limitadas de estado en lote (continuación, sin publicar)
+
+Código `93aa839`: selección explícita de hasta 20 fichas de la página actual;
+revisión por nombre y código, confirmación para desactivar o reactivar,
+resultado por ficha y sin reintento automático ante resultado incierto. No
+borra ni cambia grupos, datos personales o ubicaciones. El servidor exige
+lectura y escritura, revalida visibilidad/estado/revisión y aplica el lote con
+auditoría individual dentro de una transacción. Las pruebas incluyen cambio
+concurrente bloqueado, pérdida de membresía y reversión ante fallo de auditoría.
+CI `51577993991` success (72 Flutter y 82 unitarias API), integración PostGIS
+`51577996508` success (150 pruebas), ambas en `93aa839`; Windows
+`51578204326` success en `93aa839` (compilación e inicio/acceso automatizados,
+sin prueba visual completa del lote). Son pruebas aisladas con datos ficticios, no en el
+equipo del usuario. En `docs/PERSONAS_GRUPOS_PLAN.md` se detallan fallos y
+límites. La caché de sesión existente puede demorar hasta 5 s permisos entre
+procesos; no se ha validado despliegue multiinstancia. Quedan otras acciones en
+lote, historial completo y seguridad integral; fusión desactivada y sin release.

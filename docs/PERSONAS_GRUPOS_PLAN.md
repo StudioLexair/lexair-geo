@@ -33,8 +33,9 @@ equipo del usuario.
   comprobar permisos y relaciones con roles y datos ficticios adicionales.
 - Historial por ficha: verificar el bloque de metadatos y estudiar, por separado,
   qué eventos faltan y cómo conservar valores anteriores sin revelar datos.
-- Acciones masivas: vista previa, permisos por ficha, concurrencia, confirmación,
-  resultados, límites y auditoría antes de permitir escritura.
+- Acciones masivas: ampliar el primer bloque de activar/desactivar a otras
+  operaciones solo después de diseñar sus permisos, conflictos, recuperación
+  y auditoría; no se admite borrar personas en lote.
 - Fusión: vista previa, permisos, conflictos, bloqueo de concurrencia,
   trazabilidad y recuperación probada. No habilitar la ruta de escritura.
 - Probar la interacción y el API con datos sintéticos en GitHub Actions;
@@ -94,3 +95,41 @@ equipo del usuario. CI `51129436730` falló una regla de estilo; `51130304947`
 detectó desbordamiento en pantalla estrecha y una expectativa fuera de pantalla;
 `51131394043` falló por seleccionar varios scrollables en la prueba. Se
 corrigieron antes de la CI final. Ninguna publicación nueva fue autorizada.
+
+
+## Acciones de estado en lote · avance sin publicar
+
+El código `93aa839` permite seleccionar explícitamente hasta 20 fichas de la
+página actual de búsqueda y revisar sus nombres y códigos antes de confirmar
+una única operación: desactivar o reactivar. No elimina personas, no incluye
+selección de todas las páginas ni cambia datos, grupos o ubicaciones. La
+selección debe contener fichas del mismo estado. Si se busca o cambia de página,
+se limpia. En caso de respuesta perdida o error ambiguo se pide revisar las
+fichas antes de volver a intentar y no se reenvía automáticamente.
+
+El servidor exige `persons.read` y `persons.write`, limita a 20 IDs sin
+repetición, comprueba visibilidad tanto en la revisión como al ejecutar,
+bloquea filas de personas y membresías en orden y vuelve a comprobar estado y
+revisión. Es un lote transaccional: si una ficha cambió, ya no es visible o
+falla una escritura/auditoría, se revierte completo. Cada cambio confirmado
+registra el actor, identificador y acción, sin registrar valores de campos
+personales ni coordenadas adicionales. Una confirmación recibida muestra el resultado por
+cada ficha. Estos controles no son auditoría integral ni garantizan que los
+permisos externos entre procesos sean instantáneos: existe caché de sesión de
+hasta 5 s, y una desconexión deja el resultado desconocido para el cliente.
+
+Pruebas con datos ficticios: CI `51577993991` success (72 pruebas Flutter y 82
+unitarias API) e integración PostGIS `51577996508` success (150 pruebas), ambas
+en `93aa839`. Se probaron confirmación, cancelación, pantalla estrecha,
+estados mezclados, falta de permiso, selección inválida, revisión obsoleta,
+pérdida de visibilidad/membresía, una edición concurrente bloqueante,
+reversión ante fallo de auditoría y reactivación. La primera integración
+`51577098330` falló por comparar `entity_id` de auditoría (texto) con UUID en
+una prueba; corregida. CI `51577442864` falló por dos avisos de llaves Dart;
+corregida antes de la CI final. Windows `51578204326` success en `93aa839` (compilación, instaladores y
+ensayo automatizado de arranque/acceso; no prueba interacción visual del lote).
+
+Faltan pruebas de interacción visual completa, cargas más amplias, escenarios
+multiinstancia y equipo real; no es una garantía general contra fallos o
+concurrencia en otras rutas. La fusión sigue desactivada. No publicar ni usar
+datos reales antes de atender la deuda de seguridad existente.
