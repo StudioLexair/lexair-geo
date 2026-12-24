@@ -11,6 +11,8 @@ if (-not $setup) { throw 'Falta instalador de prueba' }
 $protectedFile = Join-Path $env:RUNNER_TEMP 'vigia-scram-ci.dpapi'
 $dumpFile = Join-Path $env:RUNNER_TEMP 'vigia-scram-ci.dump'
 $process = $null
+$freshData = Join-Path $env:RUNNER_TEMP 'vigia-scram-cluster-ficticio'
+$freshJob = $null
 . (Join-Path $env:GITHUB_WORKSPACE 'scripts\windows\create-initial-account-ci.ps1')
 try {
   $install = Start-Process -FilePath $setup.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=red',"/DIR=$root") -Wait -PassThru
@@ -125,11 +127,39 @@ try {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
   $afterRollback = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -tAc "SELECT count(*) FROM directory.persons WHERE code='CI-SCRAM-001'" | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or $afterRollback -ne '1') { throw 'No se pudo comprobar la reversión ficticia' }
-  Write-Host 'Ensayo aislado: DPAPI, SCRAM, rechazo de claves incorrectas, rol limitado, reinicio, restauración de copia y reversión HBA.'
+  # Un clúster NUEVO usa SCRAM desde initdb. Las contraseñas de prueba se
+  # entregan por stdin, sin guardarlas en un archivo de texto claro.
+  $initdb = Join-Path $bin 'initdb.exe'
+  $freshJob = Start-Job -ArgumentList $initdb,$freshData,$recovered.owner -ScriptBlock {
+    param($exe, $dir, $password)
+    $PSNativeCommandUseErrorActionPreference = $false
+    @($password, $password) | & $exe -D $dir -U lexair -A scram-sha-256 -E UTF8 --locale=C -W 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'initdb SCRAM falló' }
+  }
+  if (-not (Wait-Job $freshJob -Timeout 120)) { Stop-Job $freshJob; throw 'initdb SCRAM no terminó dentro del límite' }
+  if ($freshJob.State -ne 'Completed') { throw 'Falló initdb SCRAM con contraseña por stdin' }
+  Remove-Job $freshJob -Force; $freshJob = $null
+  $freshLog = Join-Path $env:RUNNER_TEMP 'vigia-pg-fresh-ci.log'
+  $freshArgs = @('-D', ('"' + $freshData + '"'), '-l', ('"' + $freshLog + '"'), '-o', '"-p 55433 -h 127.0.0.1"', '-w', 'start')
+  $freshPg = Start-Process -FilePath $ctl -ArgumentList $freshArgs -PassThru -WindowStyle Hidden
+  if (-not $freshPg.WaitForExit(90000)) { Stop-Process -Id $freshPg.Id -Force; throw 'El clúster nuevo no arrancó' }
+  if ($freshPg.ExitCode -ne 0) { throw 'Falló el arranque del clúster nuevo' }
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+  $null = & $psql -X -w -h 127.0.0.1 -p 55433 -U lexair -d postgres -tAc 'SELECT 1' 2>&1
+  if ($LASTEXITCODE -eq 0) { throw 'El clúster nuevo aceptó acceso sin clave' }
+  $env:PGPASSWORD = $recovered.owner
+  $freshResult = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55433 -U lexair -d postgres -tAc 'SELECT 1' | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0 -or $freshResult -ne '1') { throw 'No se pudo acceder al clúster nuevo con su clave' }
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+  & $ctl -D $freshData -m fast -w stop | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo detener el clúster ficticio nuevo' }
+  Write-Host 'Ensayo aislado: DPAPI, transición SCRAM, reinicio, copia, reversión y creación de clúster SCRAM nuevo.'
 } finally {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+  if ($freshJob) { Stop-Job $freshJob -ErrorAction SilentlyContinue; Remove-Job $freshJob -Force -ErrorAction SilentlyContinue }
   if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
   $ctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
+  if ((Test-Path $ctl) -and (Test-Path (Join-Path $freshData 'postmaster.pid'))) { & $ctl -D $freshData -m fast -w stop 2>&1 | Out-Host }
   if ((Test-Path $ctl) -and (Test-Path (Join-Path $data 'PG_VERSION'))) { & $ctl -D $data -m fast -w stop 2>&1 | Out-Host }
   $node = Join-Path $root 'servidor\node\node.exe'
   Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $node } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
