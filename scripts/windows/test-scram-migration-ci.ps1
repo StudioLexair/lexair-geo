@@ -46,6 +46,7 @@ try {
   $createdb = Join-Path $bin 'createdb.exe'
   $restore = Join-Path $bin 'pg_restore.exe'
 
+  Write-Host 'Paso 1: base y ficha ficticias creadas.'
   # Secretos sintéticos: DPAPI CurrentUser cifra los bytes antes de persistirlos.
   Add-Type -AssemblyName System.Security.Cryptography.ProtectedData
   $owner = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
@@ -57,6 +58,7 @@ try {
   if ($recovered.owner -ne $owner -or $recovered.api -ne $api) { throw 'No se recuperaron los secretos de prueba' }
   if ([Text.Encoding]::UTF8.GetString($encrypted).Contains($owner)) { throw 'El archivo protegido contiene el secreto en claro' }
 
+  Write-Host 'Paso 2: secretos DPAPI protegidos y recuperados.'
   # Las contraseñas sintéticas pasan por stdin, nunca como argumento de psql.
   @('SET log_statement = none;', 'SET log_min_duration_statement = -1;', "SET password_encryption = 'scram-sha-256';", "ALTER ROLE lexair PASSWORD '$owner';") |
     & $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -f - | Out-Null
@@ -69,6 +71,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo configurar el rol limitado ficticio' }
   $hashes = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d postgres -tAc "SELECT count(*) FROM pg_authid WHERE rolname IN ('lexair','vigia_local_api') AND rolpassword LIKE 'SCRAM-SHA-256`$%'" | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or $hashes -ne '2') { throw 'Los roles no quedaron con verificadores SCRAM' }
+  Write-Host 'Paso 3: roles ficticios configurados con SCRAM.'
   $hba = Join-Path $data 'pg_hba.conf'
   $originalHba = [IO.File]::ReadAllBytes($hba)
   [IO.File]::WriteAllText($hba,"host all all 127.0.0.1/32 scram-sha-256`nhost all all ::1/128 scram-sha-256`n",[Text.UTF8Encoding]::new($false))
@@ -90,10 +93,12 @@ try {
   $null = & $psql -X -w -h 127.0.0.1 -p 5433 -U vigia_local_api -d lexair_geo -c 'CREATE SCHEMA prueba_denegada' 2>&1
   if ($LASTEXITCODE -eq 0) { throw 'El rol limitado pudo crear un esquema' }
 
+  Write-Host 'Paso 4: autenticación y permisos SCRAM verificados.'
   # Reinicio, volcado y restauración en otra base del mismo clúster ficticio.
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-  & $ctl -D $data -m fast -w restart | Out-Null
+  & $ctl -D $data -m fast -l (Join-Path $localDir 'logs\postgresql.log') -w restart | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo reiniciar la base' }
+  Write-Host 'Paso 5: PostgreSQL reiniciado con SCRAM.'
   $env:PGPASSWORD = $recovered.owner
   & $dump -h 127.0.0.1 -p 5433 -U lexair -d lexair_geo -Fc --no-owner -f $dumpFile
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la copia ficticia' }
@@ -104,6 +109,7 @@ try {
   $restored = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U lexair -d vigia_scram_restore_ci -tAc "SELECT concat(p.id, '|', ST_Y(l.geom::geometry), '|', ST_X(l.geom::geometry)) FROM directory.persons p JOIN geo.person_locations l ON l.person_id=p.id WHERE p.code='CI-SCRAM-001'" | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or -not $restored.StartsWith("$($person.id)|22.4|-79.95")) { throw 'Ficha o ubicación restauradas no coinciden' }
 
+  Write-Host 'Paso 6: copia ficticia restaurada y verificada.'
   # Solo para ensayar reversión: restaurar HBA anterior y comprobar el dato.
   [IO.File]::WriteAllBytes($hba,$originalHba)
   & $ctl -D $data reload | Out-Null
