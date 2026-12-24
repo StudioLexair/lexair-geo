@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { personBatchRoutes } from './batch.js';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
 import { createHash } from 'node:crypto';
@@ -32,6 +33,7 @@ const FIELD_MAP: Record<string, string> = {
 export async function personRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
   await personHistoryRoutes(app);
+  await personBatchRoutes(app);
 
   app.get('/persons', { preHandler: guard('persons.read') }, async (req) => {
     const q = SearchPersonsQuery.parse(req.query);
