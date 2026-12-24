@@ -736,8 +736,8 @@ CI `51594928982` success en `9279f33` (75 Flutter y 82 unitarias API); PostGIS
 fue una opción de conexión directa del cliente. Build/ensayo Windows
 `51594932022` success en `9279f33`. Con ese artefacto, Windows
 `51598673950` success simuló servicio HTTP 200 ajeno en el puerto 3000,
-comprobó inicio propio y acceso ficticio en 3001 sin enviar credenciales al
-servicio ajeno. Actualización Windows `51598673806` success desde 0.8.9 con
+comprobó inicio propio y acceso ficticio en 3001 y no observó solicitudes a la ruta de autenticación en el
+servicio ajeno; solo se registró la primera línea de cada solicitud, no todo su contenido. Actualización Windows `51598673806` success desde 0.8.9 con
 cuenta, ficha y coordenadas ficticias conservadas. No se probó el equipo real,
 todos los procesos, fallos simultáneos, ni una auditoría de seguridad general.
 

@@ -103,6 +103,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     try { server.reload(); console.log('Paquete cartográfico recargado'); }
     catch (err) { console.error('Recarga fallida; se mantiene el paquete anterior:', err.message); }
   });
-  process.on('SIGTERM', () => server.close(() => process.exit(0)));
+  let closing = false;
+  const shutdown = () => {
+    if (closing) return;
+    closing = true;
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  if (process.env.VIGIA_EXIT_ON_PARENT_STDIN_CLOSE === '1') {
+    process.stdin.resume();
+    process.stdin.once('end', shutdown);
+    process.stdin.once('error', shutdown);
+  }
   server.listen(port, host, () => console.log(`LEXAIR GEO tiles en http://${host}:${port} (${mapDir})`));
 }

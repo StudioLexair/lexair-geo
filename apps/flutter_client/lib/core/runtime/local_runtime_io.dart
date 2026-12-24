@@ -32,6 +32,18 @@ class LocalRuntimePlan {
 const String _dbUser = 'lexair';
 const String _dbName = 'lexair_geo';
 
+// Mantiene abiertos los canales de stdin de los procesos propios mientras
+// viva este cliente. El cierre de esos canales hace que cada servicio termine.
+final Set<Process> _procesosPropios = {};
+void _vigilarProceso(Process process) {
+  _procesosPropios.add(process);
+  process.stdout.listen((_) {});
+  process.stderr.listen((_) {});
+  unawaited(process.exitCode.then<void>((_) {
+    _procesosPropios.remove(process);
+  }));
+}
+
 /// Configuración local opcional del servidor integrado
 /// (%LOCALAPPDATA%\VIGIA\servidor-local.json): { "puertoApi": 3000,
 /// "puertoBD": 5433, "usuarioAdmin": "...", "claveAdmin": "..." }.
@@ -400,28 +412,35 @@ Future<LocalRuntimePlan?> ensureServidorIntegrado({
       final procesoMapa = await Process.start(
         plan.nodeExe, [mosaicos],
         workingDirectory: plan.baseDir,
-        environment: {...env, 'MAP_DIR': mapaDir, 'HOST': '127.0.0.1', 'PORT': '$puertoMapa'},
+        environment: {...env, 'MAP_DIR': mapaDir, 'HOST': '127.0.0.1', 'PORT': '$puertoMapa',
+          'VIGIA_EXIT_ON_PARENT_STDIN_CLOSE': '1'},
       );
-      procesoMapa.stdout.listen((_) {});
-      procesoMapa.stderr.listen((_) {});
+      _vigilarProceso(procesoMapa);
       if (!await _esperarPuerto(puertoMapa, const Duration(seconds: 20))) {
         procesoMapa.kill();
         throw Exception('No se pudo iniciar el mapa local.');
       }
       log('Iniciando servidor local (puerto $puertoApi)…');
-      await Process.start(
-        plan.nodeExe,
-        ['api/dist/index.js'],
-        workingDirectory: plan.baseDir,
-        environment: {...env, 'DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
-            'NODE_ENV': 'production', 'HOST': '127.0.0.1', 'PORT': '$puertoApi',
-            'LEXAIR_INSTANCE_SECRET': instanceSecret,
-            'MAP_MANIFEST_PATH': '$mapaDir\\manifest.json',
-            'TILE_SERVICE_URL': 'http://127.0.0.1:$puertoMapa'},
-        mode: ProcessStartMode.detached,
-      );
-      if (!await _esperarApi(plan.serverUrl, instanceSecret, const Duration(seconds: 90))) {
-        throw Exception('El servidor no respondió en ${plan.serverUrl}');
+      try {
+        final procesoApi = await Process.start(
+          plan.nodeExe,
+          ['api/dist/index.js'],
+          workingDirectory: plan.baseDir,
+          environment: {...env, 'DATABASE_URL': dbUrl, 'JWT_SECRET': jwtSecret,
+              'NODE_ENV': 'production', 'HOST': '127.0.0.1', 'PORT': '$puertoApi',
+              'LEXAIR_INSTANCE_SECRET': instanceSecret,
+              'VIGIA_EXIT_ON_PARENT_STDIN_CLOSE': '1',
+              'MAP_MANIFEST_PATH': '$mapaDir\\manifest.json',
+              'TILE_SERVICE_URL': 'http://127.0.0.1:$puertoMapa'},
+        );
+        _vigilarProceso(procesoApi);
+        if (!await _esperarApi(plan.serverUrl, instanceSecret, const Duration(seconds: 90))) {
+          procesoApi.kill();
+          throw Exception('El servidor no respondió en ${plan.serverUrl}');
+        }
+      } catch (_) {
+        procesoMapa.kill();
+        rethrow;
       }
     }
     paso('api', 'listo');

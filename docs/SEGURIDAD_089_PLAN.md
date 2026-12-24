@@ -89,7 +89,7 @@ usa conexión directa al bucle local. El secreto no se envía en la petición;
 no protege contra quien pueda leer el entorno del proceso, no autentica el
 servidor de mapas y no reemplaza TLS ni identidad integral de procesos.
 La prueba Windows `51598673950` simuló un HTTP 200 ajeno en el puerto 3000:
-la aplicación inició su API en 3001 y el servicio ajeno no recibió credenciales.
+la aplicación inició su API en 3001 y no se observó una solicitud a la ruta de autenticación en el servicio ajeno. El registro solo incluía la primera línea de cada solicitud y el inicio de sesión se efectuó directamente contra la API propia, por lo que no demuestra que nunca se enviaran credenciales.
 No cubre todos los tiempos de carrera ni ataques locales. Al no reutilizar API
 previas pueden acumularse procesos y puertos; resolver cierre y propiedad segura
 antes de distribuir. CI `51594928982`, PostGIS `51593748776`, Windows build

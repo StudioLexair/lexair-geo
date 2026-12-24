@@ -66,7 +66,17 @@ try {
   $auth = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body 'http://127.0.0.1:3001/api/v1/auth/login'
   if (-not $auth.token) { throw 'No se pudo acceder al API real' }
   if ((Test-Path $fakeLog) -and (Select-String -Path $fakeLog -Quiet -Pattern '/api/v1/auth')) { throw 'Se enviaron credenciales al servicio ajeno' }
-  Write-Host 'Servicio ajeno rechazado; API propia y cuenta ficticia verificadas en puerto 3001.'
+  Stop-Process -Id $process.Id -Force
+  $process.WaitForExit()
+  $closed = $false
+  for ($i=0; $i -lt 30; $i++) {
+    Start-Sleep -Seconds 1
+    $node = Join-Path $root 'servidor\node\node.exe'
+    $owned = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $node })
+    if ($owned.Count -eq 0) { $closed=$true; break }
+  }
+  if (-not $closed) { throw 'Los procesos Node propios no finalizaron al cerrar el cliente' }
+  Write-Host 'Servicio ajeno rechazado, API propia verificada y procesos propios cerrados al salir.'
 } finally {
   if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
   $pgctl = Join-Path $root 'servidor\pg\bin\pg_ctl.exe'
