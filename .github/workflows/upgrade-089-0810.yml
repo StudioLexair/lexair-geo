@@ -1,0 +1,49 @@
+name: upgrade-089-0810
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Ejecución Windows de la candidata 0.8.10
+        required: true
+        type: string
+      candidate_sha:
+        description: Commit del artefacto que se quiere probar
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Comprobar que el build terminó correctamente y corresponde al commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          if ($env:BUILD_RUN -notmatch '^[0-9]+$' -or $env:CANDIDATE_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Parámetros no válidos' }
+          $run = gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.status -ne 'completed' -or $run.conclusion -ne 'success' -or $run.head_sha -ne $env:CANDIDATE_SHA -or $run.name -ne 'build-windows') { throw 'El build no corresponde o no pasó' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: out
+      - name: Descargar 0.8.9 publicada y verificar su suma
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'Vigia-0.8.9-TodoEnUno-x64.exe'
+          Invoke-WebRequest -Uri 'https://github.com/StudioLexair/lexair-geo/releases/download/v0.8.9/Vigia-0.8.9-TodoEnUno-x64.exe' -OutFile $path
+          $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne '7f80f47e5c98abe695082c6f7d2a2cb9388838b8e846bd707afde6c0b7a759d6') { throw 'SHA-256 de la versión anterior no coincide' }
+      - name: Actualizar y verificar datos ficticios conservados
+        shell: pwsh
+        run: ./scripts/windows/smoke-upgrade-089-0810.ps1
