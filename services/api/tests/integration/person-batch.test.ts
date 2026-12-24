@@ -48,7 +48,7 @@ describe.skipIf(!integrationEnabled)('acciones de personas en lote', () => {
     states = await h.db.query('SELECT is_active FROM directory.persons WHERE id=ANY($1::uuid[])', [[a, b]]);
     expect(states.rows.every((r) => !r.is_active)).toBe(true);
     const logs = await h.db.query(`SELECT entity_id, actor_username, details FROM audit.audit_logs
-      WHERE action='person.deactivate' AND entity_id=ANY($1::uuid[])`, [[a, b]]);
+      WHERE action='person.deactivate' AND entity_id=ANY($1::text[])`, [[a, b]]);
     expect(logs.rows).toHaveLength(2);
     expect(logs.rows.every((r) => r.actor_username === 't_admin' && r.details.batch === true)).toBe(true);
     expect((await apply(h.tokens.admin!, revisions(second))).statusCode).toBe(409);
@@ -66,4 +66,35 @@ describe.skipIf(!integrationEnabled)('acciones de personas en lote', () => {
     const rows = await h.db.query('SELECT is_active FROM directory.persons WHERE id=ANY($1::uuid[])', [[a, b]]);
     expect(rows.rows.every((r) => r.is_active)).toBe(true);
   });
+
+  it('revierte el lote y su auditoría si una escritura falla a mitad', async () => {
+    const a = await create('LOT-007');
+    const b = await create('LOT-008');
+    const p = await preview(h.tokens.admin!, [a, b]);
+    expect(p.statusCode).toBe(200);
+    // Trigger solo en la base aislada: provoca un fallo de auditoría en el
+    // segundo elemento del orden utilizado por el servidor.
+    const failId = [a, b].sort()[1]!;
+    await h.db.query(`CREATE OR REPLACE FUNCTION audit.fail_test_batch() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.action='person.deactivate' AND NEW.entity_id = '${failId}' THEN
+          RAISE EXCEPTION 'fallo sintético de auditoría';
+        END IF;
+        RETURN NEW;
+      END $$`);
+    await h.db.query(`CREATE TRIGGER fail_test_batch BEFORE INSERT ON audit.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION audit.fail_test_batch()`);
+    try {
+      expect((await apply(h.tokens.admin!, revisions(p))).statusCode).toBe(500);
+      const rows = await h.db.query('SELECT is_active FROM directory.persons WHERE id=ANY($1::uuid[])', [[a, b]]);
+      expect(rows.rows.every((r) => r.is_active)).toBe(true);
+      const logs = await h.db.query(`SELECT entity_id FROM audit.audit_logs
+        WHERE action='person.deactivate' AND entity_id=ANY($1::text[])`, [[a, b]]);
+      expect(logs.rows).toHaveLength(0);
+    } finally {
+      await h.db.query('DROP TRIGGER fail_test_batch ON audit.audit_logs');
+      await h.db.query('DROP FUNCTION audit.fail_test_batch()');
+    }
+  });
+
 });
