@@ -1,4 +1,4 @@
-import { withTransaction, type DbClient } from '../../db/pool.js';
+import { withTransaction } from '../../db/pool.js';
 import { normalizeText } from '../../lib/text.js';
 import { locateBetweenStreets, type BetweenResult } from '../geocoding/between-streets-repo.js';
 import { composeAddress, type ReclusoRow } from './reclusos-xml-parser.js';
@@ -111,7 +111,7 @@ export async function importReclusos(
       cdr: r.cdr, ...(() => { const m = matches.get(keyFor(r));
         return m?.status === 'found' ? { streetLon: m.lon, streetLat: m.lat } : { streetLon: null, streetLat: null }; })(),
     })));
-    const inserted = await withTransaction(ctx.db, async (c: DbClient) => {
+    const inserted = await withTransaction(ctx.db, async (c) => {
       await lockImportAccess(c, batch.map((r) => r.code), opts.visibility);
       const up = await c.query<{ n: number }>(
         `WITH src AS (
