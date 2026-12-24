@@ -2,7 +2,7 @@ name: dpapi-windows
 on:
   push:
     branches: ['feat/personas-grupos-089']
-    paths: ['.github/workflows/dpapi-windows.yml', 'apps/flutter_client/lib/core/runtime/windows_dpapi.dart', 'apps/flutter_client/test/windows_dpapi_test.dart']
+    paths: ['.github/workflows/dpapi-windows.yml', 'apps/flutter_client/lib/core/runtime/windows_dpapi.dart', 'apps/flutter_client/test/windows_dpapi_test.dart', 'apps/flutter_client/lib/core/runtime/windows_db_secrets.dart', 'apps/flutter_client/test/windows_db_secrets_test.dart']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,4 +22,4 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
-      - run: flutter test test/windows_dpapi_test.dart --timeout 60s
+      - run: flutter test test/windows_dpapi_test.dart test/windows_db_secrets_test.dart --timeout 60s
