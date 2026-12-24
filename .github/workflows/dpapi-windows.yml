@@ -1,0 +1,25 @@
+name: dpapi-windows
+on:
+  push:
+    branches: ['feat/personas-grupos-089']
+    paths: ['.github/workflows/dpapi-windows.yml', 'apps/flutter_client/lib/core/runtime/windows_dpapi.dart', 'apps/flutter_client/test/windows_dpapi_test.dart']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dpapi:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/flutter_client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test test/windows_dpapi_test.dart --timeout 60s
