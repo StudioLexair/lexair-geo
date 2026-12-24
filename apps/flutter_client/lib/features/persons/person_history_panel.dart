@@ -18,11 +18,14 @@ class PersonHistoryPanel extends StatefulWidget {
 
 class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
   Future<Map<String, dynamic>>? _history;
+  String? _beforeId;
   static const _actions = {
     'person.create': 'Ficha creada', 'person.update': 'Edición de datos',
     'person.deactivate': 'Ficha desactivada', 'person.reactivate': 'Ficha reactivada',
     'person.groups_set': 'Grupos modificados', 'person.photo.set': 'Foto actualizada',
     'person.photo.delete': 'Foto eliminada',
+    'location.set': 'Ubicación actualizada', 'location.verify': 'Ubicación revisada',
+    'location.delete': 'Ubicación eliminada',
   };
   static const _fields = {
     'givenNames': 'nombres', 'familyNames': 'apellidos', 'phone': 'teléfono',
@@ -41,7 +44,7 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
       TextButton.icon(
         key: const Key('person-history-load'), icon: const Icon(Icons.history),
         label: Text(_history == null ? 'Consultar historial' : 'Actualizar historial'),
-        onPressed: () => setState(() { _history = widget.repo.history(widget.personId); }),
+        onPressed: () => setState(() { _beforeId = null; _history = widget.repo.history(widget.personId); }),
       ),
       if (_history != null) FutureBuilder<Map<String, dynamic>>(
         future: _history,
@@ -55,7 +58,17 @@ class _PersonHistoryPanelState extends State<PersonHistoryPanel> {
           final items = (result['items'] as List<dynamic>?) ?? const [];
           if (items.isEmpty) return const Text('No hay acciones registradas de este tipo.');
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (result['truncated'] == true) const Text('Se muestran las 100 acciones más recientes.'),
+            Text(_beforeId == null ? 'Acciones más recientes (hasta 100).' : 'Acciones anteriores (hasta 100).'),
+            if (_beforeId != null)
+              TextButton(key: const Key('person-history-recent'),
+                onPressed: () => setState(() { _beforeId = null; _history = widget.repo.history(widget.personId); }),
+                child: const Text('Volver a las más recientes')),
+            if (result['nextBeforeId'] is String)
+              TextButton(key: const Key('person-history-older'),
+                onPressed: () => setState(() {
+                  _beforeId = result['nextBeforeId'] as String;
+                  _history = widget.repo.history(widget.personId, beforeId: _beforeId);
+                }), child: const Text('Ver acciones anteriores')),
             for (final raw in items)
               if (raw is Map<String, dynamic>)
                 ListTile(

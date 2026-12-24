@@ -123,7 +123,8 @@ class PersonsRepository {
   }
 
   /// Historial limitado a metadatos de auditoría; no contiene valores anteriores.
-  Future<Map<String, dynamic>> history(String personId) => _api.getJson('/persons/$personId/history');
+  Future<Map<String, dynamic>> history(String personId, {String? beforeId}) =>
+      _api.getJson('/persons/$personId/history', {'beforeId': beforeId});
 
   Future<Person> get(String id) async => Person.fromJson(await _api.getJson('/persons/$id'));
 
