@@ -53,6 +53,22 @@ class PersonSuggestion {
   );
 }
 
+/// Elemento de revisión devuelto por el servidor para una acción en lote.
+class BatchPerson {
+  const BatchPerson({required this.id, required this.code, required this.name,
+    required this.active, required this.revision});
+  final String id;
+  final String code;
+  final String name;
+  final bool active;
+  final String revision;
+
+  factory BatchPerson.fromJson(Map<String, dynamic> j) => BatchPerson(
+    id: j['id'] as String, code: j['code'] as String, name: j['name'] as String,
+    active: j['active'] as bool, revision: j['revision'] as String,
+  );
+}
+
 class PersonsRepository {
   PersonsRepository(this._api);
   final ApiClient _api;
@@ -81,6 +97,29 @@ class PersonsRepository {
     });
     return ((j['items'] as List<dynamic>?) ?? const [])
         .cast<Map<String, dynamic>>().map(PersonSuggestion.fromJson).toList();
+  }
+
+  /// La revisión no escribe; el servidor vuelve a autorizar al confirmar.
+  Future<List<BatchPerson>> previewActiveBatch(List<String> ids, bool active) async {
+    final j = await _api.postJson('/persons/batch-preview', {'ids': ids, 'active': active});
+    final items = (j['items'] as List<dynamic>).cast<Map<String, dynamic>>()
+        .map(BatchPerson.fromJson).toList();
+    if (j['active'] != active || items.length != ids.length ||
+        items.map((p) => p.id).toSet().length != ids.length ||
+        items.any((p) => !ids.contains(p.id) || p.active == active || p.revision.isEmpty)) {
+      throw const FormatException('Revisión de lote incoherente');
+    }
+    return items;
+  }
+
+  Future<int> applyActiveBatch(List<BatchPerson> items, bool active) async {
+    final j = await _api.postJson('/persons/batch-active', {
+      'active': active,
+      'items': [for (final p in items) {'id': p.id, 'revision': p.revision}],
+    });
+    final updated = (j['updated'] as num).toInt();
+    if (updated != items.length) throw const FormatException('Resultado de lote incoherente');
+    return updated;
   }
 
   /// Historial limitado a metadatos de auditoría; no contiene valores anteriores.
