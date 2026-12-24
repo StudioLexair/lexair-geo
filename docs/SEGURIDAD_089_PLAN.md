@@ -79,3 +79,18 @@ success (156 de integración); Windows `51586752672` success, todos en
 incorrecto; se corrigió en `b9e0d5d`. Estos ensayos no eliminan la deuda de
 `trust`, TLS, identidad de servicio, otros permisos, restauración completa y
 pruebas en equipo real. La candidata no es apta para datos reales ni redes.
+
+
+## Identidad de arranque local · avance parcial
+
+`9279f33` dejó de dar por propio cualquier servicio HTTP que responda 200.
+Para el proceso API recién iniciado comprueba desafío efímero mediante HMAC y
+usa conexión directa al bucle local. El secreto no se envía en la petición;
+no protege contra quien pueda leer el entorno del proceso, no autentica el
+servidor de mapas y no reemplaza TLS ni identidad integral de procesos.
+La prueba Windows `51598673950` simuló un HTTP 200 ajeno en el puerto 3000:
+la aplicación inició su API en 3001 y el servicio ajeno no recibió credenciales.
+No cubre todos los tiempos de carrera ni ataques locales. Al no reutilizar API
+previas pueden acumularse procesos y puertos; resolver cierre y propiedad segura
+antes de distribuir. CI `51594928982`, PostGIS `51593748776`, Windows build
+`51594932022` y actualización `51598673806` success; ver commits en continuidad.

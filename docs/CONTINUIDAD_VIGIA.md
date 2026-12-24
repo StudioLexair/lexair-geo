@@ -720,3 +720,31 @@ con datos ficticios y actualizó al artefacto `51586752672` de `e404673`.
 Conservó la cuenta, una ficha y coordenadas y verificó 6.228 vías. No prueba
 fotos, todos los perfiles, copias externas, escenarios de fallo ni el equipo
 del usuario; no se autorizó sobreescribir una instalación con datos reales.
+
+
+### Identidad del API local (avance, aún sin publicación)
+
+El usuario eligió explícitamente esperar una versión completa y no publicar la
+candidata de prueba. Código `9279f33`: el arranque integrado deja de confiar en
+un HTTP 200 ajeno y selecciona un puerto libre. Cada API recién lanzada firma
+un desafío efímero que el cliente verifica sin enviar el secreto ni usar proxy;
+esto no es TLS, protección ante un usuario que controle el proceso, ni prueba de
+identidad del servidor de mosaicos o de todos los procesos de PostgreSQL.
+
+CI `51594928982` success en `9279f33` (75 Flutter y 82 unitarias API); PostGIS
+`51593748776` success (157 pruebas) en `31d9b93`, el cambio posterior al API
+fue una opción de conexión directa del cliente. Build/ensayo Windows
+`51594932022` success en `9279f33`. Con ese artefacto, Windows
+`51598673950` success simuló servicio HTTP 200 ajeno en el puerto 3000,
+comprobó inicio propio y acceso ficticio en 3001 sin enviar credenciales al
+servicio ajeno. Actualización Windows `51598673806` success desde 0.8.9 con
+cuenta, ficha y coordenadas ficticias conservadas. No se probó el equipo real,
+todos los procesos, fallos simultáneos, ni una auditoría de seguridad general.
+
+**Regresión/límite pendiente:** ya no se reutiliza una API preexistente sin
+prueba; al reiniciar el cliente, los procesos separados de ejecuciones previas
+pueden permanecer y ocupar puertos. Falta una gestión segura de propiedad y
+cierre de procesos que no termine servicios ajenos ni pierda datos; no publicar
+esta revisión como final. Continúan sin resolver `trust`, TLS, claves protegidas,
+respaldos/restauración completos, permisos integrales e historial anterior no
+registrado. La fusión sigue desactivada. No usar datos reales.
