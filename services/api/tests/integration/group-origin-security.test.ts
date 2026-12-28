@@ -30,8 +30,11 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
       payload: { facility: 'Prueba' } });
     expect(inmate.statusCode).toBe(201);
     const pass = await h.app.inject({ method: 'POST', url: '/api/v1/passes', headers,
-      payload: { personId: aId, startsAt: '2030-01-01T00:00:00Z', endsAt: '2030-01-02T00:00:00Z' } });
+      payload: { personId: aId, startsAt: '2020-01-01T00:00:00Z', endsAt: '2090-01-02T00:00:00Z' } });
     expect(pass.statusCode).toBe(201);
+    const passB = await h.app.inject({ method: 'POST', url: '/api/v1/passes', headers,
+      payload: { personId: bId, startsAt: '2020-01-01T00:00:00Z', endsAt: '2090-01-02T00:00:00Z' } });
+    expect(passB.statusCode).toBe(201);
     const zone = await h.app.inject({ method: 'POST', url: '/api/v1/zones', headers,
       payload: { name: 'Zona ficticia', geometry: { kind: 'circle', lat: 22.4, lon: -79.95, radiusM: 100 } } });
     expect(zone.statusCode).toBe(201);
@@ -59,6 +62,31 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
       const membership = await h.db.query('SELECT person_id FROM geo.zone_members WHERE zone_id=$1', [zoneId]);
       expect(membership.rows.map((r: { person_id: string }) => r.person_id)).toEqual([aId]);
       expect((await assign([bId], [])).statusCode).toBe(200);
+      const zones = await get('/api/v1/zones');
+      expect(zones.statusCode).toBe(200);
+      const zoneItem = zones.json().items.find((z: { id: string }) => z.id === zoneId);
+      expect(zoneItem.membersCount).toBe(1);
+      expect(zoneItem.manualCount).toBe(1);
+      expect(zoneItem.passesInside).toBe(1);
+      const containing = await get('/api/v1/zones/containing?lat=22.4&lon=-79.95');
+      expect(containing.statusCode).toBe(200);
+      expect(containing.json().items.find((z: { id: string }) => z.id === zoneId).membersCount).toBe(1);
+      const zonePasses = await get(`/api/v1/zones/${zoneId}/passes`);
+      expect(zonePasses.statusCode).toBe(200);
+      expect(zonePasses.json().items.map((p: { id: string }) => p.id)).toEqual([passB.json().id]);
+      const zonePersons = await get(`/api/v1/zones/${zoneId}/persons`);
+      expect(zonePersons.statusCode).toBe(200);
+      expect(zonePersons.json().items.map((p: { id: string }) => p.id)).toEqual([bId]);
+      const readonlyHeaders = auth(h.tokens.readonly!);
+      const readonlyZones = await h.app.inject({ method: 'GET', url: '/api/v1/zones', headers: readonlyHeaders });
+      expect(readonlyZones.statusCode).toBe(200);
+      const masked = readonlyZones.json().items.find((z: { id: string }) => z.id === zoneId);
+      expect(masked.membersCount).toBeNull();
+      expect(masked.manualCount).toBeNull();
+      expect(masked.passesInside).toBeNull();
+      expect(masked.personnelCount).toBeNull();
+      const deniedDetail = await h.app.inject({ method: 'GET', url: `/api/v1/zones/${zoneId}/persons`, headers: readonlyHeaders });
+      expect(deniedDetail.statusCode).toBe(403);
       const groups = await get('/api/v1/groups');
       expect(groups.statusCode).toBe(200);
       const named = groups.json().items.find((g: { code: string }) => g.code === code);

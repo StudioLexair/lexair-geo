@@ -64,9 +64,9 @@ class ZonePanelOverlay extends StatelessWidget {
                 ),
               if (z.label != null && z.label!.isNotEmpty)
                 _row('Etiqueta', z.label!),
-              _row('${T.sujetoPlural} dentro', '${z.membersCount} (manuales: ${z.manualCount})'),
-              _row('${T.pasePlural} activos en el área', '${z.passesInside}'),
-              _row('Personal asignado', '${z.personnelCount}'),
+              _row('${T.sujetoPlural} visibles asignados', '${z.membersCount ?? '—'} (manuales: ${z.manualCount ?? '—'})'),
+              _row('${T.pasePlural} activos en el área', '${z.passesInside ?? '—'}'),
+              _row('Personal asignado', '${z.personnelCount ?? '—'}'),
               const Divider(height: 20),
               _sectionTitle(context, '${T.sujetoPlural} en esta zona (${ws.zonePersons.length})'),
               for (final p in ws.zonePersons)

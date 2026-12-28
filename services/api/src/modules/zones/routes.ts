@@ -5,7 +5,8 @@ import { withTransaction } from '../../db/pool.js';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { assertCoordinate } from '../../lib/geo.js';
 import { PaginationQuery } from '../../lib/pagination.js';
-import { guard, requireUser } from '../../plugins/auth.js';
+import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
+import type { AppContext, AuthUser } from '../../types.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { lockVisiblePerson } from '../passes/write-access.js';
 
@@ -109,6 +110,15 @@ export type ZoneRow = {
   created_at: Date; updated_at: Date;
 };
 
+/** Los parámetros iniciales son permisos, no valores suministrados por el cliente. */
+function zoneSelectParams(ctx: AppContext, user: AuthUser): unknown[] {
+  const origins = ctx.groups.filter((g) => (g.code === 'A' || g.code === 'B') &&
+    user.permissions.has(g.readPermission)).map((g) => g.id);
+  const canLocate = user.permissions.has('persons.read') && user.permissions.has('locations.exact.read');
+  return [origins, canSeeRestricted(user), canLocate,
+    canLocate && user.permissions.has('passes.read'), user.permissions.has('personnel.read')];
+}
+
 const ZONE_SELECT = `
   SELECT z.id, z.name, z.description, z.kind, z.vertices, z.center_lat, z.center_lon, z.radius_m,
          z.label_text, z.show_label, z.category_id, c.name AS category_name,
@@ -116,17 +126,27 @@ const ZONE_SELECT = `
          z.color_hex, z.fill_opacity, z.stroke_width, z.is_active, z.is_synthetic,
          round((ST_Area(z.geom) / 1000000.0)::numeric, 2)::text AS area_km2,
          z.created_at, z.updated_at,
-         (SELECT count(*)::int FROM geo.zone_members m WHERE m.zone_id = z.id) AS members_count,
-         (SELECT count(*)::int FROM geo.zone_members m WHERE m.zone_id = z.id AND m.source = 'manual') AS manual_count,
-         (SELECT count(*)::int FROM directory.passes ps
-            WHERE (ps.authorized_zone_id = z.id OR
-                   EXISTS (SELECT 1 FROM geo.person_locations pl
-                            WHERE pl.person_id = ps.person_id
-                              AND ST_Contains(z.geom::geometry, pl.geom::geometry)))
-              AND ps.returned_at IS NULL AND ps.cancelled_at IS NULL
-              AND now() >= ps.starts_at AND now() <= ps.ends_at) AS passes_inside,
-         (SELECT count(*)::int FROM directory.personnel pe
-            WHERE pe.is_active AND pe.zone_id = z.id) AS personnel_count
+         CASE WHEN $3::boolean THEN (SELECT count(*)::int FROM geo.zone_members m
+           JOIN directory.persons p ON p.id=m.person_id
+           WHERE m.zone_id=z.id AND (p.visibility='normal' OR $2::boolean)
+             AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+                          WHERE vm.person_id=p.id AND vm.group_id=ANY($1::smallint[]))) END AS members_count,
+         CASE WHEN $3::boolean THEN (SELECT count(*)::int FROM geo.zone_members m
+           JOIN directory.persons p ON p.id=m.person_id
+           WHERE m.zone_id=z.id AND m.source='manual' AND (p.visibility='normal' OR $2::boolean)
+             AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+                          WHERE vm.person_id=p.id AND vm.group_id=ANY($1::smallint[]))) END AS manual_count,
+         CASE WHEN $4::boolean THEN (SELECT count(*)::int FROM directory.passes ps
+           JOIN directory.persons p ON p.id=ps.person_id
+           WHERE (p.visibility='normal' OR $2::boolean)
+             AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+                          WHERE vm.person_id=p.id AND vm.group_id=ANY($1::smallint[]))
+             AND (ps.authorized_zone_id=z.id OR EXISTS (SELECT 1 FROM geo.person_locations pl
+               WHERE pl.person_id=ps.person_id AND ST_Contains(z.geom::geometry, pl.geom::geometry)))
+             AND ps.returned_at IS NULL AND ps.cancelled_at IS NULL
+             AND now() >= ps.starts_at AND now() <= ps.ends_at) END AS passes_inside,
+         CASE WHEN $5::boolean THEN (SELECT count(*)::int FROM directory.personnel pe
+           WHERE pe.is_active AND pe.zone_id=z.id) END AS personnel_count
     FROM geo.zones z LEFT JOIN geo.zone_categories c ON c.id = z.category_id`;
 
 export function zoneDto(r: ZoneRow) {
@@ -149,10 +169,10 @@ export function zoneDto(r: ZoneRow) {
     isActive: r.is_active,
     isSynthetic: r.is_synthetic,
     areaKm2: r.area_km2 ? Number(r.area_km2) : null,
-    membersCount: r.members_count ?? 0,
-    manualCount: r.manual_count ?? 0,
-    passesInside: r.passes_inside ?? 0,
-    personnelCount: r.personnel_count ?? 0,
+    membersCount: r.members_count,
+    manualCount: r.manual_count,
+    passesInside: r.passes_inside,
+    personnelCount: r.personnel_count,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
   };
@@ -166,7 +186,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
   app.get('/zones', { preHandler: guard('zones.read') }, async (req) => {
     const q = ZoneListQuery.parse(req.query);
     const where: string[] = [];
-    const params: unknown[] = [];
+    const params = zoneSelectParams(ctx, requireUser(req));
     if (q.includeInactive === 'false') where.push('z.is_active');
     if (q.categoryId) { params.push(q.categoryId); where.push(`z.category_id = $${params.length}`); }
     if (q.bbox) {
@@ -189,9 +209,9 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
     const { rows } = await ctx.db.query<ZoneRow>(
       `${ZONE_SELECT}
         WHERE z.is_active
-          AND ST_Contains(z.geom::geometry, ST_SetSRID(ST_MakePoint($1, $2), 4326))
+          AND ST_Contains(z.geom::geometry, ST_SetSRID(ST_MakePoint($6, $7), 4326))
         ORDER BY ST_Area(z.geom)`,
-      [lon, lat],
+      [...zoneSelectParams(ctx, requireUser(req)), lon, lat],
     );
     return { items: rows.map(zoneDto) };
   });
@@ -268,7 +288,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
         details: { name: b.name, kind: b.geometry.kind } });
       return rows[0]!.id;
     });
-    const { rows } = await ctx.db.query<ZoneRow>(`${ZONE_SELECT} WHERE z.id = $1`, [id]);
+    const { rows } = await ctx.db.query<ZoneRow>(`${ZONE_SELECT} WHERE z.id = $6`, [...zoneSelectParams(ctx, requireUser(req)), id]);
     reply.code(201);
     return zoneDto(rows[0]!);
   });
@@ -294,7 +314,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
       await writeAudit(c, req, { action: 'zone.update', entityType: 'zone', entityId: id,
         details: { fields: Object.keys(b) } });
     });
-    const { rows } = await ctx.db.query<ZoneRow>(`${ZONE_SELECT} WHERE z.id = $1`, [id]);
+    const { rows } = await ctx.db.query<ZoneRow>(`${ZONE_SELECT} WHERE z.id = $6`, [...zoneSelectParams(ctx, requireUser(req)), id]);
     return zoneDto(rows[0]!);
   });
 
@@ -312,7 +332,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
    * Personas de una zona: las que viven dentro del polígono (geometría) más
    * las asignadas manualmente. Respeta grupos y visibilidad del usuario.
    */
-  app.get('/zones/:id/persons', { preHandler: guard('zones.read', 'persons.read') }, async (req) => {
+  app.get('/zones/:id/persons', { preHandler: guard('zones.read', 'persons.read', 'locations.exact.read') }, async (req) => {
     const { id } = IdParams.parse(req.params);
     const q = PaginationQuery.parse(req.query);
     const user = requireUser(req);
@@ -320,7 +340,8 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
     const groupIds = ctx.groups.filter((g) => user.permissions.has(g.readPermission)).map((g) => g.id);
     if (groupIds.length === 0) throw forbidden('No tiene permiso para consultar ningún grupo');
     const max = await ctx.settings.number('zones.max_results', 2000);
-    const restricted = user.rank >= 80;
+    const restricted = canSeeRestricted(user);
+    const canReadPasses = user.permissions.has('passes.read');
     const limit = Math.min(q.pageSize, max);
     const offset = (q.page - 1) * limit;
     // Una persona puede vivir dentro del polígono Y estar asignada a la vez:
@@ -342,10 +363,11 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
        SELECT p.id, p.code, p.given_names || ' ' || p.family_names AS name,
               CASE WHEN $3::boolean THEN p.phone END AS phone,
               ST_Y(l.geom::geometry) AS lat, ST_X(l.geom::geometry) AS lon,
-              l.address_text, i.intern_code AS "internCode", i.risk_level AS "riskLevel",
-              EXISTS (SELECT 1 FROM directory.passes ps
+              l.address_text, CASE WHEN $7::boolean THEN i.intern_code END AS "internCode",
+              CASE WHEN $7::boolean THEN i.risk_level END AS "riskLevel",
+              CASE WHEN $7::boolean THEN EXISTS (SELECT 1 FROM directory.passes ps
                        WHERE ps.person_id = p.id AND ps.returned_at IS NULL AND ps.cancelled_at IS NULL
-                         AND now() >= ps.starts_at AND now() <= ps.ends_at) AS "onPass",
+                         AND now() >= ps.starts_at AND now() <= ps.ends_at) END AS "onPass",
               ARRAY(SELECT g.code FROM directory.person_memberships mm
                       JOIN directory.person_groups g ON g.id = mm.group_id
                      WHERE mm.person_id = p.id AND mm.group_id = ANY($2::smallint[]) ORDER BY g.code) AS groups,
@@ -360,7 +382,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
           AND (p.visibility = 'normal' OR $4::boolean)
         ORDER BY "onPass" DESC, p.family_names, p.given_names
         LIMIT $5 OFFSET $6`,
-      [id, groupIds, exact, restricted, limit, offset],
+      [id, groupIds, exact, restricted, limit, offset, canReadPasses],
     );
     const total = await ctx.db.query<{ n: number }>(
       `${INSIDE_CTE}
@@ -475,8 +497,11 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Pases que se cumplen dentro de la zona (autorizados en ella o por residencia). */
-  app.get('/zones/:id/passes', { preHandler: guard('zones.read', 'passes.read') }, async (req) => {
+  app.get('/zones/:id/passes', { preHandler: guard('zones.read', 'passes.read', 'persons.read', 'locations.exact.read') }, async (req) => {
     const { id } = IdParams.parse(req.params);
+    const user = requireUser(req);
+    const groupIds = allowedGroups(ctx, user);
+    const restricted = canSeeRestricted(user);
     const { rows } = await ctx.db.query(
       `WITH zone AS (SELECT geom FROM geo.zones WHERE id = $1)
        SELECT ps.id, ps.person_id, ps.starts_at AS "startsAt", ps.ends_at AS "endsAt",
@@ -499,8 +524,12 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
          JOIN directory.persons p ON p.id = ps.person_id AND p.is_active
          LEFT JOIN directory.inmates i ON i.person_id = p.id
          LEFT JOIN geo.person_locations l ON l.person_id = p.id
+        WHERE (p.visibility='normal' OR $3::boolean)
+          AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+            JOIN directory.person_groups vg ON vg.id=vm.group_id AND vg.code IN ('A','B')
+            WHERE vm.person_id=p.id AND vm.group_id=ANY($2::smallint[]))
         ORDER BY state, ps.ends_at`,
-      [id],
+      [id, groupIds, restricted],
     );
     return { items: rows };
   });

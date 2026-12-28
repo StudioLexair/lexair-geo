@@ -76,10 +76,10 @@ class Zone {
   final bool isActive;
   final bool isSynthetic;
   final double? areaKm2;
-  final int membersCount;
-  final int manualCount;
-  final int passesInside;
-  final int personnelCount;
+  final int? membersCount;
+  final int? manualCount;
+  final int? passesInside;
+  final int? personnelCount;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -107,10 +107,10 @@ class Zone {
     isActive: j['isActive'] != false,
     isSynthetic: j['isSynthetic'] == true,
     areaKm2: (j['areaKm2'] as num?)?.toDouble(),
-    membersCount: (j['membersCount'] as num?)?.toInt() ?? 0,
-    manualCount: (j['manualCount'] as num?)?.toInt() ?? 0,
-    passesInside: (j['passesInside'] as num?)?.toInt() ?? 0,
-    personnelCount: (j['personnelCount'] as num?)?.toInt() ?? 0,
+    membersCount: (j['membersCount'] as num?)?.toInt(),
+    manualCount: (j['manualCount'] as num?)?.toInt(),
+    passesInside: (j['passesInside'] as num?)?.toInt(),
+    personnelCount: (j['personnelCount'] as num?)?.toInt(),
     createdAt: DateTime.tryParse((j['createdAt'] as String?) ?? '') ?? DateTime.now(),
     updatedAt: DateTime.tryParse((j['updatedAt'] as String?) ?? '') ?? DateTime.now(),
   );
