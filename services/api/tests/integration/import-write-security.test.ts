@@ -6,9 +6,14 @@ import { auth, integrationEnabled, setupHarness, teardown, type Harness } from '
 
 describe.skipIf(!integrationEnabled)('permisos al escribir importaciones', () => {
   let h: Harness;
+  let originalPermissions: string[] = [];
   const xml = readFileSync(fileURLToPath(new URL('./fixtures/reclusos_ejemplo.xml', import.meta.url)), 'utf8');
   beforeAll(async () => {
     h = await setupHarness();
+    const existing = await h.db.query<{ permission_code: string }>(`SELECT permission_code FROM security.role_permissions
+      WHERE role_id=(SELECT id FROM security.roles WHERE code='operator')
+        AND permission_code IN ('imports.run','passes.write')`);
+    originalPermissions = existing.rows.map((r) => r.permission_code);
     await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
       SELECT r.id, p.code FROM security.roles r CROSS JOIN security.permissions p
        WHERE r.code='operator' AND p.code IN ('imports.run','passes.write') ON CONFLICT DO NOTHING`);
@@ -18,6 +23,9 @@ describe.skipIf(!integrationEnabled)('permisos al escribir importaciones', () =>
     if (h) {
       await h.db.query(`DELETE FROM security.role_permissions WHERE role_id=(SELECT id FROM security.roles WHERE code='operator')
         AND permission_code IN ('imports.run','passes.write')`);
+      await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
+        SELECT r.id, p.code FROM security.roles r CROSS JOIN security.permissions p
+         WHERE r.code='operator' AND p.code=ANY($1::text[]) ON CONFLICT DO NOTHING`, [originalPermissions]);
       await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
         SELECT r.id, p.code FROM security.roles r CROSS JOIN security.permissions p
          WHERE r.code='operator' AND p.code='locations.write' ON CONFLICT DO NOTHING`);

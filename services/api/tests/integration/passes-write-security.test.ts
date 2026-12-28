@@ -1,10 +1,25 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { auth, integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
+import { invalidateAllSessions } from '../../src/plugins/auth.js';
 
 describe.skipIf(!integrationEnabled)('visibilidad al escribir fichas de interno y pases', () => {
   let h: Harness;
-  beforeAll(async () => { h = await setupHarness(); });
-  afterAll(async () => teardown(h));
+  let hadPermission = false;
+  beforeAll(async () => {
+    h = await setupHarness();
+    const previous = await h.db.query(`SELECT 1 FROM security.role_permissions
+      WHERE role_id=(SELECT id FROM security.roles WHERE code='operator') AND permission_code='passes.write'`);
+    hadPermission = (previous.rowCount ?? 0) > 0;
+    await h.db.query(`INSERT INTO security.role_permissions (role_id, permission_code)
+      SELECT id, 'passes.write' FROM security.roles WHERE code='operator' ON CONFLICT DO NOTHING`);
+    invalidateAllSessions();
+  });
+  afterAll(async () => {
+    if (h && !hadPermission) await h.db.query(`DELETE FROM security.role_permissions
+      WHERE role_id=(SELECT id FROM security.roles WHERE code='operator') AND permission_code='passes.write'`);
+    invalidateAllSessions();
+    await teardown(h);
+  });
 
   it('rechaza escritura fuera del grupo de origen y en fichas restringidas', async () => {
     const admin = auth(h.tokens.admin!);
