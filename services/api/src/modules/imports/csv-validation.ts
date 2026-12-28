@@ -47,8 +47,13 @@ export type ValidationOutcome = { rows: ImportRow[]; errors: RowError[]; total: 
 export function validateCsv(text: string, municipalities: Map<string, number>, bbox: BBox): ValidationOutcome {
   let records: Record<string, string>[];
   try {
-    records = parse(text, { columns: (h: string[]) => h.map((c) => c.trim().toLowerCase()),
-      skip_empty_lines: true, trim: true, bom: true, relax_column_count: false });
+    records = parse(text, { columns: (h: string[]) => {
+      const header = h.map((c) => c.trim().toLowerCase());
+      const known = new Set<string>([...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS]);
+      if (new Set(header).size !== header.length) throw new Error('Hay encabezados duplicados');
+      if (header.some((column) => !known.has(column))) throw new Error('Hay encabezados vacíos o no admitidos');
+      return header;
+    }, skip_empty_lines: true, trim: true, bom: true, relax_column_count: false });
   } catch (err) {
     return { rows: [], total: 0, errors: [{ line: 0, code: null, errors: [`CSV ilegible: ${(err as Error).message}`] }] };
   }

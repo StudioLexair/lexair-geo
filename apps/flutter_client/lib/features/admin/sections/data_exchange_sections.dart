@@ -10,6 +10,7 @@ import '../../auth/auth_controller.dart';
 import '../../../core/net/api_exception.dart';
 import '../admin_repository.dart';
 import '../admin_widgets.dart';
+import 'import_preview_table.dart';
 
 /// 6. Importación CSV: primero validación (dry-run) y luego importación.
 class ImportSection extends StatefulWidget {
@@ -27,11 +28,9 @@ class _ImportSectionState extends State<ImportSection> {
   String? _xml;
   String _group = 'A';
   Json? _result;
-  List<List<String>>? _xlsxSample;
-  String? _xlsxSheet;
-  List<List<String>>? _pdfRows;
-  int _pdfPage = 0;
-  static const int _pdfPageSize = 20;
+  List<List<String>>? _reviewRows;
+  String? _reviewSheet;
+  bool _reviewIsPdf = false;
   Json? _xmlResult;
   String? _error;
   bool _busy = false;
@@ -45,11 +44,11 @@ class _ImportSectionState extends State<ImportSection> {
       if (!mounted) return;
       if (bytes.length > 20 * 1024 * 1024) throw const FormatException('El fichero supera 20 MB');
       final text = utf8.decode(bytes, allowMalformed: false);
-      setState(() { _csvFilename = f.name; _csv = text; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; _error = null; });
+      setState(() { _csvFilename = f.name; _csv = text; _result = null; _reviewRows = null; _reviewSheet = null; _reviewIsPdf = false; _error = null; });
     } on FormatException catch (e) {
-      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _reviewRows = null; _reviewSheet = null; _reviewIsPdf = false; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
     } catch (_) {
-      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; _error = 'No se pudo leer el fichero CSV.'; });
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _reviewRows = null; _reviewSheet = null; _reviewIsPdf = false; _error = 'No se pudo leer el fichero CSV.'; });
     }
   }
 
@@ -57,7 +56,7 @@ class _ImportSectionState extends State<ImportSection> {
     try {
       final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [format]);
       if (f == null || !mounted) return;
-      setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; });
+      setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _reviewRows = null; _reviewSheet = null; _reviewIsPdf = false; });
       final bytes = await f.readAsBytes();
       if (bytes.length > (format == 'xls' || format == 'pdf' ? 5 : 10) * 1024 * 1024) throw const FormatException('El fichero supera el límite permitido');
       final result = switch (format) {
@@ -67,17 +66,27 @@ class _ImportSectionState extends State<ImportSection> {
         _ => await widget.repo.previewXlsx(bytes),
       };
       final csv = result['csv'];
-      final sample = result['sample'];
-      if (csv is! String || sample is! List || result['sheet'] is! String) throw const FormatException('Respuesta inválida');
-      final rows = sample.map((r) => (r as List).map((v) => v.toString()).toList()).toList();
-      List<List<String>>? pdfRows;
-      if (format == 'pdf') {
-        final allRows = result['allRows'];
-        if (allRows is! List || allRows.length < 2 || allRows.length > 5001) throw const FormatException('Respuesta PDF inválida');
-        pdfRows = allRows.map((r) => (r as List).map((v) => v.toString()).toList()).toList();
-        if (pdfRows.any((row) => row.length != pdfRows!.first.length)) throw const FormatException('Filas PDF inconsistentes');
+      final allRows = result['allRows'];
+      final total = result['total'];
+      final sheet = result['sheet'];
+      if (csv is! String || sheet is! String || total is! int ||
+          allRows is! List || total < 1 || total > 5000 || allRows.length != total + 1) {
+        throw const FormatException('La API no proporcionó una vista previa completa. Actualice el servidor.');
       }
-      if (mounted) setState(() { _csv = csv; _csvFilename = f.name; _xlsxSample = rows; _xlsxSheet = result['sheet'] as String; _pdfRows = pdfRows; _pdfPage = 0; });
+      final rows = <List<String>>[];
+      for (final row in allRows) {
+        if (row is! List || row.isEmpty || row.length > 64 || row.any((v) => v is! String)) {
+          throw const FormatException('La vista previa contiene filas inválidas.');
+        }
+        final values = row.cast<String>().toList();
+        if (rows.isNotEmpty && values.length != rows.first.length) {
+          throw const FormatException('La vista previa contiene filas inconsistentes.');
+        }
+        rows.add(values);
+      }
+      if (mounted) setState(() {
+        _csv = csv; _csvFilename = f.name; _reviewRows = rows; _reviewSheet = sheet; _reviewIsPdf = format == 'pdf';
+      });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.userMessage);
     } on FormatException catch (e) {
@@ -253,24 +262,9 @@ class _ImportSectionState extends State<ImportSection> {
           onChanged: _busy ? null : _changeGroup,
         ),
       ]),
-      if (_pdfRows != null) ...[
+      if (_reviewRows != null) ...[
         const SizedBox(height: 12),
-        Text('Tabla extraída del PDF: compare cada fila con el original. Página ${_pdfPage + 1} de ${((_pdfRows!.length - 2) ~/ _pdfPageSize) + 1}.'),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-          columns: [for (final cell in _pdfRows!.first) DataColumn(label: Text(cell))],
-          rows: [for (final row in _pdfRows!.skip(1 + _pdfPage * _pdfPageSize).take(_pdfPageSize)) DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],
-        )),
-        Row(children: [
-          TextButton(onPressed: _pdfPage == 0 ? null : () => setState(() => _pdfPage--), child: const Text('Página anterior')),
-          TextButton(onPressed: (_pdfPage + 1) * _pdfPageSize >= _pdfRows!.length - 1 ? null : () => setState(() => _pdfPage++), child: const Text('Página siguiente')),
-        ]),
-      ] else if (_xlsxSample != null) ...[
-        const SizedBox(height: 12),
-        Text('Vista previa de $_xlsxSheet: encabezados y hasta cinco filas. Revise antes de validar.'),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-          columns: [for (final cell in _xlsxSample!.first) DataColumn(label: Text(cell))],
-          rows: [for (final row in _xlsxSample!.skip(1)) DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],
-        )),
+        ImportPreviewTable(rows: _reviewRows!, label: _reviewSheet!, isPdf: _reviewIsPdf),
       ],
       const SizedBox(height: 12),
       Row(children: [

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
-import { rowsToCsv, SpreadsheetError } from './spreadsheet.js';
+import { rowsToCsv, SpreadsheetError, type ConvertedTable } from './spreadsheet.js';
 
 const require = createRequire(import.meta.url);
 const xlsxModule = require.resolve('xlsx');
@@ -49,7 +49,7 @@ try {
 }
 `;
 
-export async function legacyXlsToCsv(buffer: Buffer): Promise<{ sheet: string; csv: string; sample: string[][]; total: number }> {
+export async function legacyXlsToCsv(buffer: Buffer): Promise<ConvertedTable> {
   const magic = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
   if (buffer.length < 8 || buffer.length > 5 * 1024 * 1024 || !buffer.subarray(0, 8).equals(magic)) {
     throw new SpreadsheetError('El archivo debe ser XLS binario y ocupar hasta 5 MB');

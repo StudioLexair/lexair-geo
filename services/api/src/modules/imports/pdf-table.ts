@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { rowsToCsv, SpreadsheetError } from './spreadsheet.js';
+import { rowsToCsv, SpreadsheetError, type ConvertedTable } from './spreadsheet.js';
 
 const require = createRequire(import.meta.url);
 const pdfModule = pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href;
@@ -91,7 +91,7 @@ const { parentPort, workerData } = require('node:worker_threads');
 })();
 `;
 
-export async function pdfTableToCsv(buffer: Buffer): Promise<{ sheet: string; csv: string; sample: string[][]; total: number; allRows: string[][] }> {
+export async function pdfTableToCsv(buffer: Buffer): Promise<ConvertedTable> {
   if (buffer.length < 5 || buffer.length > 5 * 1024 * 1024 || buffer.subarray(0, 5).toString() !== '%PDF-') {
     throw new SpreadsheetError('El archivo debe ser PDF y ocupar hasta 5 MB');
   }
@@ -112,7 +112,6 @@ export async function pdfTableToCsv(buffer: Buffer): Promise<{ sheet: string; cs
         if (code !== 0) { clearTimeout(timer); reject(new SpreadsheetError('El análisis del PDF se interrumpió')); }
       });
     });
-    const converted = rowsToCsv(rows, 'Tabla de PDF');
-    return { ...converted, allRows: [converted.sample[0]!, ...rows.slice(1)] };
+    return rowsToCsv(rows, 'Tabla de PDF');
   } finally { active--; }
 }

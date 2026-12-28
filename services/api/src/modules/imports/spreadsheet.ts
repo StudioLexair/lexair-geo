@@ -7,6 +7,8 @@ const MAX_ROWS = 5001;
 const MAX_COLUMNS = 64;
 const MAX_ENTRIES = 256;
 
+export type ConvertedTable = { sheet: string; csv: string; sample: string[][]; total: number; allRows: string[][] };
+
 export class SpreadsheetError extends Error {}
 function fail(message: string): never { throw new SpreadsheetError(message); }
 const empty = (v: unknown): v is null | undefined => v === null || v === undefined;
@@ -87,7 +89,7 @@ function inspectXml(xml: string, name: string): void {
 const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
 
 /** Conversión estricta a CSV para reutilizar la validación y permisos existentes. */
-export async function spreadsheetToCsv(buffer: Buffer): Promise<{ sheet: string; csv: string; sample: string[][]; total: number }> {
+export async function spreadsheetToCsv(buffer: Buffer): Promise<ConvertedTable> {
   if (!buffer.length || buffer.length > 10 * 1024 * 1024) fail('El libro debe ocupar hasta 10 MB');
   await inspectZip(buffer);
   const sheets = await readXlsxFile(buffer, { detailed: true });
@@ -105,7 +107,7 @@ export async function spreadsheetToCsv(buffer: Buffer): Promise<{ sheet: string;
   return rowsToCsv(data, sheet.sheet);
 }
 
-export function rowsToCsv(data: (string | number | null)[][], sheet: string): { sheet: string; csv: string; sample: string[][]; total: number } {
+export function rowsToCsv(data: (string | number | null)[][], sheet: string): ConvertedTable {
   const header = (data[0] ?? []).map((v) => typeof v === 'string' ? v.trim().toLowerCase() : '');
   while (header.at(-1) === '') header.pop();
   const known = new Set<string>([...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS]);
@@ -136,5 +138,7 @@ export function rowsToCsv(data: (string | number | null)[][], sheet: string): { 
   if (!rows.length) fail('La hoja no contiene filas de datos');
   const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
   if (Buffer.byteLength(csv, 'utf8') > 20 * 1024 * 1024) fail('Los datos convertidos superan 20 MB');
-  return { sheet, csv, sample: [header, ...rows.slice(0, 5)], total: rows.length };
+  const allRows = [header, ...rows];
+  if (Buffer.byteLength(JSON.stringify(allRows), 'utf8') > 20 * 1024 * 1024) fail('La vista previa supera 20 MB');
+  return { sheet, csv, sample: [header, ...rows.slice(0, 5)], total: rows.length, allRows };
 }

@@ -1,5 +1,5 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { inspectZip, rowsToCsv, SpreadsheetError } from './spreadsheet.js';
+import { inspectZip, rowsToCsv, SpreadsheetError, type ConvertedTable } from './spreadsheet.js';
 
 type Node = Record<string, unknown>;
 function invalid(message: string): never { throw new SpreadsheetError(message); }
@@ -58,7 +58,7 @@ function cellText(cell: Node): string {
 }
 
 /** Solo tablas simples: no interpreta texto libre ni combina datos ambiguos. */
-export async function wordTableToCsv(buffer: Buffer): Promise<{ sheet: string; csv: string; sample: string[][]; total: number }> {
+export async function wordTableToCsv(buffer: Buffer): Promise<ConvertedTable> {
   if (!buffer.length || buffer.length > 10 * 1024 * 1024) invalid('El documento debe ocupar hasta 10 MB');
   const content = await inspectZip(buffer, 'word/document.xml');
   if (!content) invalid('El archivo no contiene un documento Word compatible');

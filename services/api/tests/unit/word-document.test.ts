@@ -10,6 +10,8 @@ describe('tablas Word revisables', () => {
     const r = await wordTableToCsv(fixture('personas-ficticias'));
     expect(r.sheet).toBe('Tabla de Word');
     expect(r.total).toBe(2);
+    expect(r.allRows).toHaveLength(3);
+    expect(r.allRows[1]).toEqual(r.sample[1]);
     expect(r.sample[1]).toEqual(['DOC-001', 'Ana', 'Ejemplo', 'Prueba ficticia', 'Nota, ejemplo']);
     const outcome = validateCsv(r.csv, new Map(), { south: 21, north: 24, west: -81, east: -78 });
     expect(outcome.errors).toHaveLength(0);

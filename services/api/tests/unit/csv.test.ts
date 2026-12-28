@@ -15,6 +15,14 @@ describe('validación CSV', () => {
     const r = validateCsv('code,given_names\nA1B,x\n', munis, CUBA_BBOX);
     expect(r.errors[0]?.errors[0]).toMatch(/Faltan columnas/);
   });
+  it('rechaza encabezados duplicados o desconocidos sin producir filas importables', () => {
+    const duplicate = validateCsv('code,given_names,family_names,data_source,code\nA-1,A,B,fuente,A-2', munis, CUBA_BBOX);
+    expect(duplicate.rows).toHaveLength(0);
+    expect(duplicate.errors[0]?.errors[0]).toMatch(/duplicados/);
+    const unknown = validateCsv('code,given_names,family_names,data_source,desconocido\nA-1,A,B,fuente,valor', munis, CUBA_BBOX);
+    expect(unknown.rows).toHaveLength(0);
+    expect(unknown.errors[0]?.errors[0]).toMatch(/no admitidos/);
+  });
   it('reporta errores por línea', () => {
     const csv = ['code,given_names,family_names,data_source,lat,lon,municipality',
       'OK-1,a,b,fuente,22.4,-79.9,', 'OK-1,a,b,fuente,,,', 'BAD-2,a,b,fuente,22.4,,', 'BAD-3,a,b,fuente,,,Inventado'].join('\n');

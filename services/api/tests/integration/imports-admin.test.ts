@@ -29,6 +29,18 @@ describe.skipIf(!integrationEnabled)('importaciones, administración y salud', (
     expect(rows[0].n).toBe(0);
   });
 
+  it('no importa si el CSV repite una columna o contiene campos desconocidos', async () => {
+    for (const header of ['code,given_names,family_names,data_source,code',
+      'code,given_names,family_names,data_source,otra_columna']) {
+      const res = await importCsv(h.tokens.admin!, 'group=A&dryRun=false',
+        `${header}\nCAB-001,Ficticia,Ejemplo,prueba,CAB-002`);
+      expect(res.json().status).toBe('failed');
+      expect(res.json().okRows).toBe(0);
+    }
+    const { rows } = await h.db.query("SELECT count(*)::int AS n FROM directory.persons WHERE code LIKE 'CAB-%'");
+    expect(rows[0].n).toBe(0);
+  });
+
   it('importa filas válidas y registra errores por línea', async () => {
     const res = await importCsv(h.tokens.admin!, 'group=A&dryRun=false&filename=prueba.csv');
     expect(res.statusCode).toBe(201);
