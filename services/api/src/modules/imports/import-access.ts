@@ -16,7 +16,7 @@ export async function lockImportAccess(c: PoolClient, codes: string[], v: Visibi
     WHERE p.id=ANY($1::uuid[]) AND NOT (
       (p.visibility='normal' OR $3::boolean) AND EXISTS (
         SELECT 1 FROM directory.person_memberships m
-         WHERE m.person_id=p.id AND m.group_id=ANY($2::smallint[]))) LIMIT 1`,
+         WHERE m.person_id=p.id AND m.group_id=ANY($2::smallint[]) AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))) LIMIT 1`,
   [ids, v.groupIds, v.restricted]);
   if (denied.rowCount) throw importConflict();
 }

@@ -155,7 +155,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const { rows } = await ctx.db.query<{ group_id: number; n: number }>(
       `SELECT group_id, count(*)::int AS n FROM directory.person_memberships m
          JOIN directory.persons p ON p.id = m.person_id AND p.is_active
-        WHERE group_id = ANY($1::smallint[]) GROUP BY group_id`, [visible.map((g) => g.id)],
+        WHERE group_id = ANY($1::smallint[]) AND (p.visibility = 'normal' OR $2::boolean)
+          AND EXISTS (SELECT 1 FROM directory.person_memberships origin
+            WHERE origin.person_id = p.id AND origin.group_id = ANY($1::smallint[])
+              AND origin.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
+        GROUP BY group_id`, [visible.map((g) => g.id), user.rank >= 80],
     );
     const counts = new Map(rows.map((r) => [r.group_id, r.n]));
     return { items: visible.map((g) => ({ code: g.code, name: g.name, colorHex: g.colorHex,

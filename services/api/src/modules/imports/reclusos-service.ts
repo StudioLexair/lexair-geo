@@ -128,7 +128,7 @@ export async function importReclusos(
              is_active = true
            WHERE (target.visibility='normal' OR $5::boolean) AND EXISTS (
              SELECT 1 FROM directory.person_memberships m
-              WHERE m.person_id=target.id AND m.group_id=ANY($4::smallint[]))
+              WHERE m.person_id=target.id AND m.group_id=ANY($4::smallint[]) AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
            RETURNING id, code
          ), mem AS (
            INSERT INTO directory.person_memberships (person_id, group_id, source, added_by)

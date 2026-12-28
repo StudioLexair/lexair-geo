@@ -228,6 +228,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
            JOIN directory.persons p ON p.id = l.person_id
           CROSS JOIN (SELECT geom AS g FROM geo.person_locations WHERE person_id = $3) o
           WHERE l.person_id <> $3 AND p.is_active AND ${PERSON_VISIBLE}
+            AND ($8::smallint[] IS NULL OR EXISTS (SELECT 1 FROM directory.person_memberships fm WHERE fm.person_id=p.id AND fm.group_id=ANY($8::smallint[])))
           ORDER BY l.geom <-> (SELECT geom FROM geo.person_locations WHERE person_id = $3)
           LIMIT $7
        ), inside AS (SELECT person_id, d FROM near WHERE d <= $4),
@@ -236,7 +237,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
        ${PERSON_JOINS}
        JOIN page ON page.person_id = p.id
        ORDER BY page.d, p.id`,
-      [v.groupIds, v.restricted, id, radius, limit, offsetOf(q), maxResults + 1],
+      [v.groupIds, v.restricted, id, radius, limit, offsetOf(q), maxResults + 1, v.filterGroupIds ?? null],
     );
     let total = rows[0]?.total;
     if (total === undefined) {
@@ -248,9 +249,10 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
              JOIN directory.persons p ON p.id = l.person_id
             CROSS JOIN (SELECT geom AS g FROM geo.person_locations WHERE person_id = $3) o
             WHERE l.person_id <> $3 AND p.is_active AND ${PERSON_VISIBLE}
+              AND ($6::smallint[] IS NULL OR EXISTS (SELECT 1 FROM directory.person_memberships fm WHERE fm.person_id=p.id AND fm.group_id=ANY($6::smallint[])))
             ORDER BY l.geom <-> (SELECT geom FROM geo.person_locations WHERE person_id = $3)
             LIMIT $5) t WHERE d <= $4`,
-        [v.groupIds, v.restricted, id, radius, maxResults + 1],
+        [v.groupIds, v.restricted, id, radius, maxResults + 1, v.filterGroupIds ?? null],
       );
       total = c.rows[0]?.n ?? 0;
     }

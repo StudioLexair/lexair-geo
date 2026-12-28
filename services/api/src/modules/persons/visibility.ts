@@ -5,5 +5,6 @@ import type { Visibility } from './repo.js';
 
 export function visibilityFor(ctx: AppContext, req: FastifyRequest, groups?: GroupCode[]): Visibility {
   const user = requireUser(req);
-  return { groupIds: allowedGroups(ctx, user, groups), restricted: canSeeRestricted(user) };
+  const filterGroupIds = groups ? allowedGroups(ctx, user, groups) : undefined;
+  return { groupIds: allowedGroups(ctx, user), filterGroupIds, restricted: canSeeRestricted(user) };
 }

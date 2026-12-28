@@ -58,7 +58,7 @@ export async function duplicateReviewRoutes(app: FastifyInstance): Promise<void>
          FROM directory.persons p
         WHERE p.id = ANY($3::uuid[])
           AND EXISTS (SELECT 1 FROM directory.person_memberships m
-            WHERE m.person_id = p.id AND m.group_id = ANY($1::smallint[]))
+            WHERE m.person_id = p.id AND m.group_id = ANY($1::smallint[]) AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
           AND (p.visibility = 'normal' OR $2::boolean)`,
       [v.groupIds, v.restricted, [q.a, q.b]],
     );

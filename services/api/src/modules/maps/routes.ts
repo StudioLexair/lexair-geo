@@ -47,22 +47,27 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
     const q = PointsQuery.parse(req.query);
     const user = requireUser(req);
     const bbox = parseBBox(q.bbox);
-    const groupIds = allowedGroups(ctx, user, q.groups);
+    const selectionIds = q.groups ? allowedGroups(ctx, user, q.groups) : null;
+    const groupIds = allowedGroups(ctx, user);
     const restricted = canSeeRestricted(user);
     const exact = user.permissions.has('locations.exact.read');
     const maxPoints = await ctx.settings.number('map.max_points', 2000);
-    const base = [bbox.west, bbox.south, bbox.east, bbox.north, groupIds, restricted];
+    const base = [bbox.west, bbox.south, bbox.east, bbox.north, groupIds, restricted, selectionIds];
     const filter = `l.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography
       AND p.is_active AND (p.visibility = 'normal' OR $6::boolean)
       AND EXISTS (SELECT 1 FROM directory.person_memberships m
-                   WHERE m.person_id = p.id AND m.group_id = ANY($5::smallint[]))`;
+                   WHERE m.person_id = p.id AND m.group_id = ANY($5::smallint[])
+                     AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
+      AND ($7::smallint[] IS NULL OR EXISTS (SELECT 1 FROM directory.person_memberships fm
+                   WHERE fm.person_id = p.id AND fm.group_id = ANY($7::smallint[])))`;
 
     const cell = clusterCellDegrees(q.zoom);
     const level = Math.round(q.zoom);
     // Ids reales de los grupos (no se asume el orden de inserción).
     const groupIdOf = (code: string) => ctx.groups.find((g) => g.code === code)?.id ?? -1;
     // Bits de geo.map_cluster_cells (0010): 1 = A, 2 = B, 4 = restringida.
-    const mask = (groupIds.includes(groupIdOf('A')) ? 1 : 0) | (groupIds.includes(groupIdOf('B')) ? 2 : 0);
+    const selected = selectionIds ?? groupIds;
+    const mask = (selected.includes(groupIdOf('A')) ? 1 : 0) | (selected.includes(groupIdOf('B')) ? 2 : 0);
     const cellFilter = `level = $5::smallint
             AND cx BETWEEN floor($1::float8 / $8::float8)::int AND floor($3::float8 / $8::float8)::int
             AND cy BETWEEN floor($2::float8 / $8::float8)::int AND floor($4::float8 / $8::float8)::int
@@ -72,7 +77,7 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
     // bits A/B. Toda ficha conserva un grupo de origen A/B, así que sin
     // filtro explícito la vista general sigue usando los agregados; pero
     // cuando se pide un grupo con nombre hay que agregar en vivo.
-    const customIds = groupIds.filter((id) => id !== groupIdOf('A') && id !== groupIdOf('B'));
+    const customIds = selected.filter((id) => id !== groupIdOf('A') && id !== groupIdOf('B'));
     const explicitCustom = q.groups !== undefined && customIds.length > 0;
     const livePoints = () => ctx.db.query(
       `SELECT p.id, p.code, p.given_names || ' ' || p.family_names AS name,
@@ -83,7 +88,7 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
                      WHERE m.person_id = p.id AND m.group_id = ANY($5::smallint[]) ORDER BY g.code) AS groups
          FROM geo.person_locations l JOIN directory.persons p ON p.id = l.person_id
         WHERE ${filter}
-        LIMIT $7`,
+        LIMIT $8`,
       [...base, maxPoints + 1],
     );
 
@@ -131,14 +136,14 @@ export async function mapRoutes(app: FastifyInstance): Promise<void> {
       `SELECT count(*)::int AS count,
               avg(ST_Y(l.geom::geometry)) AS lat, avg(ST_X(l.geom::geometry)) AS lon,
               bool_or(EXISTS (SELECT 1 FROM directory.person_memberships m
-                               WHERE m.person_id = p.id AND m.group_id = $8 AND $8 = ANY($5::smallint[]))) AS "hasA",
+                               WHERE m.person_id = p.id AND m.group_id = $9 AND $9 = ANY($5::smallint[]))) AS "hasA",
               bool_or(EXISTS (SELECT 1 FROM directory.person_memberships m
-                               WHERE m.person_id = p.id AND m.group_id = $9 AND $9 = ANY($5::smallint[]))) AS "hasB",
+                               WHERE m.person_id = p.id AND m.group_id = $10 AND $10 = ANY($5::smallint[]))) AS "hasB",
               bool_or(EXISTS (SELECT 1 FROM directory.person_memberships m
-                               WHERE m.person_id = p.id AND m.group_id = ANY($10::smallint[]))) AS "hasCustom"
+                               WHERE m.person_id = p.id AND m.group_id = ANY($11::smallint[]))) AS "hasCustom"
          FROM geo.person_locations l JOIN directory.persons p ON p.id = l.person_id
         WHERE ${filter}
-        GROUP BY ST_SnapToGrid(l.geom::geometry, $7)
+        GROUP BY ST_SnapToGrid(l.geom::geometry, $8)
         LIMIT 5000`,
       [...base, cell, groupIdOf('A'), groupIdOf('B'), customIds],
     );

@@ -60,7 +60,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
               p.is_active AS "isActive"
          FROM directory.persons p
         WHERE EXISTS (SELECT 1 FROM directory.person_memberships m
-                       WHERE m.person_id = p.id AND m.group_id = ANY($1::smallint[]))
+                       WHERE m.person_id = p.id AND m.group_id = ANY($1::smallint[]) AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
           AND (p.visibility = 'normal' OR $2::boolean)
           AND p.full_name_norm % $3 AND similarity(p.full_name_norm, $3) >= 0.45
         ORDER BY similarity(p.full_name_norm, $3) DESC, p.id

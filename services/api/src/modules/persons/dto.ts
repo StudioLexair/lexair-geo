@@ -63,10 +63,11 @@ export const PERSON_JOINS = `
   LEFT JOIN geo.localities lo ON lo.id = l.locality_id
   LEFT JOIN identity.users vu ON vu.id = l.verified_by`;
 
-/** Visible si pertenece a algún grupo permitido y respeta la visibilidad. */
+/** Visible solo por un grupo de origen autorizado, no por una clasificación. */
 export const PERSON_VISIBLE = `
   EXISTS (SELECT 1 FROM directory.person_memberships vm
-           WHERE vm.person_id = p.id AND vm.group_id = ANY($1::smallint[]))
+           WHERE vm.person_id = p.id AND vm.group_id = ANY($1::smallint[])
+             AND vm.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
   AND (p.visibility = 'normal' OR $2::boolean)`;
 
 export function toPersonDto(r: PersonRow, user: AuthUser) {

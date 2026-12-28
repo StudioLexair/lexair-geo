@@ -355,7 +355,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
          LEFT JOIN directory.inmates i ON i.person_id = p.id
         WHERE p.is_active
           AND EXISTS (SELECT 1 FROM directory.person_memberships vm
-                       WHERE vm.person_id = p.id AND vm.group_id = ANY($2::smallint[]))
+                       WHERE vm.person_id = p.id AND vm.group_id = ANY($2::smallint[]) AND vm.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
           AND (p.visibility = 'normal' OR $4::boolean)
         ORDER BY "onPass" DESC, p.family_names, p.given_names
         LIMIT $5 OFFSET $6`,
@@ -367,7 +367,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
          JOIN directory.persons p ON p.id = inside.person_id
         WHERE p.is_active
           AND EXISTS (SELECT 1 FROM directory.person_memberships vm
-                       WHERE vm.person_id = p.id AND vm.group_id = ANY($2::smallint[]))
+                       WHERE vm.person_id = p.id AND vm.group_id = ANY($2::smallint[]) AND vm.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
           AND (p.visibility = 'normal' OR $3::boolean)`,
       [id, groupIds, restricted],
     );

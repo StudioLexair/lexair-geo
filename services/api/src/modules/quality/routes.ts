@@ -16,7 +16,7 @@ import { duplicateReviewRoutes } from './review.js';
 
 const visibleFor = (alias: string) => `
   EXISTS (SELECT 1 FROM directory.person_memberships vm_${alias}
-           WHERE vm_${alias}.person_id = ${alias}.id AND vm_${alias}.group_id = ANY($1::smallint[]))
+           WHERE vm_${alias}.person_id = ${alias}.id AND vm_${alias}.group_id = ANY($1::smallint[]) AND vm_${alias}.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
   AND (${alias}.visibility = 'normal' OR $2::boolean)`;
 
 /** Puntuación mínima para enseñar una pareja como duplicado probable. */

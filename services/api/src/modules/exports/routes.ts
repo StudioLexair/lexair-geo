@@ -29,8 +29,9 @@ export async function exportRoutes(app: FastifyInstance): Promise<void> {
     const user = requireUser(req);
     const v = visibilityFor(ctx, req, q.groups);
     const exact = user.permissions.has('locations.exact.read');
-    const params: unknown[] = [v.groupIds, v.restricted, MAX_EXPORT];
+    const params: unknown[] = [v.groupIds, v.restricted, MAX_EXPORT, v.filterGroupIds ?? null];
     let extra = q.includeInactive === 'true' ? '' : ' AND p.is_active';
+    extra += ` AND ($4::smallint[] IS NULL OR EXISTS (SELECT 1 FROM directory.person_memberships fm WHERE fm.person_id=p.id AND fm.group_id=ANY($4::smallint[])))`;
     if (q.municipalityId) {
       params.push(q.municipalityId);
       extra += ` AND l.municipality_id = $${params.length}`;

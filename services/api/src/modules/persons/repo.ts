@@ -3,7 +3,7 @@ import { likeContains, looksLikePersonCode, normalizeText } from '../../lib/text
 import { offsetOf, type Pagination } from '../../lib/pagination.js';
 import { PERSON_JOINS, PERSON_SELECT, PERSON_VISIBLE, type PersonRow } from './dto.js';
 
-export type Visibility = { groupIds: number[]; restricted: boolean };
+export type Visibility = { groupIds: number[]; restricted: boolean; filterGroupIds?: number[] | undefined };
 
 export type SearchFilters = Pagination & {
   q?: string | undefined;
@@ -44,6 +44,9 @@ export async function searchPersons(
     params.push(value);
     where.push(sql.replaceAll('?', `$${params.length}`));
   };
+  if (v.filterGroupIds) {
+    add('EXISTS (SELECT 1 FROM directory.person_memberships fm WHERE fm.person_id=p.id AND fm.group_id=ANY(?::smallint[]))', v.filterGroupIds);
+  }
   let source = '';
   let order = 'p.family_names, p.given_names, p.id';
   let scoreJoin = '';

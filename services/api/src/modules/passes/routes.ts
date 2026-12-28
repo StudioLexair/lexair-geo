@@ -40,7 +40,7 @@ const PASS_SELECT = `
 
 const PASS_VISIBLE = `
   EXISTS (SELECT 1 FROM directory.person_memberships vm
-           WHERE vm.person_id = ps.person_id AND vm.group_id = ANY($1::smallint[]))
+           WHERE vm.person_id = ps.person_id AND vm.group_id = ANY($1::smallint[]) AND vm.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
   AND (p.visibility = 'normal' OR $2::boolean)`;
 
 const CreatePass = z.object({

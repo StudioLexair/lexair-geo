@@ -30,7 +30,7 @@ async function visibleRows(db: DbClient, selected: string[], v: Visibility): Pro
       WHERE p.id = ANY($1::uuid[])
         AND (p.visibility = 'normal' OR $3::boolean)
         AND EXISTS (SELECT 1 FROM directory.person_memberships m
-                     WHERE m.person_id = p.id AND m.group_id = ANY($2::smallint[]))
+                     WHERE m.person_id = p.id AND m.group_id = ANY($2::smallint[]) AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
       ORDER BY p.id`, [selected, v.groupIds, v.restricted],
   );
   return rows;
