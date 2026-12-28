@@ -15,6 +15,7 @@ describe.skipIf(!integrationEnabled)('importación PDF textual', () => {
     const r = await preview(h.tokens.admin!);
     expect(r.statusCode).toBe(200);
     expect(r.json().total).toBe(2);
+    expect(r.json().allRows).toHaveLength(3);
     const count = async () => (await h.db.query("SELECT count(*)::int AS n FROM directory.persons WHERE code LIKE 'PDF-%'")).rows[0].n;
     expect(await count()).toBe(0);
     const send = (dryRun: boolean) => h.app.inject({ method: 'POST',

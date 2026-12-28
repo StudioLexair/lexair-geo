@@ -91,7 +91,7 @@ const { parentPort, workerData } = require('node:worker_threads');
 })();
 `;
 
-export async function pdfTableToCsv(buffer: Buffer): Promise<{ sheet: string; csv: string; sample: string[][]; total: number }> {
+export async function pdfTableToCsv(buffer: Buffer): Promise<{ sheet: string; csv: string; sample: string[][]; total: number; allRows: string[][] }> {
   if (buffer.length < 5 || buffer.length > 5 * 1024 * 1024 || buffer.subarray(0, 5).toString() !== '%PDF-') {
     throw new SpreadsheetError('El archivo debe ser PDF y ocupar hasta 5 MB');
   }
@@ -112,6 +112,7 @@ export async function pdfTableToCsv(buffer: Buffer): Promise<{ sheet: string; cs
         if (code !== 0) { clearTimeout(timer); reject(new SpreadsheetError('El análisis del PDF se interrumpió')); }
       });
     });
-    return rowsToCsv(rows, 'Tabla de PDF');
+    const converted = rowsToCsv(rows, 'Tabla de PDF');
+    return { ...converted, allRows: [converted.sample[0]!, ...rows.slice(1)] };
   } finally { active--; }
 }

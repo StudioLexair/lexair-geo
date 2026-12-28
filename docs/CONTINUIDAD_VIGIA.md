@@ -903,9 +903,9 @@ La auditoría de npm no necesariamente conoce avisos del paquete obtenido fuera
 El trabajo posterior añade un primer extractor PDF textual, una sola página,
 con límites y pruebas sintéticas. Es **experimental**, no es OCR ni admite
 cualquier PDF y la extracción puede diferir de lo que aparece visualmente;
-la interfaz solo muestra cinco filas, por lo que no constituye revisión
-integral. Requiere pruebas de integración/Windows, una revisión completa de
-los datos extraídos, pruebas con archivos variados y revisión de seguridad antes
+la interfaz permite paginar las filas extraídas, pero esto no demuestra que la
+extracción corresponda con el original. Requiere pruebas adicionales de
+integración/Windows, archivos variados y revisión de seguridad antes
  de considerarse terminado o usarse con datos reales. No hay release nueva.
 
 Siguen pendientes integrar SCRAM/secretos DPAPI al producto y migrar de forma

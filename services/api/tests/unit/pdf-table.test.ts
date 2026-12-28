@@ -9,6 +9,8 @@ describe('conversión PDF textual', () => {
   it('convierte tabla ficticia para validación sin importar datos', async () => {
     const result = await pdfTableToCsv(fixture('personas-ficticias'));
     expect(result.total).toBe(2);
+    expect(result.allRows).toHaveLength(3);
+    expect(result.allRows[2]?.[0]).toBe('PDF-002');
     expect(result.sample[1]).toEqual(['PDF-001', 'Ana', 'Ejemplo', 'Prueba ficticia', 'Nota, ejemplo']);
     expect(validateCsv(result.csv, new Map(), { south: 21, north: 24, west: -81, east: -78 }).errors).toHaveLength(0);
   });

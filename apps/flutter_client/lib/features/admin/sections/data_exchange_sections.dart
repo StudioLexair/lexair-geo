@@ -29,6 +29,9 @@ class _ImportSectionState extends State<ImportSection> {
   Json? _result;
   List<List<String>>? _xlsxSample;
   String? _xlsxSheet;
+  List<List<String>>? _pdfRows;
+  int _pdfPage = 0;
+  static const int _pdfPageSize = 20;
   Json? _xmlResult;
   String? _error;
   bool _busy = false;
@@ -42,11 +45,11 @@ class _ImportSectionState extends State<ImportSection> {
       if (!mounted) return;
       if (bytes.length > 20 * 1024 * 1024) throw const FormatException('El fichero supera 20 MB');
       final text = utf8.decode(bytes, allowMalformed: false);
-      setState(() { _csvFilename = f.name; _csv = text; _result = null; _xlsxSample = null; _xlsxSheet = null; _error = null; });
+      setState(() { _csvFilename = f.name; _csv = text; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; _error = null; });
     } on FormatException catch (e) {
-      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; _error = e.message == 'El fichero supera 20 MB' ? e.message : 'El CSV no está codificado en UTF-8.'; });
     } catch (_) {
-      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _error = 'No se pudo leer el fichero CSV.'; });
+      if (mounted) setState(() { _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; _error = 'No se pudo leer el fichero CSV.'; });
     }
   }
 
@@ -54,7 +57,7 @@ class _ImportSectionState extends State<ImportSection> {
     try {
       final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [format]);
       if (f == null || !mounted) return;
-      setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; });
+      setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; _pdfRows = null; _pdfPage = 0; });
       final bytes = await f.readAsBytes();
       if (bytes.length > (format == 'xls' || format == 'pdf' ? 5 : 10) * 1024 * 1024) throw const FormatException('El fichero supera el límite permitido');
       final result = switch (format) {
@@ -67,7 +70,14 @@ class _ImportSectionState extends State<ImportSection> {
       final sample = result['sample'];
       if (csv is! String || sample is! List || result['sheet'] is! String) throw const FormatException('Respuesta inválida');
       final rows = sample.map((r) => (r as List).map((v) => v.toString()).toList()).toList();
-      if (mounted) setState(() { _csv = csv; _csvFilename = f.name; _xlsxSample = rows; _xlsxSheet = result['sheet'] as String; });
+      List<List<String>>? pdfRows;
+      if (format == 'pdf') {
+        final allRows = result['allRows'];
+        if (allRows is! List || allRows.length < 2 || allRows.length > 5001) throw const FormatException('Respuesta PDF inválida');
+        pdfRows = allRows.map((r) => (r as List).map((v) => v.toString()).toList()).toList();
+        if (pdfRows.any((row) => row.length != pdfRows!.first.length)) throw const FormatException('Filas PDF inconsistentes');
+      }
+      if (mounted) setState(() { _csv = csv; _csvFilename = f.name; _xlsxSample = rows; _xlsxSheet = result['sheet'] as String; _pdfRows = pdfRows; _pdfPage = 0; });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.userMessage);
     } on FormatException catch (e) {
@@ -222,7 +232,7 @@ class _ImportSectionState extends State<ImportSection> {
           'consent_status. Codificación UTF-8; máximo 50 000 filas. Las ubicaciones importadas '
           'nunca quedan como «exacta verificada».'),
       const SizedBox(height: 12),
-      const Text('XLS y XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una tabla simple. PDF: una página con texto seleccionable y columnas alineadas; no admite escaneos. La extracción puede diferir del aspecto visual: compare los datos con el original. Solo se muestran hasta cinco filas.'),
+      const Text('XLS y XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una tabla simple. PDF: una página con texto seleccionable y columnas alineadas; no admite escaneos. La extracción puede diferir del aspecto visual: compare todas las páginas de la vista previa con el original.'),
       const SizedBox(height: 8),
       Wrap(spacing: 12, children: [
         OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
@@ -243,7 +253,18 @@ class _ImportSectionState extends State<ImportSection> {
           onChanged: _busy ? null : _changeGroup,
         ),
       ]),
-      if (_xlsxSample != null) ...[
+      if (_pdfRows != null) ...[
+        const SizedBox(height: 12),
+        Text('Tabla extraída del PDF: compare cada fila con el original. Página ${_pdfPage + 1} de ${((_pdfRows!.length - 2) ~/ _pdfPageSize) + 1}.'),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+          columns: [for (final cell in _pdfRows!.first) DataColumn(label: Text(cell))],
+          rows: [for (final row in _pdfRows!.skip(1 + _pdfPage * _pdfPageSize).take(_pdfPageSize)) DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],
+        )),
+        Row(children: [
+          TextButton(onPressed: _pdfPage == 0 ? null : () => setState(() => _pdfPage--), child: const Text('Página anterior')),
+          TextButton(onPressed: (_pdfPage + 1) * _pdfPageSize >= _pdfRows!.length - 1 ? null : () => setState(() => _pdfPage++), child: const Text('Página siguiente')),
+        ]),
+      ] else if (_xlsxSample != null) ...[
         const SizedBox(height: 12),
         Text('Vista previa de $_xlsxSheet: encabezados y hasta cinco filas. Revise antes de validar.'),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
