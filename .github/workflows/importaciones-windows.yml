@@ -1,0 +1,44 @@
+name: importaciones-windows
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: 'Ejecución build-windows exitosa con el instalador a probar'
+        required: true
+        type: string
+      build_sha:
+        description: 'SHA completo del código compilado en esa ejecución'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  importaciones-empaquetadas:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verificar el artefacto seleccionado
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          BUILD_SHA: ${{ inputs.build_sha }}
+        run: |
+          if ($env:BUILD_RUN -notmatch '^\d+$' -or $env:BUILD_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Identificación de build inválida' }
+          $run = gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.status -ne 'completed' -or $run.conclusion -ne 'success' -or $run.head_sha -ne $env:BUILD_SHA -or $run.name -ne 'build-windows') { throw 'El build no coincide o no pasó' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: out
+      - name: Probar formatos y arranque en Windows aislado
+        shell: pwsh
+        env:
+          CI_TEST_EXTRA_FORMATS: 'true'
+        run: ./scripts/windows/test-unrelated-service-ci.ps1

@@ -912,3 +912,11 @@ Siguen pendientes integrar SCRAM/secretos DPAPI al producto y migrar de forma
 recuperable el `trust` actual, restauración completa independiente, revisión de
 permisos/TLS y verificación de borrado integral. La fusión permanece desactivada.
 No declarar terminada ni desplegar la versión hasta resolver y validar pendientes.
+
+Pruebas posteriores: DOCX `2fff90b` build Windows `52301226051` success;
+esto prueba el build/instalador de ese commit, no la interacción DOCX. PDF y
+paginación de filas en `e46c209`: CI `52304861927` (análisis y pruebas Flutter,
+tipos, lint, unitarias y build API) e integración PostGIS `52304864792` success
+con datos ficticios. Build Windows de ese commit `52304867667` en curso al
+escribir esta nota. Estos resultados no comprueban fidelidad visual general del
+PDF ni el selector gráfico; sigue siendo experimental y no hay release.

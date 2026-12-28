@@ -86,6 +86,28 @@ try {
   if ($validateXlsx.okRows -ne 2) { throw 'Validación XLSX no produjo dos filas válidas' }
   $importXlsx = Invoke-RestMethod -Method Post -ContentType 'text/csv; charset=utf-8' -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($converted.csv)) 'http://127.0.0.1:3001/api/v1/imports/persons?group=A&dryRun=false&filename=prueba-ficticia.xlsx'
   if ($importXlsx.okRows -ne 2) { throw 'Importación XLSX ficticia falló' }
+  if ($env:CI_TEST_EXTRA_FORMATS -eq 'true') {
+    # Conversión e importación de documentos sintéticos en el API del instalador.
+    $formats = @(
+      @{ ext='docx'; type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'; endpoint='word-preview'; prefix='DOC-' },
+      @{ ext='xls'; type='application/vnd.ms-excel'; endpoint='xls-preview'; prefix='XLS-' },
+      @{ ext='pdf'; type='application/pdf'; endpoint='pdf-preview'; prefix='PDF-' }
+    )
+    foreach ($format in $formats) {
+      $file = Join-Path $env:GITHUB_WORKSPACE ("services\api\tests\fixtures\personas-ficticias." + $format.ext)
+      $uri = "http://127.0.0.1:3001/api/v1/imports/" + $format.endpoint
+      $preview = Invoke-RestMethod -Method Post -ContentType $format.type -Headers $headers -InFile $file $uri
+      if ($preview.total -ne 2 -or -not $preview.sample[1][0].StartsWith($format.prefix)) { throw "Conversión inesperada: $($format.ext)" }
+      if ($format.ext -eq 'pdf' -and @($preview.allRows).Count -ne 3) { throw 'Faltan filas para revisión de PDF' }
+      $base = 'http://127.0.0.1:3001/api/v1/imports/persons?group=A&filename=ficticio.' + $format.ext
+      $bodyCsv = [System.Text.Encoding]::UTF8.GetBytes($preview.csv)
+      $validation = Invoke-RestMethod -Method Post -ContentType 'text/csv; charset=utf-8' -Headers $headers -Body $bodyCsv ($base + '&dryRun=true')
+      if ($validation.okRows -ne 2) { throw "Validación inesperada: $($format.ext)" }
+      $import = Invoke-RestMethod -Method Post -ContentType 'text/csv; charset=utf-8' -Headers $headers -Body $bodyCsv ($base + '&dryRun=false')
+      if ($import.okRows -ne 2) { throw "Importación falló: $($format.ext)" }
+      Write-Host ("Conversión, validación e importación de dos filas ficticias: " + $format.ext)
+    }
+  }
   # Confirma el usuario real del pool, no solo que el rol exista.
   $psql = Join-Path $root 'servidor\pg\bin\psql.exe'
   $roleSql = "SELECT CASE WHEN NOT r.rolsuper AND NOT r.rolcreatedb AND NOT r.rolcreaterole AND NOT r.rolreplication AND NOT r.rolbypassrls AND pg_has_role(r.rolname, 'lexair_api', 'MEMBER') AND NOT has_schema_privilege(r.rolname, 'directory', 'CREATE') AND NOT has_table_privilege(r.rolname, 'audit.person_merge_evidence', 'SELECT') THEN 'ok' ELSE 'bad' END FROM pg_roles r WHERE r.rolname='vigia_local_api'"
