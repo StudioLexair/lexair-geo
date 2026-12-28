@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- parseo Oracle por bloques largos */
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { DbClient } from '../../db/pool.js';
+import type { Db, DbClient } from '../../db/pool.js';
 import { AppError } from '../../lib/errors.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { decryptSecret } from './crypto.js';
@@ -274,76 +274,94 @@ async function runMapping(
 /** Ejecuta todos los mappings del conector. Devuelve el resumen de la corrida. */
 export async function runConnectorSync(opts: {
   connector: ConnectorCfg;
-  db: DbClient;
+  db: Db;
   dryRun: boolean;
   key: Buffer;
   timeoutMs: number;
   req: FastifyRequest | null;
   userId: string | null;
 }): Promise<{ runId: string; status: string; counters: SyncCounters; error?: string }> {
-  const { connector, db, dryRun, key, timeoutMs, req, userId } = opts;
-  // Contra corridas simultáneas del mismo conector (bloqueo consultivo).
-  const lock = await db.query<{ ok: boolean }>(
-    `SELECT pg_try_advisory_lock(hashtext($1)) AS ok`, [`lexair.oracle.run:${connector.id}`]);
-  if (!lock.rows[0]?.ok) {
-    throw new AppError(409, 'SYNC_IN_PROGRESS', 'Ya hay una sincronización en curso para este conector');
-  }
-  const { rows: runRows } = await db.query<{ id: string }>(
-    `INSERT INTO directory.oracle_runs (connector_id, dry_run, triggered_by)
-     VALUES ($1, $2, $3) RETURNING id`, [connector.id, dryRun, userId]);
-  const runId = runRows[0]!.id;
-  const counters: SyncCounters = { persons: 0, inmates: 0, personnel: 0, passes: 0, read: 0, skipped: 0 };
-  let status = 'ok';
-  let errorText: string | null = null;
-  const connOpts: Record<string, unknown> = {
-    user: connector.username,
-    password: decryptSecret(connector.password_cipher, key),
-    connectString: connectString(connector.host, connector.port,
-      connector.service_kind, connector.service_name),
-    ...connector.connect_extra,
-    thickMode: connector.thick_mode,
-  };
+  const { connector, db: pool, dryRun, key, timeoutMs, req, userId } = opts;
+  if (!dryRun) throw new AppError(503, 'ORACLE_SYNC_DISABLED',
+    'La sincronización con escritura está desactivada hasta completar la revisión de seguridad');
+  // Los bloqueos consultivos de sesión deben adquirirse y liberarse usando
+  // la misma conexión, incluso si falla la creación de la corrida.
+  const db = await pool.connect();
+  let acquired = false;
   try {
-    await withOracle(connOpts, async (conn) => {
-      for (const m of connector.mappings) {  
-        try {
-          await runMapping(conn, db, m, counters, dryRun);
-        } catch (e) {
-          // Un mapping que falla no aborta la corrida completa.
-          if (e instanceof AppError && ['ORACLE_CLIENT_MISSING', 'ORACLE_DRIVER_MISSING',
-            'ORACLE_PROTOCOL', 'QUERY_TIMEOUT'].includes(e.code)) throw e;
-          counters.skipped += 1;
-          errorText = errorText ? `${errorText}; ${e instanceof Error ? e.message : String(e)}`
-            : (e instanceof Error ? e.message : String(e));
-          status = 'partial';
+    // Contra corridas simultáneas del mismo conector (bloqueo consultivo).
+    const lock = await db.query<{ ok: boolean }>(
+      `SELECT pg_try_advisory_lock(hashtext($1)) AS ok`, [`lexair.oracle.run:${connector.id}`]);
+    if (!lock.rows[0]?.ok) {
+      throw new AppError(409, 'SYNC_IN_PROGRESS', 'Ya hay una sincronización en curso para este conector');
+    }
+    acquired = true;
+    const { rows: runRows } = await db.query<{ id: string }>(
+      `INSERT INTO directory.oracle_runs (connector_id, dry_run, triggered_by)
+       VALUES ($1, $2, $3) RETURNING id`, [connector.id, dryRun, userId]);
+    const runId = runRows[0]!.id;
+    const counters: SyncCounters = { persons: 0, inmates: 0, personnel: 0, passes: 0, read: 0, skipped: 0 };
+    let status = 'ok';
+    let errorText: string | null = null;
+    try {
+      const connOpts: Record<string, unknown> = {
+        user: connector.username,
+        password: decryptSecret(connector.password_cipher, key),
+        connectString: connectString(connector.host, connector.port,
+          connector.service_kind, connector.service_name),
+        ...connector.connect_extra,
+        thickMode: connector.thick_mode,
+      };
+      await withOracle(connOpts, async (conn) => {
+        for (const m of connector.mappings) {
+          try {
+            await runMapping(conn, db, m, counters, dryRun);
+          } catch (e) {
+            // Un mapping que falla no aborta la corrida completa.
+            if (e instanceof AppError && ['ORACLE_CLIENT_MISSING', 'ORACLE_DRIVER_MISSING',
+              'ORACLE_PROTOCOL', 'QUERY_TIMEOUT'].includes(e.code)) throw e;
+            counters.skipped += 1;
+            errorText = errorText ? `${errorText}; ${e instanceof Error ? e.message : String(e)}`
+              : (e instanceof Error ? e.message : String(e));
+            status = 'partial';
+          }
         }
-      }
-    }, timeoutMs);
-    if (counters.skipped > 0 && status === 'ok') status = counters.skipped >= counters.read && counters.read > 0 ? 'error' : 'partial';
-    await db.query(
-      `UPDATE directory.oracle_runs SET finished_at = now(), status = $2,
-         persons_upserted = $3, inmates_upserted = $4, personnel_upserted = $5,
-         passes_upserted = $6, rows_read = $7, rows_skipped = $8, error_text = $9
-       WHERE id = $1`,
-      [runId, status, counters.persons, counters.inmates, counters.personnel,
-        counters.passes, counters.read, counters.skipped, errorText]);
-    await db.query(
-      `UPDATE directory.oracle_connectors SET last_run_at = now(), last_status = $2 WHERE id = $1`,
-      [connector.id, status]);
-    await writeAudit(db, req, { action: 'oracle.sync_run', entityType: 'oracle_connector',
-      entityId: connector.id, details: { dryRun, status, ...counters } });
-    return { runId, status, counters, error: errorText ?? undefined };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    await db.query(
-      `UPDATE directory.oracle_runs SET finished_at = now(), status = 'error', error_text = $2,
-         rows_read = $3, rows_skipped = $4 WHERE id = $1`,
-      [runId, msg.slice(0, 2000), counters.read, counters.skipped]);
-    await db.query(
-      `UPDATE directory.oracle_connectors SET last_run_at = now(), last_status = 'error' WHERE id = $1`,
-      [connector.id]);
-    throw e;
+      }, timeoutMs);
+      if (counters.skipped > 0 && status === 'ok') status = counters.skipped >= counters.read && counters.read > 0 ? 'error' : 'partial';
+      await db.query(
+        `UPDATE directory.oracle_runs SET finished_at = now(), status = $2,
+           persons_upserted = $3, inmates_upserted = $4, personnel_upserted = $5,
+           passes_upserted = $6, rows_read = $7, rows_skipped = $8, error_text = $9
+         WHERE id = $1`,
+        [runId, status, counters.persons, counters.inmates, counters.personnel,
+          counters.passes, counters.read, counters.skipped, errorText]);
+      await db.query(
+        `UPDATE directory.oracle_connectors SET last_run_at = now(), last_status = $2 WHERE id = $1`,
+        [connector.id, status]);
+      await writeAudit(db, req, { action: 'oracle.sync_run', entityType: 'oracle_connector',
+        entityId: connector.id, details: { dryRun, status, ...counters } });
+      return { runId, status, counters, error: errorText ?? undefined };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await db.query(
+        `UPDATE directory.oracle_runs SET finished_at = now(), status = 'error', error_text = $2,
+           rows_read = $3, rows_skipped = $4 WHERE id = $1`,
+        [runId, msg.slice(0, 2000), counters.read, counters.skipped]);
+      await db.query(
+        `UPDATE directory.oracle_connectors SET last_run_at = now(), last_status = 'error' WHERE id = $1`,
+        [connector.id]);
+      throw e;
+    }
   } finally {
-    await db.query(`SELECT pg_advisory_unlock(hashtext($1))`, [`lexair.oracle.run:${connector.id}`]);
+    let discardConnection = false;
+    if (acquired) {
+      try {
+        await db.query(`SELECT pg_advisory_unlock(hashtext($1))`, [`lexair.oracle.run:${connector.id}`]);
+      } catch {
+        // Si no se puede liberar, cerrar la sesión para no dejar el bloqueo en el pool.
+        discardConnection = true;
+      }
+    }
+    db.release(discardConnection);
   }
 }

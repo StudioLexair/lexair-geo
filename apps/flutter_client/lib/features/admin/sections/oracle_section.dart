@@ -7,7 +7,7 @@ import '../../../core/config/terminologia.dart';
 import '../admin_widgets.dart';
 
 /// Sección 18: conectores Oracle 11g. Configuración de conexión (host, puerto,
-/// servicio o SID), mappings tabla→objetivo y ejecución (real o simulación).
+/// servicio o SID), mappings tabla→objetivo y simulación.
 /// La contraseña se envía una sola vez y el servidor la guarda cifrada.
 class OracleSection extends StatelessWidget {
   const OracleSection({super.key, required this.repo});
@@ -72,12 +72,13 @@ class OracleSection extends StatelessWidget {
                         await _run(context, repo, '${c['id']}', dryRun: true, reload: reload);
                       },
                     ),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.sync, size: 16),
-                      label: const Text('Sincronizar ahora'),
-                      onPressed: () async {
-                        await _run(context, repo, '${c['id']}', dryRun: false, reload: reload);
-                      },
+                    const Tooltip(
+                      message: 'Sincronización con escritura desactivada durante la revisión de seguridad',
+                      child: FilledButton.icon(
+                        icon: Icon(Icons.sync, size: 16),
+                        label: Text('Sincronización desactivada'),
+                        onPressed: null,
+                      ),
                     ),
                     IconButton(
                       tooltip: 'Editar',

@@ -70,8 +70,30 @@ describe.skipIf(!integrationEnabled)('conectores Oracle', () => {
       .toContain(res.json().error);
   });
 
-  it('corrida fallida queda registrada en la bitácora con estado error', async () => {
+  it('bloquea la sincronización con escritura antes de conectar o modificar datos', async () => {
+    const before = await h.db.query('SELECT count(*)::int AS n FROM directory.oracle_runs');
     const res = await post(admin, `/api/v1/oracle/connectors/${connectorId}/run`, { dryRun: false });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe('ORACLE_SYNC_DISABLED');
+    const after = await h.db.query('SELECT count(*)::int AS n FROM directory.oracle_runs');
+    expect(after.rows[0].n).toBe(before.rows[0].n);
+  });
+
+  it('no inicia dos simulaciones simultáneas del mismo conector', async () => {
+    const holder = await h.db.connect();
+    try {
+      await holder.query('SELECT pg_advisory_lock(hashtext($1))', [`lexair.oracle.run:${connectorId}`]);
+      const res = await post(admin, `/api/v1/oracle/connectors/${connectorId}/run`, { dryRun: true });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error).toBe('SYNC_IN_PROGRESS');
+    } finally {
+      await holder.query('SELECT pg_advisory_unlock(hashtext($1))', [`lexair.oracle.run:${connectorId}`]);
+      holder.release();
+    }
+  });
+
+  it('una simulación fallida queda registrada en la bitácora con estado error', async () => {
+    const res = await post(admin, `/api/v1/oracle/connectors/${connectorId}/run`, { dryRun: true });
     expect([502, 503]).toContain(res.statusCode);
     const runs = await h.app.inject({ method: 'GET', url: `/api/v1/oracle/runs?connectorId=${connectorId}`,
       headers: auth(admin) });
@@ -81,6 +103,8 @@ describe.skipIf(!integrationEnabled)('conectores Oracle', () => {
     expect(items[0]!.errorText).toBeTruthy();
     const conn = await h.app.inject({ method: 'GET', url: '/api/v1/oracle/connectors', headers: auth(admin) });
     expect(conn.json().items[0]!.lastStatus).toBe('error');
+    const again = await post(admin, `/api/v1/oracle/connectors/${connectorId}/run`, { dryRun: true });
+    expect([502, 503]).toContain(again.statusCode);
   });
 
   it('la edición no exige la contraseña y acepta mappings nuevos', async () => {
