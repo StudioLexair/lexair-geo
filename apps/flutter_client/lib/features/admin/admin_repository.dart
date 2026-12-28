@@ -44,6 +44,7 @@ class AdminRepository {
   Future<Json> previewWord(List<int> bytes) => api.postBytes('/imports/word-preview', bytes,
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   Future<Json> previewXls(List<int> bytes) => api.postBytes('/imports/xls-preview', bytes, 'application/vnd.ms-excel');
+  Future<Json> previewPdf(List<int> bytes) => api.postBytes('/imports/pdf-preview', bytes, 'application/pdf');
   Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename}) =>
       api.postText('/imports/persons', csv, 'text/csv',
           {'group': group, 'dryRun': '$dryRun', 'filename': filename});

@@ -62,4 +62,16 @@ void main() {
     expect(result['sheet'], 'Hoja XLS');
   });
 
+  test('PDF se envía en binario solo para revisión', () async {
+    final fake = FakeApi();
+    fake.routes['POST /imports/pdf-preview'] = (request) {
+      expect(request.headers['content-type'], 'application/pdf');
+      expect(request.bodyBytes, [37, 80, 68, 70, 45]);
+      return http.Response(jsonEncode({'sheet': 'Tabla de PDF', 'csv': 'code', 'sample': [['code']]}), 200,
+          headers: {'content-type': 'application/json'});
+    };
+    final result = await AdminRepository(fake.client()).previewPdf([37, 80, 68, 70, 45]);
+    expect(result['sheet'], 'Tabla de PDF');
+  });
+
 }

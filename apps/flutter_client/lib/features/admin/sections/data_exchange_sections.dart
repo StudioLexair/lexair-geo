@@ -56,10 +56,11 @@ class _ImportSectionState extends State<ImportSection> {
       if (f == null || !mounted) return;
       setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; });
       final bytes = await f.readAsBytes();
-      if (bytes.length > (format == 'xls' ? 5 : 10) * 1024 * 1024) throw const FormatException('El fichero supera el límite permitido');
+      if (bytes.length > (format == 'xls' || format == 'pdf' ? 5 : 10) * 1024 * 1024) throw const FormatException('El fichero supera el límite permitido');
       final result = switch (format) {
         'docx' => await widget.repo.previewWord(bytes),
         'xls' => await widget.repo.previewXls(bytes),
+        'pdf' => await widget.repo.previewPdf(bytes),
         _ => await widget.repo.previewXlsx(bytes),
       };
       final csv = result['csv'];
@@ -72,7 +73,7 @@ class _ImportSectionState extends State<ImportSection> {
     } on FormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo leer o convertir el XLSX.');
+      if (mounted) setState(() => _error = 'No se pudo leer o convertir el fichero.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -149,7 +150,7 @@ class _ImportSectionState extends State<ImportSection> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('Importar reclusos en pase (Excel XML)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
-      const Text('Se admiten CSV UTF-8, XLS y XLSX de una hoja, DOCX con una tabla y el XML específico de reclusos. PDF todavía no es compatible.'),
+      const Text('Se admiten CSV UTF-8, XLS y XLSX de una hoja, DOCX con una tabla, PDF textual simple y el XML específico de reclusos.'),
       const SizedBox(height: 8),
       const Text('Libro exportado por el registro penitenciario (hojas Hoja1 y '
           'BBDD_CON_DIRECCION). Reconoce NIDENTIDAD, nombres, apellidos, fecha de ingreso, '
@@ -214,19 +215,20 @@ class _ImportSectionState extends State<ImportSection> {
           Text('Fila ${e['row']}: ${e['message'] ?? e['reason']}', style: const TextStyle(fontSize: 12)),
       ],
       const Divider(height: 40),
-      Text('Importar personas (CSV, Excel o DOCX)', style: Theme.of(context).textTheme.titleLarge),
+      Text('Importar personas (CSV, Excel, DOCX o PDF)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       const Text('Columnas obligatorias: code, given_names, family_names, data_source. Opcionales: phone, '
           'notes, cdr, defense_zone, lat, lon, address_text, municipality, precision_level, '
           'consent_status. Codificación UTF-8; máximo 50 000 filas. Las ubicaciones importadas '
           'nunca quedan como «exacta verificada».'),
       const SizedBox(height: 12),
-      const Text('XLS y XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una sola tabla simple. Ambos: hasta 5000 filas, con los encabezados indicados, sin celdas combinadas ni contenido oculto.'),
+      const Text('XLS y XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una tabla simple. PDF: una página con texto seleccionable y columnas alineadas; no admite escaneos. La extracción puede diferir del aspecto visual: compare los datos con el original. Solo se muestran hasta cinco filas.'),
       const SizedBox(height: 8),
       Wrap(spacing: 12, children: [
         OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
         OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : () => _pickOffice('xlsx'), icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
         OutlinedButton.icon(key: const Key('pick-xls'), onPressed: _busy ? null : () => _pickOffice('xls'), icon: const Icon(Icons.table_view), label: const Text('Elegir XLS')),
+        OutlinedButton.icon(key: const Key('pick-pdf'), onPressed: _busy ? null : () => _pickOffice('pdf'), icon: const Icon(Icons.picture_as_pdf), label: const Text('Elegir PDF')),
         OutlinedButton.icon(key: const Key('pick-docx'), onPressed: _busy ? null : () => _pickOffice('docx'), icon: const Icon(Icons.description), label: const Text('Elegir DOCX')),
       ]),
       const SizedBox(height: 8),

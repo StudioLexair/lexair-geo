@@ -1,0 +1,3 @@
+
+# Documentos de prueba se comparan como binarios
+services/api/tests/fixtures/*.pdf binary

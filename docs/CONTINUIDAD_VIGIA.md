@@ -886,3 +886,29 @@ Por tanto el producto continúa utilizando `trust`. Antes de integrarlo hay que
 resolver la creación y eliminación segura de la clave temporal, interrupciones,
 concurrencia, migración sin pérdida y restauración en otro entorno; aún no se
 ha completado Word, PDF ni XLS y no se ha publicado una nueva versión.
+
+### Actualización: Word, XLS binario y primer experimento PDF (sin publicar)
+
+Rama `feat/personas-grupos-089`: Word DOCX en `7436d06` pasó CI
+`52301855552` e integración `52301859650`; se limita a una tabla simple.
+XLS binario `4bc0e93` usa SheetJS 0.20.3 obtenido de su CDN oficial,
+conversión en worker limitado y validación CSV. CI `52302505005` e integración
+`52302508245` pasaron con datos ficticios. A la fecha de esta nota la
+compilación Windows `52302511580` y la de Word `52301226051` seguían en
+curso: consultar resultados, no anunciar pruebas Windows hasta comprobarlos.
+Estas pruebas no cubren todos los archivos XLS, amenazas ni equipos reales.
+La auditoría de npm no necesariamente conoce avisos del paquete obtenido fuera
+ del registro npm: vigilar su seguridad por separado.
+
+El trabajo posterior añade un primer extractor PDF textual, una sola página,
+con límites y pruebas sintéticas. Es **experimental**, no es OCR ni admite
+cualquier PDF y la extracción puede diferir de lo que aparece visualmente;
+la interfaz solo muestra cinco filas, por lo que no constituye revisión
+integral. Requiere pruebas de integración/Windows, una revisión completa de
+los datos extraídos, pruebas con archivos variados y revisión de seguridad antes
+ de considerarse terminado o usarse con datos reales. No hay release nueva.
+
+Siguen pendientes integrar SCRAM/secretos DPAPI al producto y migrar de forma
+recuperable el `trust` actual, restauración completa independiente, revisión de
+permisos/TLS y verificación de borrado integral. La fusión permanece desactivada.
+No declarar terminada ni desplegar la versión hasta resolver y validar pendientes.
