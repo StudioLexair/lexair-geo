@@ -42,6 +42,12 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
       const filtered = await get(`/api/v1/persons?groups=${code}`);
       expect(filtered.statusCode).toBe(200);
       expect(filtered.json().items.map((p: { id: string }) => p.id)).toEqual([bId]);
+      const dashboard = await get('/api/v1/admin/dashboard');
+      expect(dashboard.statusCode).toBe(200);
+      expect(dashboard.json().persons_total).toBe(1);
+      expect(dashboard.json().by_group[code]).toBe(1);
+      expect(dashboard.json().by_group.A).toBeUndefined();
+      expect(dashboard.json().locations_total).toBe(1);
       const groups = await get('/api/v1/groups');
       expect(groups.statusCode).toBe(200);
       const named = groups.json().items.find((g: { code: string }) => g.code === code);

@@ -25,7 +25,7 @@ class DashboardSection extends StatelessWidget {
         child: Card(
           child: ListTile(
             leading: Icon(icon),
-            title: Text('${v ?? 0}', style: Theme.of(context).textTheme.headlineSmall),
+            title: Text('${v ?? '—'}', style: Theme.of(context).textTheme.headlineSmall),
             subtitle: Text(label),
           ),
         ),
@@ -34,15 +34,15 @@ class DashboardSection extends StatelessWidget {
       final byPrecision = (d['by_precision'] as Map<String, dynamic>?) ?? const {};
       return ListView(padding: const EdgeInsets.all(16), children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
-          card('Personas activas', d['persons_active'], Icons.people_outline),
-          card('Personas totales', d['persons_total'], Icons.groups_outlined),
+          card('Personas visibles activas', d['persons_active'], Icons.people_outline),
+          card('Personas visibles totales', d['persons_total'], Icons.groups_outlined),
           for (final e in byGroup.entries) card('Miembros · ${context.watch<AuthController>().user?.groupDisplay(e.key) ?? e.key}', e.value, Icons.label_outline),
-          card('Ubicaciones', d['locations_total'], Icons.place_outlined),
+          card('Ubicaciones visibles', d['locations_total'], Icons.place_outlined),
           card('Usuarios activos', d['users_active'], Icons.badge_outlined),
           card('Municipios', d['municipalities'], Icons.map_outlined),
           card('Direcciones/tramos', d['addresses'], Icons.signpost_outlined),
           card('Puntos de interés', d['pois'], Icons.place),
-          card('Importaciones (7 días)', d['imports_7d'], Icons.upload_file),
+          card('Mis importaciones (7 días)', d['imports_7d'], Icons.upload_file),
         ]),
         if ((d['persons_synthetic'] as num? ?? 0) > 0)
           Padding(

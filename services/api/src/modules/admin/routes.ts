@@ -62,29 +62,45 @@ const SETTING_VALIDATORS: Record<string, z.ZodType> = {
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
 
-  app.get('/admin/dashboard', { preHandler: guard('system.status') }, async () => {
-    const { rows } = await ctx.db.query(`SELECT
-      (SELECT count(*)::int FROM directory.persons) AS persons_total,
-      (SELECT count(*)::int FROM directory.persons WHERE is_active) AS persons_active,
-      (SELECT count(*)::int FROM directory.persons WHERE is_synthetic) AS persons_synthetic,
-      (SELECT json_object_agg(g.code, (SELECT count(*) FROM directory.person_memberships m WHERE m.group_id = g.id))
-         FROM directory.person_groups g) AS by_group,
-      (SELECT count(*)::int FROM geo.person_locations) AS locations_total,
-      (SELECT coalesce(json_object_agg(precision_level, n), '{}') FROM
-         (SELECT precision_level, count(*) n FROM geo.person_locations GROUP BY 1) t) AS by_precision,
-      (SELECT coalesce(json_object_agg(validation_status, n), '{}') FROM
-         (SELECT validation_status, count(*) n FROM geo.person_locations GROUP BY 1) t) AS by_validation,
-      (SELECT count(*)::int FROM identity.users WHERE is_active) AS users_active,
+  app.get('/admin/dashboard', { preHandler: guard('system.status') }, async (req) => {
+    const user = requireUser(req);
+    const groupIds = ctx.groups.filter((g) => user.permissions.has(g.readPermission)).map((g) => g.id);
+    const groupCodes = ctx.groups.filter((g) => groupIds.includes(g.id)).map((g) => g.code);
+    const { rows } = await ctx.db.query(`WITH visible_persons AS (
+      SELECT p.* FROM directory.persons p
+       WHERE $2::boolean AND (p.visibility='normal' OR $3::boolean)
+         AND EXISTS (SELECT 1 FROM directory.person_memberships m
+           WHERE m.person_id=p.id AND m.group_id=ANY($1::smallint[])
+             AND m.group_id IN (SELECT id FROM directory.person_groups WHERE code IN ('A','B')))
+    ) SELECT
+      CASE WHEN $2 THEN (SELECT count(*)::int FROM visible_persons) END AS persons_total,
+      CASE WHEN $2 THEN (SELECT count(*)::int FROM visible_persons WHERE is_active) END AS persons_active,
+      CASE WHEN $2 THEN (SELECT count(*)::int FROM visible_persons WHERE is_synthetic) END AS persons_synthetic,
+      (SELECT coalesce(json_object_agg(g.code, (SELECT count(*) FROM directory.person_memberships m
+               JOIN visible_persons p ON p.id=m.person_id WHERE m.group_id=g.id)), '{}')
+         FROM directory.person_groups g WHERE $2 AND g.id=ANY($1::smallint[])) AS by_group,
+      CASE WHEN $4 THEN (SELECT count(*)::int FROM geo.person_locations l JOIN visible_persons p ON p.id=l.person_id) END AS locations_total,
+      CASE WHEN $4 THEN (SELECT coalesce(json_object_agg(precision_level, n), '{}') FROM
+         (SELECT l.precision_level, count(*) n FROM geo.person_locations l JOIN visible_persons p ON p.id=l.person_id GROUP BY 1) t) ELSE '{}'::json END AS by_precision,
+      CASE WHEN $4 THEN (SELECT coalesce(json_object_agg(validation_status, n), '{}') FROM
+         (SELECT l.validation_status, count(*) n FROM geo.person_locations l JOIN visible_persons p ON p.id=l.person_id GROUP BY 1) t) ELSE '{}'::json END AS by_validation,
+      CASE WHEN $8 THEN (SELECT count(*)::int FROM identity.users WHERE is_active) END AS users_active,
       (SELECT count(*)::int FROM geo.addresses) AS addresses,
       (SELECT count(*)::int FROM geo.municipalities) AS municipalities,
       (SELECT count(*)::int FROM geo.points_of_interest) AS pois,
-      (SELECT count(*)::int FROM directory.import_jobs WHERE created_at > now() - interval '7 days') AS imports_7d,
-      (SELECT count(*)::int FROM geo.zones WHERE is_active) AS zones_active,
-      (SELECT count(*)::int FROM directory.inmates WHERE is_active) AS inmates_active,
-      (SELECT count(*)::int FROM directory.passes WHERE returned_at IS NULL AND cancelled_at IS NULL
-         AND now() >= starts_at AND now() <= ends_at) AS passes_active,
-      (SELECT count(*)::int FROM directory.personnel WHERE is_active) AS personnel_active,
-      (SELECT count(*)::int FROM directory.oracle_connectors WHERE enabled) AS oracle_connectors`);
+      CASE WHEN $7 THEN (SELECT count(*)::int FROM directory.import_jobs
+        WHERE created_at > now() - interval '7 days' AND created_by=$5::uuid AND target_group=ANY($6::text[])) END AS imports_7d,
+      CASE WHEN $9 THEN (SELECT count(*)::int FROM geo.zones WHERE is_active) END AS zones_active,
+      CASE WHEN $10 THEN (SELECT count(*)::int FROM directory.inmates i JOIN visible_persons p ON p.id=i.person_id WHERE i.is_active) END AS inmates_active,
+      CASE WHEN $10 THEN (SELECT count(*)::int FROM directory.passes ps JOIN visible_persons p ON p.id=ps.person_id
+        WHERE ps.returned_at IS NULL AND ps.cancelled_at IS NULL AND now() >= ps.starts_at AND now() <= ps.ends_at) END AS passes_active,
+      CASE WHEN $11 THEN (SELECT count(*)::int FROM directory.personnel WHERE is_active) END AS personnel_active,
+      CASE WHEN $12 THEN (SELECT count(*)::int FROM directory.oracle_connectors WHERE enabled) END AS oracle_connectors`,
+    [groupIds, user.permissions.has('persons.read'), user.rank >= 80,
+      user.permissions.has('persons.read') && user.permissions.has('locations.exact.read'), user.id, groupCodes,
+      user.permissions.has('imports.run'), user.permissions.has('users.manage'), user.permissions.has('zones.read'),
+      user.permissions.has('persons.read') && user.permissions.has('passes.read'), user.permissions.has('personnel.read'),
+      user.permissions.has('oracle.sync')]);
     return rows[0];
   });
 
