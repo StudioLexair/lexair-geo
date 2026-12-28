@@ -24,7 +24,8 @@ class ZonePanelOverlay extends StatelessWidget {
     if (z == null) return const SizedBox.shrink();
     final user = context.watch<AuthController>().user;
     final canWrite = user?.can('zones.write') ?? false;
-    final canAssign = user?.can('zones.assign') ?? false;
+    final canAssign = (user?.can('zones.assign') ?? false) && (user?.can('persons.read') ?? false);
+    final canRecompute = canAssign && (user?.can('locations.exact.read') ?? false);
     final color = zoneColor(z);
     return Positioned(
       top: 12,
@@ -68,7 +69,7 @@ class ZonePanelOverlay extends StatelessWidget {
               _row('${T.pasePlural} activos en el área', '${z.passesInside ?? '—'}'),
               _row('Personal asignado', '${z.personnelCount ?? '—'}'),
               const Divider(height: 20),
-              _sectionTitle(context, '${T.sujetoPlural} en esta zona (${ws.zonePersons.length})'),
+              _sectionTitle(context, '${T.sujetoPlural} en esta zona${ws.zonePersonsState == ZoneDetailState.available ? ' (${ws.zonePersons.length})' : ''}'),
               for (final p in ws.zonePersons)
                 ListTile(
                   dense: true,
@@ -90,9 +91,7 @@ class ZonePanelOverlay extends StatelessWidget {
                   ].join(' · '), style: const TextStyle(fontSize: 12)),
                   onTap: () => ws.selectById(p.id),
                 ),
-              if (ws.zonePersons.isEmpty)
-                const Text('Ningún preso dentro de esta zona.',
-                    style: TextStyle(fontSize: 13, color: LexairColors.muted)),
+              if (ws.zonePersons.isEmpty) _emptyDetail(ws.zonePersonsState, 'No hay personas visibles en esta zona.'),
               if (canAssign) ...[
                 const SizedBox(height: 8),
                 Row(children: [
@@ -104,8 +103,8 @@ class ZonePanelOverlay extends StatelessWidget {
                       if (context.mounted) await ws.reloadZone(z.id);
                     },
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
+                  if (canRecompute) const SizedBox(width: 8),
+                  if (canRecompute) OutlinedButton.icon(
                     icon: const Icon(Icons.format_line_spacing, size: 16),
                     label: const Text('Recalcular'),
                     onPressed: () async {
@@ -140,9 +139,7 @@ class ZonePanelOverlay extends StatelessWidget {
                     if (pe.insideZone && !pe.assigned) 'vive dentro',
                   ].join(' · '), style: const TextStyle(fontSize: 12)),
                 ),
-              if (ws.zonePersonnel.isEmpty)
-                const Text('Sin personal asignado ni residente en el área.',
-                    style: TextStyle(fontSize: 13, color: LexairColors.muted)),
+              if (ws.zonePersonnel.isEmpty) _emptyDetail(ws.zonePersonnelState, 'Sin personal asignado ni residente en el área.'),
               const Divider(height: 20),
               _sectionTitle(context, '${T.pasePlural} que se cumplen aquí'),
               for (final p in ws.zonePasses)
@@ -159,9 +156,7 @@ class ZonePanelOverlay extends StatelessWidget {
                   ].join(' · '), style: const TextStyle(fontSize: 12)),
                   onTap: () => ws.selectById(p.personId),
                 ),
-              if (ws.zonePasses.isEmpty)
-                Text('Sin ${T.pasePlural.toLowerCase()} en esta zona.',
-                    style: const TextStyle(fontSize: 13, color: LexairColors.muted)),
+              if (ws.zonePasses.isEmpty) _emptyDetail(ws.zonePassesState, 'Sin ${T.pasePlural.toLowerCase()} visibles en esta zona.'),
               const Divider(height: 20),
               if (canWrite)
                 Row(children: [
@@ -209,6 +204,16 @@ class ZonePanelOverlay extends StatelessWidget {
     'cancelled' => 'cancelado',
     _ => state,
   };
+
+  Widget _emptyDetail(ZoneDetailState state, String empty) => Text(
+    switch (state) {
+      ZoneDetailState.available => empty,
+      ZoneDetailState.forbidden => 'No dispone de permiso para consultar estos datos.',
+      ZoneDetailState.error => 'No se pudieron cargar estos datos.',
+      ZoneDetailState.loading => 'Cargando…',
+    },
+    style: const TextStyle(fontSize: 13, color: LexairColors.muted),
+  );
 
   static Widget _sectionTitle(BuildContext context, String t) => Padding(
     padding: const EdgeInsets.only(bottom: 4),

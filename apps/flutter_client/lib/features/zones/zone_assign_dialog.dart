@@ -218,6 +218,9 @@ class _ZoneAssignDialogState extends State<_ZoneAssignDialog> {
   Widget _afterCreate(Zone zone) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
     Text('Zona creada (${zone.areaKm2 != null ? '${zone.areaKm2!.toStringAsFixed(1)} km²' : '—'})'),
     const SizedBox(height: 10),
+    if ((context.read<AuthController>().user?.can('zones.assign') ?? false) &&
+        (context.read<AuthController>().user?.can('persons.read') ?? false) &&
+        (context.read<AuthController>().user?.can('locations.exact.read') ?? false))
     Row(children: [
       Expanded(child: OutlinedButton.icon(
         icon: const Icon(Icons.format_line_spacing, size: 18),

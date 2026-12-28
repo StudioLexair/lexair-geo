@@ -20,6 +20,8 @@ import 'map_drawing.dart';
 
 enum ToolTab { persons, addresses, zones, verification, quality }
 
+enum ZoneDetailState { loading, available, forbidden, error }
+
 /// Estado del espacio de trabajo GIS: estilo de mapa, capas (personas, zonas
 /// dibujadas, pases activos, personal), persona/zona seleccionada,
 /// proximidad, marcador provisional y herramienta de dibujo activa.
@@ -79,6 +81,10 @@ class WorkspaceController extends ChangeNotifier {
   List<ZonePersonnelItem> zonePersonnel = const [];
   List<Pass> zonePasses = const [];
   bool loadingZoneDetail = false;
+  ZoneDetailState zonePersonsState = ZoneDetailState.loading;
+  ZoneDetailState zonePersonnelState = ZoneDetailState.loading;
+  ZoneDetailState zonePassesState = ZoneDetailState.loading;
+  int _zoneDetailGeneration = 0;
 
   ToolTab tab = ToolTab.persons;
 
@@ -707,11 +713,7 @@ class WorkspaceController extends ChangeNotifier {
     try {
       final found = await zonesRepo.containing(p);
       if (found.isEmpty) {
-        selectedZone = null;
-        zonePersons = const [];
-        zonePersonnel = const [];
-        zonePasses = const [];
-        notifyListeners();
+        clearZoneSelection();
         return;
       }
       await selectZone(found.first, center: false);
@@ -722,34 +724,64 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   Future<void> selectZone(Zone z, {bool center = true}) async {
+    final generation = ++_zoneDetailGeneration;
     selectedZone = z;
     zonePersons = const [];
     zonePersonnel = const [];
     zonePasses = const [];
+    zonePersonsState = ZoneDetailState.loading;
+    zonePersonnelState = ZoneDetailState.loading;
+    zonePassesState = ZoneDetailState.loading;
     loadingZoneDetail = true;
     notifyListeners();
     if (center) {
       final c = z.isCircle ? z.center : _centroid(z.vertices);
       if (c != null) centerOn(c, 14);
     }
-    try {
-      final personsPage = await zonesRepo.persons(z.id);
-      zonePersons = ((personsPage['items'] as List<dynamic>?) ?? const [])
-          .cast<Map<String, dynamic>>().map(ZonePerson.fromJson).toList();
-      final personnelPage = await zonesRepo.personnel(z.id);
-      zonePersonnel = ((personnelPage['items'] as List<dynamic>?) ?? const [])
-          .cast<Map<String, dynamic>>().map(ZonePersonnelItem.fromJson).toList();
-      final passesPage = await zonesRepo.passes(z.id);
-      zonePasses = ((passesPage['items'] as List<dynamic>?) ?? const [])
-          .cast<Map<String, dynamic>>().map(Pass.fromJson).toList();
-    } on ApiException catch (e) {
-      if (!e.isForbidden) mapError = e.message;
+    var personsResult = <ZonePerson>[];
+    var personnelResult = <ZonePersonnelItem>[];
+    var passesResult = <Pass>[];
+    Future<ZoneDetailState> load(Future<void> Function() action) async {
+      try {
+        await action();
+        return ZoneDetailState.available;
+      } on ApiException catch (e) {
+        return e.isForbidden ? ZoneDetailState.forbidden : ZoneDetailState.error;
+      } catch (_) {
+        return ZoneDetailState.error;
+      }
     }
+    final states = await Future.wait([
+      load(() async {
+        final page = await zonesRepo.persons(z.id);
+        personsResult = ((page['items'] as List<dynamic>?) ?? const [])
+            .cast<Map<String, dynamic>>().map(ZonePerson.fromJson).toList();
+      }),
+      load(() async {
+        final page = await zonesRepo.personnel(z.id);
+        personnelResult = ((page['items'] as List<dynamic>?) ?? const [])
+            .cast<Map<String, dynamic>>().map(ZonePersonnelItem.fromJson).toList();
+      }),
+      load(() async {
+        final page = await zonesRepo.passes(z.id);
+        passesResult = ((page['items'] as List<dynamic>?) ?? const [])
+            .cast<Map<String, dynamic>>().map(Pass.fromJson).toList();
+      }),
+    ]);
+    if (generation != _zoneDetailGeneration) return;
+    zonePersons = personsResult;
+    zonePersonnel = personnelResult;
+    zonePasses = passesResult;
+    zonePersonsState = states[0];
+    zonePersonnelState = states[1];
+    zonePassesState = states[2];
     loadingZoneDetail = false;
     notifyListeners();
   }
 
   void clearZoneSelection() {
+    _zoneDetailGeneration++;
+    loadingZoneDetail = false;
     selectedZone = null;
     zonePersons = const [];
     zonePersonnel = const [];
@@ -777,6 +809,7 @@ class WorkspaceController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _zoneDetailGeneration++;
     _debounce?.cancel();
     _pinReverseTimer?.cancel();
     pinFocusNode.dispose();
