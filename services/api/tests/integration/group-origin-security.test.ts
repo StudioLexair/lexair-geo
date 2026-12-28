@@ -32,6 +32,9 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
     const pass = await h.app.inject({ method: 'POST', url: '/api/v1/passes', headers,
       payload: { personId: aId, startsAt: '2020-01-01T00:00:00Z', endsAt: '2090-01-02T00:00:00Z' } });
     expect(pass.statusCode).toBe(201);
+    const inmateB = await h.app.inject({ method: 'POST', url: `/api/v1/persons/${bId}/inmate`, headers,
+      payload: { facility: 'Prueba' } });
+    expect(inmateB.statusCode).toBe(201);
     const passB = await h.app.inject({ method: 'POST', url: '/api/v1/passes', headers,
       payload: { personId: bId, startsAt: '2020-01-01T00:00:00Z', endsAt: '2090-01-02T00:00:00Z' } });
     expect(passB.statusCode).toBe(201);
