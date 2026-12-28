@@ -993,3 +993,59 @@ mapas y agregados, permisos de escritura y escenarios de cambios concurrentes
 siguen sin auditoría integral. También quedan SCRAM/DPAPI integrados y su
 migración recuperable, restauración integral, TLS y borrado verificado. No
 activar fusión ni presentar la candidata como terminada.
+
+### Permisos de zonas y pases; escrituras concurrentes · avance posterior
+
+Rama `feat/personas-grupos-089`, código hasta `8e6faae`. Sin publicación ni
+instalación sobre datos reales. Para ese commit, CI
+[52321390127](https://github.com/StudioLexair/lexair-geo/actions/runs/52321390127)
+y PostGIS
+[52321393352](https://github.com/StudioLexair/lexair-geo/actions/runs/52321393352)
+terminaron success con datos ficticios. El build/ensayo Windows
+[52321396396](https://github.com/StudioLexair/lexair-geo/actions/runs/52321396396)
+estaba en curso al escribir esta nota. Windows `52317923444` en `c18d525` y
+`52316907480` en `a5d5ca7` terminaron success; no prueban el commit más nuevo.
+
+- `17cb28c`/`c18d525` filtran recuentos de zonas por origen y visibilidad y
+  devuelven `null` cuando faltan permisos; el detalle geométrico requiere acceso
+  exacto. Se filtran también los pases por zona y, sin `passes.read`, se
+  ocultan datos de internos. Este cambio restringe funcionalidad en roles que
+  antes recibían información que no debían. PostGIS `52317646016` pasó; la
+  primera ejecución `52317297945` falló por un fixture sin interno, corregido.
+- `987e282`/`47ddce8` recalculan asignaciones geométricas solo para fichas
+  visibles; bloquean zona, fichas y membresías, vuelven a comprobar permisos
+  y rechazan el lote completo si supera `zones.max_results`. La prueba cubre
+  que una ficha no visible conserva su asignación y el límite no causa cambios
+  parciales; no demuestra todas las carreras. El panel indica explícitamente
+  que los resultados son de fichas visibles, no necesariamente totales.
+- `32a01f3` revalida bajo bloqueo escrituras de fichas, fotos y ubicaciones y
+  bloquea fichas/membresías antes de filtrar verificación de ubicaciones en
+  lote. `8e6faae` añade un ensayo de carreras de recálculo y cambio de origen.
+  Los ensayos de fichas y ubicaciones comprobaron rechazo al perder el origen
+  mientras esperaba el bloqueo. No incluyen todos los clientes, todas las
+  rutas, cambios de permisos en caché ni procesos que escriban directamente.
+- `c20dd8e` distingue en el cliente zonas vacías, prohibidas y con error;
+  carga sus secciones independientemente y descarta respuestas tardías.
+  CI `52319571207` y PostGIS `52319574952` pasaron. Los permisos se aplican
+  también en el servidor; la interfaz no reemplaza la autorización.
+- `f4c1645` oculta coordenadas, direcciones, teléfono y texto libre en rutas de
+  pases sin `locations.exact.read`, rechaza filtrar por zona sin ese permiso y
+  limita recuentos por tipo a pases visibles. CI `52320151519` y PostGIS
+  `52320154925` pasaron. La información libre puede aparecer en otros campos o
+  rutas: queda pendiente una revisión integral.
+- `88f1648` **desactiva temporalmente la sincronización Oracle con escritura**
+  tanto en el motor como en el cliente, porque el upsert todavía no verifica
+  integralmente permisos, colisiones y atomicidad. Probar conexión y simular
+  siguen disponibles, pero la simulación escribe metadatos de ejecución. El
+  bloqueo consultivo usa ahora una sola conexión del pool y la descarta si no
+  puede liberarlo. PostGIS `52320673384` pasó con driver/servidor Oracle no
+  disponible; no se ha probado contra Oracle real. CI `52320670539` detectó
+  un `const` inválido en Flutter, corregido en `ad0830a`: CI `52321005408` y
+  PostGIS `52321009247` pasaron. No reactivar escritura Oracle sin diseñar y
+  probar autorización por ficha, concurrencia, atomicidad y recuperación.
+
+No confundir estos resultados con una auditoría de seguridad ni con un producto
+terminado: siguen pendientes revisión de todas las rutas y de carreras,
+SCRAM/DPAPI integrados con migración recuperable, restauración integral entre
+equipos y claves, TLS, eliminación y ensayos con interrupciones. PDF sigue
+experimental y la fusión está desactivada. No publicar ni utilizar datos reales.
