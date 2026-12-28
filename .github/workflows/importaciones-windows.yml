@@ -1,5 +1,8 @@
 name: importaciones-windows
 on:
+  push:
+    branches: ['feat/personas-grupos-089']
+    paths: ['.github/workflows/importaciones-windows.yml']
   workflow_dispatch:
     inputs:
       build_run:
@@ -15,6 +18,7 @@ permissions:
   actions: read
 jobs:
   importaciones-empaquetadas:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: windows-2025
     timeout-minutes: 40
     steps:
