@@ -84,9 +84,11 @@ class _ImportSectionState extends State<ImportSection> {
         }
         rows.add(values);
       }
-      if (mounted) setState(() {
-        _csv = csv; _csvFilename = f.name; _reviewRows = rows; _reviewSheet = sheet; _reviewIsPdf = format == 'pdf';
-      });
+      if (mounted) {
+        setState(() {
+          _csv = csv; _csvFilename = f.name; _reviewRows = rows; _reviewSheet = sheet; _reviewIsPdf = format == 'pdf';
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.userMessage);
     } on FormatException catch (e) {
