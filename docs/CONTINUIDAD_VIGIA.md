@@ -920,3 +920,20 @@ tipos, lint, unitarias y build API) e integración PostGIS `52304864792` success
 con datos ficticios. Build Windows de ese commit `52304867667` en curso al
 escribir esta nota. Estos resultados no comprueban fidelidad visual general del
 PDF ni el selector gráfico; sigue siendo experimental y no hay release.
+
+### Ensayo de formatos en instalador Windows
+
+El build Windows `52304867667` para `e46c209` terminó success. El ensayo
+manual `52307457362` instaló ese artefacto en un runner Windows efímero e hizo
+contra el API empaquetado la conversión, validación e importación de dos filas
+ficticias por formato XLSX, DOCX, XLS y PDF. No automatizó los selectores ni la
+vista gráfica paginada, no usó documentos reales y no demuestra extracción
+correcta para otros archivos. El PDF continúa experimental: una sola página,
+texto seleccionable, cabeceras conocidas y columnas alineadas; no hace OCR.
+La prueba de identidad `52305577211` también pasó, pero usa el artefacto
+anterior indicado en su workflow. No confundirla con el nuevo instalador.
+
+Resultados disponibles en Actions: CI `52304861927`, integración
+`52304864792`, build `52304867667` y ensayo `52307457362`. No se ha publicado
+nueva versión; siguen pendientes los cambios y pruebas de seguridad y
+restauración descritos arriba. No usar esta candidata con datos reales.
