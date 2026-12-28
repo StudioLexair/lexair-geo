@@ -34,17 +34,17 @@ class _ImportPreviewTableState extends State<ImportPreviewTable> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Vista previa de ${widget.label}: filas $first–$last de $dataCount. Página ${_page + 1} de $totalPages.'),
       if (widget.isPdf) const Text('Compare cada fila con el PDF original: la extracción puede diferir de lo visible.'),
-      SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-        columns: [for (final cell in widget.rows.first) DataColumn(label: Text(cell))],
-        rows: [for (final row in widget.rows.skip(first).take(_pageSize))
-          DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],
-      )),
       Row(children: [
         TextButton(key: const Key('import-preview-previous'),
           onPressed: _page == 0 ? null : () => setState(() => _page--), child: const Text('Página anterior')),
         TextButton(key: const Key('import-preview-next'),
           onPressed: last >= dataCount ? null : () => setState(() => _page++), child: const Text('Página siguiente')),
       ]),
+      SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+        columns: [for (final cell in widget.rows.first) DataColumn(label: Text(cell))],
+        rows: [for (final row in widget.rows.skip(first).take(_pageSize))
+          DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],
+      )),
     ]);
   }
 }
