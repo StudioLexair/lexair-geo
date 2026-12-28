@@ -4,6 +4,7 @@ import { withTransaction } from '../../db/pool.js';
 import { notFound } from '../../lib/errors.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
+import { lockVisiblePerson } from '../passes/write-access.js';
 import { buildPage } from '../../lib/pagination.js';
 import { PERSON_JOINS, PERSON_VISIBLE, toPersonDto } from '../persons/dto.js';
 import { COUNT_CAP, findPersonById, searchVerificationQueue } from '../persons/repo.js';
@@ -24,6 +25,7 @@ export async function locationRoutes(app: FastifyInstance): Promise<void> {
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     const allowed = await ctx.settings.allowedBBox();
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, user, id);
       await upsertLocation(c, id, body, user.id, allowed);
       await writeAudit(c, req, {
         action: 'location.set', entityType: 'person', entityId: id,
@@ -43,6 +45,7 @@ export async function locationRoutes(app: FastifyInstance): Promise<void> {
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, user, id);
       const ok = await verifyLocation(c, id, user.id, body.status, body.precisionLevel, body.reason);
       if (!ok) throw notFound('La persona no tiene ubicación registrada');
       await writeAudit(c, req, {
@@ -70,6 +73,11 @@ export async function locationRoutes(app: FastifyInstance): Promise<void> {
     const v = visibilityFor(ctx, req);
     const uniqueIds = [...new Set(body.ids)];
     const result = await withTransaction(ctx.db, async (c) => {
+      // Bloquear las fichas y sus grupos en orden antes de volver a filtrar.
+      await c.query("SELECT set_config('lock_timeout', '5s', true)");
+      await c.query('SELECT id FROM directory.persons WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [uniqueIds]);
+      await c.query(`SELECT person_id FROM directory.person_memberships
+        WHERE person_id=ANY($1::uuid[]) ORDER BY person_id, group_id FOR UPDATE`, [uniqueIds]);
       const { rows } = await c.query<{ id: string }>(
         `SELECT p.id ${PERSON_JOINS} WHERE p.id = ANY($3::uuid[]) AND ${PERSON_VISIBLE}`,
         [v.groupIds, v.restricted, uniqueIds],
@@ -94,6 +102,7 @@ export async function locationRoutes(app: FastifyInstance): Promise<void> {
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, requireUser(req), id);
       await c.query('DELETE FROM geo.person_locations WHERE person_id = $1', [id]);
       await writeAudit(c, req, { action: 'location.delete', entityType: 'person', entityId: id });
     });

@@ -130,6 +130,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
       if (k === 'consentStatus' && val === 'granted') sets.push('consent_recorded_at = now()');
     }
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, requireUser(req), id);
       await c.query(`UPDATE directory.persons SET ${sets.join(', ')} WHERE id = $1`, params);
       await writeAudit(c, req, {
         action: 'person.update', entityType: 'person', entityId: id, details: { fields: Object.keys(body) },
@@ -145,6 +146,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
       const v = visibilityFor(ctx, req);
       if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
       await withTransaction(ctx.db, async (c) => {
+        await lockVisiblePerson(c, ctx, user, id);
         await c.query(
           `UPDATE directory.persons SET is_active = $2,
              deactivated_at = CASE WHEN $2 THEN NULL ELSE now() END,
@@ -189,6 +191,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
     }
     const sha = createHash('sha256').update(bytes).digest('hex');
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, requireUser(req), id);
       await c.query(
         `INSERT INTO directory.person_photos (person_id, mime, bytes, sha256, updated_by)
          VALUES ($1, $2, $3, $4, $5)
@@ -208,6 +211,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada');
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, requireUser(req), id);
       await c.query('DELETE FROM directory.person_photos WHERE person_id = $1', [id]);
       await writeAudit(c, req, { action: 'person.photo.delete', entityType: 'person', entityId: id });
     });
