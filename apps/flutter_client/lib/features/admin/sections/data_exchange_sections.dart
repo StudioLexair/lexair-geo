@@ -50,14 +50,14 @@ class _ImportSectionState extends State<ImportSection> {
     }
   }
 
-  Future<void> _pickXlsx() async {
+  Future<void> _pickOffice({required bool word}) async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['xlsx']);
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: word ? const ['docx'] : const ['xlsx']);
       if (f == null || !mounted) return;
       setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; });
       final bytes = await f.readAsBytes();
-      if (bytes.length > 10 * 1024 * 1024) throw const FormatException('El XLSX supera 10 MB');
-      final result = await widget.repo.previewXlsx(bytes);
+      if (bytes.length > 10 * 1024 * 1024) throw const FormatException('El fichero supera 10 MB');
+      final result = word ? await widget.repo.previewWord(bytes) : await widget.repo.previewXlsx(bytes);
       final csv = result['csv'];
       final sample = result['sample'];
       if (csv is! String || sample is! List || result['sheet'] is! String) throw const FormatException('Respuesta inválida');
@@ -145,7 +145,7 @@ class _ImportSectionState extends State<ImportSection> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('Importar reclusos en pase (Excel XML)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
-      const Text('Se admiten CSV UTF-8, XLSX de una sola hoja y el XML específico de reclusos. XLS, Word y PDF todavía no son compatibles.'),
+      const Text('Se admiten CSV UTF-8, XLSX de una hoja, DOCX con una tabla y el XML específico de reclusos. XLS antiguo y PDF todavía no son compatibles.'),
       const SizedBox(height: 8),
       const Text('Libro exportado por el registro penitenciario (hojas Hoja1 y '
           'BBDD_CON_DIRECCION). Reconoce NIDENTIDAD, nombres, apellidos, fecha de ingreso, '
@@ -210,18 +210,19 @@ class _ImportSectionState extends State<ImportSection> {
           Text('Fila ${e['row']}: ${e['message'] ?? e['reason']}', style: const TextStyle(fontSize: 12)),
       ],
       const Divider(height: 40),
-      Text('Importar personas (CSV o XLSX)', style: Theme.of(context).textTheme.titleLarge),
+      Text('Importar personas (CSV, XLSX o DOCX)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       const Text('Columnas obligatorias: code, given_names, family_names, data_source. Opcionales: phone, '
           'notes, cdr, defense_zone, lat, lon, address_text, municipality, precision_level, '
           'consent_status. Codificación UTF-8; máximo 50 000 filas. Las ubicaciones importadas '
           'nunca quedan como «exacta verificada».'),
       const SizedBox(height: 12),
-      const Text('XLSX: una sola hoja, hasta 5000 filas, sin fórmulas ni celdas combinadas. Use los encabezados indicados y guarde los códigos y teléfonos como texto.'),
+      const Text('XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una sola tabla simple. Ambos: hasta 5000 filas, con los encabezados indicados, sin celdas combinadas ni contenido oculto.'),
       const SizedBox(height: 8),
       Wrap(spacing: 12, children: [
         OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
-        OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : _pickXlsx, icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
+        OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : () => _pickOffice(word: false), icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
+        OutlinedButton.icon(key: const Key('pick-docx'), onPressed: _busy ? null : () => _pickOffice(word: true), icon: const Icon(Icons.description), label: const Text('Elegir DOCX')),
       ]),
       const SizedBox(height: 8),
       Row(children: [
@@ -237,7 +238,7 @@ class _ImportSectionState extends State<ImportSection> {
       ]),
       if (_xlsxSample != null) ...[
         const SizedBox(height: 12),
-        Text('Vista previa de la hoja $_xlsxSheet: encabezados y hasta cinco filas. Revise antes de validar.'),
+        Text('Vista previa de $_xlsxSheet: encabezados y hasta cinco filas. Revise antes de validar.'),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
           columns: [for (final cell in _xlsxSample!.first) DataColumn(label: Text(cell))],
           rows: [for (final row in _xlsxSample!.skip(1)) DataRow(cells: [for (final cell in row) DataCell(Text(cell))])],

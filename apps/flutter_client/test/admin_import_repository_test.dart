@@ -36,4 +36,17 @@ void main() {
     expect(result['sheet'], 'Personas');
   });
 
+
+  test('DOCX se envía en binario solo para revisión', () async {
+    final fake = FakeApi();
+    fake.routes['POST /imports/word-preview'] = (request) {
+      expect(request.headers['content-type'], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      expect(request.bodyBytes, [80, 75, 3, 4]);
+      return http.Response(jsonEncode({'sheet': 'Tabla de Word', 'csv': 'code', 'sample': [['code']]}), 200,
+          headers: {'content-type': 'application/json'});
+    };
+    final result = await AdminRepository(fake.client()).previewWord([80, 75, 3, 4]);
+    expect(result['sheet'], 'Tabla de Word');
+  });
+
 }

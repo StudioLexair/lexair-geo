@@ -41,6 +41,8 @@ class AdminRepository {
           timeout: geocodeStreets ? const Duration(minutes: 5) : null);
   Future<Json> previewXlsx(List<int> bytes) => api.postBytes('/imports/spreadsheet-preview', bytes,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  Future<Json> previewWord(List<int> bytes) => api.postBytes('/imports/word-preview', bytes,
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename}) =>
       api.postText('/imports/persons', csv, 'text/csv',
           {'group': group, 'dryRun': '$dryRun', 'filename': filename});

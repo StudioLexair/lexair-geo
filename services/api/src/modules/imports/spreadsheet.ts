@@ -13,12 +13,13 @@ const empty = (v: unknown): v is null | undefined => v === null || v === undefin
 
 // El parser XLSX construye estructuras en memoria: primero se descomprime con
 // límites reales, sin extraer archivos, y se rechazan celdas fuera de rango.
-async function inspectZip(buffer: Buffer): Promise<void> {
+export async function inspectZip(buffer: Buffer, target?: string): Promise<Buffer | null> {
   const zip = await new Promise<ZipFile>((resolve, reject) => {
     fromBuffer(buffer, { lazyEntries: true, validateEntrySizes: true, decodeStrings: true },
       (err, value) => err || !value ? reject(err ?? new Error('ZIP inválido')) : resolve(value));
   });
-  await new Promise<void>((resolve, reject) => {
+  return await new Promise<Buffer | null>((resolve, reject) => {
+    let targetContent: Buffer | null = null;
     let total = 0;
     let entries = 0;
     const names = new Set<string>();
@@ -30,7 +31,7 @@ async function inspectZip(buffer: Buffer): Promise<void> {
       reject(error);
     };
     zip.on('error', stop);
-    zip.on('end', () => { if (!finished) { finished = true; resolve(); } });
+    zip.on('end', () => { if (!finished) { finished = true; resolve(targetContent); } });
     zip.on('entry', (entry: Entry) => {
       const name = entry.fileName;
       entries++;
@@ -41,18 +42,20 @@ async function inspectZip(buffer: Buffer): Promise<void> {
       }
       names.add(name.toLowerCase());
       const inspect = /^xl\/(?:worksheets\/[^/]+|workbook)\.xml$/i.test(name);
+      const collect = inspect || name === target;
       zip.openReadStream(entry, (err, stream) => {
         if (err || !stream) { stop(err ?? new Error('No se pudo leer el libro')); return; }
         const chunks: Buffer[] = [];
         stream.on('data', (chunk: Buffer) => {
           total += chunk.length;
           if (total > MAX_BYTES) { stream.destroy(); stop(new Error('Libro descomprimido demasiado grande')); return; }
-          if (inspect) chunks.push(chunk);
+          if (collect) chunks.push(chunk);
         });
         stream.on('error', stop);
         stream.on('end', () => {
           try {
             if (inspect) inspectXml(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)), name);
+            if (name === target) targetContent = Buffer.concat(chunks);
             if (!finished) zip.readEntry();
           } catch (error) { stop(error); }
         });
@@ -99,6 +102,10 @@ export async function spreadsheetToCsv(buffer: Buffer): Promise<{ sheet: string;
     if (v instanceof Date || typeof v === 'boolean') fail(`Tipo de celda no admitido en fila ${ri + 1}, columna ${ci + 1}`);
     return v;
   }));
+  return rowsToCsv(data, sheet.sheet);
+}
+
+export function rowsToCsv(data: (string | number | null)[][], sheet: string): { sheet: string; csv: string; sample: string[][]; total: number } {
   const header = (data[0] ?? []).map((v) => typeof v === 'string' ? v.trim().toLowerCase() : '');
   while (header.at(-1) === '') header.pop();
   const known = new Set<string>([...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS]);
@@ -129,5 +136,5 @@ export async function spreadsheetToCsv(buffer: Buffer): Promise<{ sheet: string;
   if (!rows.length) fail('La hoja no contiene filas de datos');
   const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
   if (Buffer.byteLength(csv, 'utf8') > 20 * 1024 * 1024) fail('Los datos convertidos superan 20 MB');
-  return { sheet: sheet.sheet, csv, sample: [header, ...rows.slice(0, 5)], total: rows.length };
+  return { sheet, csv, sample: [header, ...rows.slice(0, 5)], total: rows.length };
 }
