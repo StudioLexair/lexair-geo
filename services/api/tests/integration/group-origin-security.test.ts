@@ -32,6 +32,13 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
     const pass = await h.app.inject({ method: 'POST', url: '/api/v1/passes', headers,
       payload: { personId: aId, startsAt: '2030-01-01T00:00:00Z', endsAt: '2030-01-02T00:00:00Z' } });
     expect(pass.statusCode).toBe(201);
+    const zone = await h.app.inject({ method: 'POST', url: '/api/v1/zones', headers,
+      payload: { name: 'Zona ficticia', geometry: { kind: 'circle', lat: 22.4, lon: -79.95, radiusM: 100 } } });
+    expect(zone.statusCode).toBe(201);
+    const zoneId = zone.json().id as string;
+    const assign = (add: string[], remove: string[]) => h.app.inject({ method: 'PUT',
+      url: `/api/v1/zones/${zoneId}/persons`, headers, payload: { add, remove } });
+    expect((await assign([aId], [])).statusCode).toBe(200);
     const groupA = h.app.ctx.groups.find((g) => g.code === 'A')!;
     const old = groupA.readPermission;
     try {
@@ -48,6 +55,10 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
       expect(dashboard.json().by_group[code]).toBe(1);
       expect(dashboard.json().by_group.A).toBeUndefined();
       expect(dashboard.json().locations_total).toBe(1);
+      expect((await assign([bId], [aId])).statusCode).toBe(404);
+      const membership = await h.db.query('SELECT person_id FROM geo.zone_members WHERE zone_id=$1', [zoneId]);
+      expect(membership.rows.map((r: { person_id: string }) => r.person_id)).toEqual([aId]);
+      expect((await assign([bId], [])).statusCode).toBe(200);
       const groups = await get('/api/v1/groups');
       expect(groups.statusCode).toBe(200);
       const named = groups.json().items.find((g: { code: string }) => g.code === code);

@@ -7,6 +7,7 @@ import { assertCoordinate } from '../../lib/geo.js';
 import { PaginationQuery } from '../../lib/pagination.js';
 import { guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
+import { lockVisiblePerson } from '../passes/write-access.js';
 
 const IdParams = z.object({ id: z.uuid() });
 
@@ -378,13 +379,18 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Asignar o quitar personas manualmente a la zona. */
-  app.put('/zones/:id/persons', { preHandler: guard('zones.assign') }, async (req) => {
+  app.put('/zones/:id/persons', { preHandler: guard('zones.assign', 'persons.read') }, async (req) => {
     const { id } = IdParams.parse(req.params);
     const b = AssignPersons.parse(req.body);
     const user = requireUser(req);
     const result = await withTransaction(ctx.db, async (c) => {
       const zone = await c.query('SELECT 1 FROM geo.zones WHERE id = $1', [id]);
       if (zone.rowCount === 0) throw notFound('Zona no encontrada');
+      // Orden estable: todos los IDs deben ser visibles antes de modificar nada.
+      const addIds = new Set(b.add);
+      for (const personId of [...new Set([...b.add, ...b.remove])].sort()) {
+        await lockVisiblePerson(c, ctx, user, personId, addIds.has(personId));
+      }
       let added = 0;
       let removed = 0;
       if (b.add.length > 0) {
