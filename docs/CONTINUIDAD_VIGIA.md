@@ -1094,3 +1094,17 @@ corregir SCRAM/DPAPI, migración recuperable, restauración completa, TLS,
 permisos y borrado antes de declarar una versión terminada. Oracle con
 escritura y fusión siguen desactivados; PDF experimental. No instalar esta
 prerelease sobre instalaciones o datos existentes ni en redes compartidas.
+
+### Continuación posterior a la publicación: ubicación de personal
+
+En `a239ca2`, posterior a la versión pública (por tanto **no incluido** en
+`v0.8.10-prueba.1`), las búsquedas geográficas de personal requieren
+`locations.exact.read`, el filtro por bounding box se rechaza sin ese permiso,
+y la consulta de personal cercano a una persona comprueba el grupo de origen
+y la visibilidad de la ficha en la misma consulta. También se oculta la nota
+libre de personal sin permiso exacto. La CI `52326271238` y PostGIS
+`52326273662` pasaron con datos ficticios; se solicitó build Windows de ese
+commit, pendiente de resultado. No es una auditoría de todas las rutas.
+La publicación de prueba sigue siendo para una VM limpia con datos ficticios,
+con las advertencias anteriores. No sustituir ni actualizar el instalador
+público sin indicar claramente qué commit y pruebas contiene.
