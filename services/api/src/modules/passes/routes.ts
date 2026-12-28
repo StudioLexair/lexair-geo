@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
-import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { PaginationQuery } from '../../lib/pagination.js';
 import { allowedGroups, authenticate, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
@@ -37,6 +37,17 @@ const PASS_SELECT = `
     JOIN directory.persons p ON p.id = ps.person_id
     LEFT JOIN directory.inmates i ON i.person_id = p.id
     LEFT JOIN geo.person_locations l ON l.person_id = p.id`;
+
+/** Sin permiso exacto no se devuelven coordenadas, direcciones ni texto libre. */
+function maskPass<T extends Record<string, unknown>>(row: T, exact: boolean): T {
+  if (exact) return row;
+  const masked: Record<string, unknown> = { ...row };
+  for (const key of ['lat', 'lon', 'address_text', 'phone', 'authorizedAddress',
+    'authorizedZoneId', 'authorizedZoneName', 'notes']) {
+    if (key in masked) masked[key] = null;
+  }
+  return masked as T;
+}
 
 const PASS_VISIBLE = `
   EXISTS (SELECT 1 FROM directory.person_memberships vm
@@ -78,6 +89,8 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
     const user = requireUser(req);
     const groupIds = allowedGroups(ctx, user);
     const restricted = canSeeRestricted(user);
+    const exact = user.permissions.has('locations.exact.read');
+    if (q.zoneId && !exact) throw forbidden('Requiere permiso para consultar ubicaciones exactas');
     const params: unknown[] = [groupIds, restricted];
     const where: string[] = [PASS_VISIBLE];
     if (q.state !== 'all') { params.push(q.state); where.push(`${STATE_SQL} = $${params.length}`); }
@@ -115,17 +128,22 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
       params,
     );
     const total = rows[0]?.total ?? (q.page - 1) * q.pageSize + rows.length;
-    return { items: rows.map(({ total: _t, ...r }) => r), page: q.page, pageSize: q.pageSize,
+    return { items: rows.map(({ total: _t, ...r }) => maskPass(r, exact)), page: q.page, pageSize: q.pageSize,
       total: Math.min(total, 50000), totalIsCapped: total > 50000 };
   });
 
   /** Catálogo configurable de tipos de pase. */
-  app.get('/passes/types', { preHandler: guard('passes.read') }, async () => {
+  app.get('/passes/types', { preHandler: guard('passes.read') }, async (req) => {
+    const user = requireUser(req);
+    const groupIds = allowedGroups(ctx, user);
+    const restricted = canSeeRestricted(user);
     const { rows } = await ctx.db.query(
       `SELECT id, code, name, description, default_days AS "defaultDays", color_hex AS "colorHex",
               is_active AS "isActive",
-              (SELECT count(*)::int FROM directory.passes ps WHERE ps.pass_type_id = t.id) AS "passCount"
-         FROM directory.pass_types t ORDER BY id`,
+              (SELECT count(*)::int FROM directory.passes ps
+                JOIN directory.persons p ON p.id=ps.person_id
+                WHERE ps.pass_type_id=t.id AND ${PASS_VISIBLE}) AS "passCount"
+         FROM directory.pass_types t ORDER BY id`, [groupIds, restricted],
     );
     return { items: rows };
   });
@@ -213,7 +231,7 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
       [groupIds, restricted, id],
     );
     if (!rows[0]) throw notFound('Pase no encontrado o sin permiso');
-    return rows[0];
+    return maskPass(rows[0], user.permissions.has('locations.exact.read'));
   });
 
   app.post('/passes', { preHandler: guard('passes.write') }, async (req, reply) => {
@@ -339,7 +357,9 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
       `${PASS_SELECT} WHERE ps.person_id = $3 AND ${PASS_VISIBLE} ORDER BY ps.starts_at DESC`,
       [groupIds, restricted, id],
     );
-    return { inmate: inmate.rows[0] ?? null, passes: passes.rows };
+    const exact = user.permissions.has('locations.exact.read');
+    return { inmate: inmate.rows[0] ? maskPass(inmate.rows[0], exact) : null,
+      passes: passes.rows.map((row) => maskPass(row, exact)) };
   });
 
   const UpsertInmate = z.object({
