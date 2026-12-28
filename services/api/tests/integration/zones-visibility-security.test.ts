@@ -85,4 +85,33 @@ describe.skipIf(!integrationEnabled)('seguridad de zonas: detalles y recálculo'
       invalidateAllSessions();
     }
   });
+  it('rechaza todo el recálculo si supera el límite, sin cambios parciales', async () => {
+    const previous = await h.db.query<{ value: number }>(
+      "SELECT value FROM catalog.system_settings WHERE key='zones.max_results'");
+    const setting = (value: number) => h.app.inject({ method: 'PUT',
+      url: '/api/v1/admin/settings/zones.max_results', headers: auth(h.tokens.admin!), payload: { value } });
+    expect((await setting(10)).statusCode).toBe(200);
+    try {
+      const added = await h.db.query<{ id: string }>(`INSERT INTO directory.persons
+        (code, given_names, family_names, data_source, is_synthetic)
+        SELECT 'ZLIM-' || lpad(n::text, 3, '0'), 'Prueba', 'Ficticia', 'ensayo', true
+          FROM generate_series(1, 10) n RETURNING id`);
+      const ids = added.rows.map((r) => r.id);
+      await h.db.query(`INSERT INTO directory.person_memberships (person_id, group_id, source)
+        SELECT x, g.id, 'manual' FROM unnest($1::uuid[]) x
+        JOIN directory.person_groups g ON g.code='A'`, [ids]);
+      await h.db.query(`INSERT INTO geo.person_locations (person_id, geom, coord_source)
+        SELECT x, ST_SetSRID(ST_MakePoint(-79.95, 22.4), 4326)::geography, 'map_pick'
+        FROM unnest($1::uuid[]) x`, [ids]);
+      const before = await h.db.query('SELECT person_id FROM geo.zone_members WHERE zone_id=$1 ORDER BY person_id', [zoneId]);
+      const run = await h.app.inject({ method: 'POST', url: `/api/v1/zones/${zoneId}/recompute`,
+        headers: auth(h.tokens.admin!) });
+      expect(run.statusCode).toBe(409);
+      const after = await h.db.query('SELECT person_id FROM geo.zone_members WHERE zone_id=$1 ORDER BY person_id', [zoneId]);
+      expect(after.rows).toEqual(before.rows);
+    } finally {
+      expect((await setting(previous.rows[0]!.value)).statusCode).toBe(200);
+    }
+  });
+
 });

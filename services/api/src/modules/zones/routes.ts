@@ -469,7 +469,14 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
           ORDER BY p.id LIMIT $4 FOR UPDATE OF p`, [id, groups, restricted, max + 1]);
       if (candidates.rows.length > max) throw conflict('Demasiadas fichas visibles para recalcular la zona');
       const ids = candidates.rows.map((p) => p.id);
-      for (const personId of ids) await lockVisiblePerson(c, ctx, user, personId);
+      await c.query(`SELECT person_id FROM directory.person_memberships
+        WHERE person_id=ANY($1::uuid[]) ORDER BY person_id, group_id FOR UPDATE`, [ids]);
+      const visible = await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM directory.persons p
+        WHERE p.id=ANY($1::uuid[]) AND (p.visibility='normal' OR $3::boolean)
+          AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+            JOIN directory.person_groups vg ON vg.id=vm.group_id AND vg.code IN ('A','B')
+            WHERE vm.person_id=p.id AND vm.group_id=ANY($2::smallint[]))`, [ids, groups, restricted]);
+      if (visible.rows[0]!.n !== ids.length) throw conflict('La selección de fichas cambió; vuelva a intentar');
       const del = await c.query(
         `WITH gone AS (
            DELETE FROM geo.zone_members m WHERE m.zone_id=$1 AND m.source='geometry'
