@@ -1,0 +1,35 @@
+name: restauracion-otro-cluster-ci
+on:
+  push:
+    branches: ['feat/personas-grupos-089']
+    paths: ['.github/workflows/restauracion-otro-cluster-ci.yml', 'scripts/windows/test-restore-isolated-ci.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  restauracion-ficticia:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verificar el instalador de prueba
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $run = gh api "repos/$env:GH_REPO/actions/runs/52304867667" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.status -ne 'completed' -or $run.conclusion -ne 'success' -or $run.head_sha -ne 'e46c209520ea337e5acf9918692e0e7afb259702' -or $run.name -ne 'build-windows') { throw 'La ejecución no coincide o no pasó' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lexair-geo-windows*
+          merge-multiple: true
+          run-id: 52304867667
+          github-token: ${{ github.token }}
+          path: out
+      - name: Restaurar datos ficticios en otro clúster del mismo runner
+        shell: pwsh
+        env:
+          CI_CROSS_CLUSTER: 'true'
+        run: ./scripts/windows/test-restore-isolated-ci.ps1
