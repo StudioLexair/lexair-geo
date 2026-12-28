@@ -72,11 +72,11 @@ class OracleSection extends StatelessWidget {
                         await _run(context, repo, '${c['id']}', dryRun: true, reload: reload);
                       },
                     ),
-                    const Tooltip(
+                    Tooltip(
                       message: 'Sincronización con escritura desactivada durante la revisión de seguridad',
                       child: FilledButton.icon(
-                        icon: Icon(Icons.sync, size: 16),
-                        label: Text('Sincronización desactivada'),
+                        icon: const Icon(Icons.sync, size: 16),
+                        label: const Text('Sincronización desactivada'),
                         onPressed: null,
                       ),
                     ),
