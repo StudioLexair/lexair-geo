@@ -9,6 +9,7 @@ import { buildPage } from '../../lib/pagination.js';
 import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
 import type { AppContext, GroupCode } from '../../types.js';
 import { writeAudit } from '../audit/audit-writer.js';
+import { lockVisiblePerson } from '../passes/write-access.js';
 import { upsertLocation } from '../locations/location-service.js';
 import { personHistoryRoutes } from './history.js';
 import { toPersonDto } from './dto.js';
@@ -221,6 +222,7 @@ export async function personRoutes(app: FastifyInstance): Promise<void> {
     const v = visibilityFor(ctx, req);
     if (!(await findPersonById(ctx.db, id, v))) throw notFound('Persona no encontrada o sin permiso');
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePerson(c, ctx, user, id);
       await setMemberships(c, id, groupIdsFor(ctx, body.groups), user.id);
       await writeAudit(c, req, {
         action: 'person.groups_set', entityType: 'person', entityId: id, details: { groups: body.groups },

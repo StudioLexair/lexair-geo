@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
-import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { assertCoordinate } from '../../lib/geo.js';
 import { PaginationQuery } from '../../lib/pagination.js';
 import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
@@ -406,7 +406,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
     const b = AssignPersons.parse(req.body);
     const user = requireUser(req);
     const result = await withTransaction(ctx.db, async (c) => {
-      const zone = await c.query('SELECT 1 FROM geo.zones WHERE id = $1', [id]);
+      const zone = await c.query('SELECT 1 FROM geo.zones WHERE id = $1 FOR UPDATE', [id]);
       if (zone.rowCount === 0) throw notFound('Zona no encontrada');
       // Orden estable: todos los IDs deben ser visibles antes de modificar nada.
       const addIds = new Set(b.add);
@@ -439,34 +439,53 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
     return result;
   });
 
-  /**
-   * Recalcula la pertenencia por geometría: todas las personas con ubicación
-   * fija dentro del polígono quedan asignadas (source=geometry). Las manuales
-   * se conservan; las asignaciones por geometría obsoletas se eliminan.
-   */
-  app.post('/zones/:id/recompute', { preHandler: guard('zones.assign') }, async (req) => {
+  /** Recalcula únicamente fichas visibles; nunca toca otras asignaciones. */
+  app.post('/zones/:id/recompute', {
+    preHandler: guard('zones.assign', 'persons.read', 'locations.exact.read'),
+  }, async (req) => {
     const { id } = IdParams.parse(req.params);
     const user = requireUser(req);
+    const groups = allowedGroups(ctx, user);
+    const restricted = canSeeRestricted(user);
     const max = await ctx.settings.number('zones.max_results', 2000);
     const result = await withTransaction(ctx.db, async (c) => {
-      const zone = await c.query('SELECT geom FROM geo.zones WHERE id = $1', [id]);
+      await c.query("SELECT set_config('lock_timeout', '5s', true)");
+      const zone = await c.query('SELECT 1 FROM geo.zones WHERE id = $1 FOR UPDATE', [id]);
       if (zone.rowCount === 0) throw notFound('Zona no encontrada');
+      // Se incluyen candidatas actuales y asignaciones geométricas antiguas.
+      // Se bloquean en orden para impedir que cambie su origen entre la
+      // autorización y la escritura. El límite rechaza antes de modificar.
+      const candidates = await c.query<{ id: string }>(
+        `SELECT p.id FROM directory.persons p
+          WHERE (p.visibility='normal' OR $3::boolean)
+            AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+              JOIN directory.person_groups vg ON vg.id=vm.group_id AND vg.code IN ('A','B')
+              WHERE vm.person_id=p.id AND vm.group_id=ANY($2::smallint[]))
+            AND (EXISTS (SELECT 1 FROM geo.zone_members m
+                         WHERE m.zone_id=$1 AND m.person_id=p.id AND m.source='geometry')
+              OR EXISTS (SELECT 1 FROM geo.person_locations l, geo.zones z
+                          WHERE z.id=$1 AND l.person_id=p.id
+                            AND ST_Contains(z.geom::geometry, l.geom::geometry)))
+          ORDER BY p.id LIMIT $4 FOR UPDATE OF p`, [id, groups, restricted, max + 1]);
+      if (candidates.rows.length > max) throw conflict('Demasiadas fichas visibles para recalcular la zona');
+      const ids = candidates.rows.map((p) => p.id);
+      for (const personId of ids) await lockVisiblePerson(c, ctx, user, personId);
       const del = await c.query(
         `WITH gone AS (
-           DELETE FROM geo.zone_members m WHERE m.zone_id = $1 AND m.source = 'geometry'
-             AND NOT EXISTS (
+           DELETE FROM geo.zone_members m WHERE m.zone_id=$1 AND m.source='geometry'
+             AND m.person_id=ANY($2::uuid[]) AND NOT EXISTS (
                SELECT 1 FROM geo.person_locations l
-                 JOIN directory.persons p ON p.id = l.person_id AND p.is_active
-                WHERE l.person_id = m.person_id AND ST_Contains((SELECT geom::geometry FROM geo.zones WHERE id = $1), l.geom::geometry))
-           RETURNING 1) SELECT count(*)::int AS n FROM gone`, [id]);
+                 JOIN directory.persons p ON p.id=l.person_id AND p.is_active
+                WHERE l.person_id=m.person_id AND ST_Contains(
+                  (SELECT geom::geometry FROM geo.zones WHERE id=$1), l.geom::geometry))
+           RETURNING 1) SELECT count(*)::int AS n FROM gone`, [id, ids]);
       const ins = await c.query(
         `INSERT INTO geo.zone_members (zone_id, person_id, source, added_by)
          SELECT $1, l.person_id, 'geometry', $2
-           FROM geo.person_locations l
-           JOIN directory.persons p ON p.id = l.person_id AND p.is_active
-          WHERE ST_Contains((SELECT geom::geometry FROM geo.zones WHERE id = $1), l.geom::geometry)
-          LIMIT $3
-          ON CONFLICT (zone_id, person_id) DO NOTHING`, [id, user.id, max]);
+           FROM geo.person_locations l JOIN directory.persons p ON p.id=l.person_id AND p.is_active
+          WHERE p.id=ANY($3::uuid[])
+            AND ST_Contains((SELECT geom::geometry FROM geo.zones WHERE id=$1), l.geom::geometry)
+          ORDER BY p.id ON CONFLICT (zone_id, person_id) DO NOTHING`, [id, user.id, ids]);
       await writeAudit(c, req, { action: 'zone.recompute', entityType: 'zone', entityId: id,
         details: { removed: del.rows[0]?.n ?? 0 } });
       return { removedStale: del.rows[0]?.n ?? 0, added: ins.rowCount ?? 0 };

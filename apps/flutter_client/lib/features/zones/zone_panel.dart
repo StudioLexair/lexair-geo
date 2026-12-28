@@ -113,7 +113,7 @@ class ZonePanelOverlay extends StatelessWidget {
                       try {
                         final r = await ws.zonesRepo.recompute(z.id);
                         messenger.showSnackBar(SnackBar(content: Text(
-                          'Añadidas ${r.added}, quitadas ${r.removedStale} (por geometría)')));
+                          'Fichas visibles: añadidas ${r.added}, quitadas ${r.removedStale} (por geometría)')));
                       } on ApiException catch (e) {
                         messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
                       }

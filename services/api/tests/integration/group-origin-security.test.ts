@@ -45,6 +45,11 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
     const assign = (add: string[], remove: string[]) => h.app.inject({ method: 'PUT',
       url: `/api/v1/zones/${zoneId}/persons`, headers, payload: { add, remove } });
     expect((await assign([aId], [])).statusCode).toBe(200);
+    const narrowZone = await h.app.inject({ method: 'POST', url: '/api/v1/zones', headers,
+      payload: { name: 'Zona ficticia pequeña', geometry: { kind: 'circle', lat: 22.4, lon: -79.9501, radiusM: 5 } } });
+    expect(narrowZone.statusCode).toBe(201);
+    const narrowId = narrowZone.json().id as string;
+    await h.db.query("INSERT INTO geo.zone_members (zone_id, person_id, source) VALUES ($1,$2,'geometry')", [narrowId, aId]);
     const groupA = h.app.ctx.groups.find((g) => g.code === 'A')!;
     const old = groupA.readPermission;
     try {
@@ -65,6 +70,11 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
       const membership = await h.db.query('SELECT person_id FROM geo.zone_members WHERE zone_id=$1', [zoneId]);
       expect(membership.rows.map((r: { person_id: string }) => r.person_id)).toEqual([aId]);
       expect((await assign([bId], [])).statusCode).toBe(200);
+      const recompute = await h.app.inject({ method: 'POST', url: `/api/v1/zones/${narrowId}/recompute`, headers });
+      expect(recompute.statusCode).toBe(200);
+      expect(recompute.json()).toEqual({ added: 1, removedStale: 0 });
+      const narrowMembers = await h.db.query('SELECT person_id FROM geo.zone_members WHERE zone_id=$1', [narrowId]);
+      expect(narrowMembers.rows.map((r: { person_id: string }) => r.person_id).sort()).toEqual([aId, bId].sort());
       const zones = await get('/api/v1/zones');
       expect(zones.statusCode).toBe(200);
       const zoneItem = zones.json().items.find((z: { id: string }) => z.id === zoneId);
@@ -90,6 +100,9 @@ describe.skipIf(!integrationEnabled)('grupos de clasificación y permiso de orig
       expect(masked.personnelCount).toBeNull();
       const deniedDetail = await h.app.inject({ method: 'GET', url: `/api/v1/zones/${zoneId}/persons`, headers: readonlyHeaders });
       expect(deniedDetail.statusCode).toBe(403);
+      const deniedRecompute = await h.app.inject({ method: 'POST',
+        url: `/api/v1/zones/${narrowId}/recompute`, headers: readonlyHeaders });
+      expect(deniedRecompute.statusCode).toBe(403);
       const groups = await get('/api/v1/groups');
       expect(groups.statusCode).toBe(200);
       const named = groups.json().items.find((g: { code: string }) => g.code === code);

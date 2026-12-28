@@ -227,7 +227,7 @@ class _ZoneAssignDialogState extends State<_ZoneAssignDialog> {
           try {
             final r = await widget.zonesRepo.recompute(zone.id);
             messenger.showSnackBar(SnackBar(
-              content: Text('Asignadas por vivir dentro: ${r.added} · obsoletas quitadas: ${r.removedStale}')));
+              content: Text('Fichas visibles: asignadas ${r.added} · obsoletas quitadas ${r.removedStale}')));
           } on ApiException catch (e) {
             messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
           }
