@@ -78,9 +78,11 @@ export async function wordTableToCsv(buffer: Buffer): Promise<{ sheet: string; c
     const parts = children(row, 'w:tr');
     if (parts.some((n) => !['w:trPr', 'w:tc'].includes(named(n)))) invalid('Una fila contiene estructuras no admitidas');
     const cells = parts.filter((n) => named(n) === 'w:tc');
+    if (cells.length > 64) invalid('Máximo 64 columnas');
+    const values = cells.map(cellText);
     if (width === -1) width = cells.length;
-    if (cells.length !== width || width > 64 || width === 0) invalid('Las filas deben tener el mismo número de columnas');
-    return cells.map(cellText);
+    if (cells.length !== width || width === 0) invalid('Las filas deben tener el mismo número de columnas');
+    return values;
   });
   return rowsToCsv(data, 'Tabla de Word');
 }
