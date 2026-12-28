@@ -49,4 +49,17 @@ void main() {
     expect(result['sheet'], 'Tabla de Word');
   });
 
+
+  test('XLS binario se envía a revisión con su tipo de contenido', () async {
+    final fake = FakeApi();
+    fake.routes['POST /imports/xls-preview'] = (request) {
+      expect(request.headers['content-type'], 'application/vnd.ms-excel');
+      expect(request.bodyBytes, [208, 207, 17, 224]);
+      return http.Response(jsonEncode({'sheet': 'Hoja XLS', 'csv': 'code', 'sample': [['code']]}), 200,
+          headers: {'content-type': 'application/json'});
+    };
+    final result = await AdminRepository(fake.client()).previewXls([208, 207, 17, 224]);
+    expect(result['sheet'], 'Hoja XLS');
+  });
+
 }

@@ -12,6 +12,7 @@ import { parseReclusosXml } from './reclusos-xml-parser.js';
 import { validateCsv } from './csv-validation.js';
 import { SpreadsheetError, spreadsheetToCsv } from './spreadsheet.js';
 import { wordTableToCsv } from './word-document.js';
+import { legacyXlsToCsv } from './legacy-xls.js';
 
 const ImportQuery = z.object({
   group: z.enum(['A', 'B']),
@@ -43,6 +44,17 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     try { return await wordTableToCsv(req.body); }
     catch (err) {
       throw badRequest(err instanceof SpreadsheetError ? err.message : 'Documento DOCX inválido o no admitido');
+    }
+  });
+
+  app.post('/imports/xls-preview', {
+    preHandler: guard('imports.run', 'persons.write'),
+    bodyLimit: 5 * 1024 * 1024,
+  }, async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw badRequest('Envíe un archivo XLS');
+    try { return await legacyXlsToCsv(req.body); }
+    catch (err) {
+      throw badRequest(err instanceof SpreadsheetError ? err.message : 'Libro XLS inválido o no admitido');
     }
   });
 

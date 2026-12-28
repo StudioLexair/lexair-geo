@@ -50,14 +50,18 @@ class _ImportSectionState extends State<ImportSection> {
     }
   }
 
-  Future<void> _pickOffice({required bool word}) async {
+  Future<void> _pickOffice(String format) async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: word ? const ['docx'] : const ['xlsx']);
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [format]);
       if (f == null || !mounted) return;
       setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _xlsxSample = null; _xlsxSheet = null; });
       final bytes = await f.readAsBytes();
-      if (bytes.length > 10 * 1024 * 1024) throw const FormatException('El fichero supera 10 MB');
-      final result = word ? await widget.repo.previewWord(bytes) : await widget.repo.previewXlsx(bytes);
+      if (bytes.length > (format == 'xls' ? 5 : 10) * 1024 * 1024) throw const FormatException('El fichero supera el límite permitido');
+      final result = switch (format) {
+        'docx' => await widget.repo.previewWord(bytes),
+        'xls' => await widget.repo.previewXls(bytes),
+        _ => await widget.repo.previewXlsx(bytes),
+      };
       final csv = result['csv'];
       final sample = result['sample'];
       if (csv is! String || sample is! List || result['sheet'] is! String) throw const FormatException('Respuesta inválida');
@@ -145,7 +149,7 @@ class _ImportSectionState extends State<ImportSection> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('Importar reclusos en pase (Excel XML)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
-      const Text('Se admiten CSV UTF-8, XLSX de una hoja, DOCX con una tabla y el XML específico de reclusos. XLS antiguo y PDF todavía no son compatibles.'),
+      const Text('Se admiten CSV UTF-8, XLS y XLSX de una hoja, DOCX con una tabla y el XML específico de reclusos. PDF todavía no es compatible.'),
       const SizedBox(height: 8),
       const Text('Libro exportado por el registro penitenciario (hojas Hoja1 y '
           'BBDD_CON_DIRECCION). Reconoce NIDENTIDAD, nombres, apellidos, fecha de ingreso, '
@@ -210,19 +214,20 @@ class _ImportSectionState extends State<ImportSection> {
           Text('Fila ${e['row']}: ${e['message'] ?? e['reason']}', style: const TextStyle(fontSize: 12)),
       ],
       const Divider(height: 40),
-      Text('Importar personas (CSV, XLSX o DOCX)', style: Theme.of(context).textTheme.titleLarge),
+      Text('Importar personas (CSV, Excel o DOCX)', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       const Text('Columnas obligatorias: code, given_names, family_names, data_source. Opcionales: phone, '
           'notes, cdr, defense_zone, lat, lon, address_text, municipality, precision_level, '
           'consent_status. Codificación UTF-8; máximo 50 000 filas. Las ubicaciones importadas '
           'nunca quedan como «exacta verificada».'),
       const SizedBox(height: 12),
-      const Text('XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una sola tabla simple. Ambos: hasta 5000 filas, con los encabezados indicados, sin celdas combinadas ni contenido oculto.'),
+      const Text('XLS y XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una sola tabla simple. Ambos: hasta 5000 filas, con los encabezados indicados, sin celdas combinadas ni contenido oculto.'),
       const SizedBox(height: 8),
       Wrap(spacing: 12, children: [
         OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
-        OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : () => _pickOffice(word: false), icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
-        OutlinedButton.icon(key: const Key('pick-docx'), onPressed: _busy ? null : () => _pickOffice(word: true), icon: const Icon(Icons.description), label: const Text('Elegir DOCX')),
+        OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : () => _pickOffice('xlsx'), icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
+        OutlinedButton.icon(key: const Key('pick-xls'), onPressed: _busy ? null : () => _pickOffice('xls'), icon: const Icon(Icons.table_view), label: const Text('Elegir XLS')),
+        OutlinedButton.icon(key: const Key('pick-docx'), onPressed: _busy ? null : () => _pickOffice('docx'), icon: const Icon(Icons.description), label: const Text('Elegir DOCX')),
       ]),
       const SizedBox(height: 8),
       Row(children: [
