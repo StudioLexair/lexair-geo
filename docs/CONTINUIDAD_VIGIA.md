@@ -954,3 +954,42 @@ archivos, perfiles o datos. El clúster de prueba de destino utilizó `trust`.
 No sustituye los pendientes de restauración integral e integración de SCRAM,
 TLS, permisos, borrado y demás comprobaciones. No instalar sobre datos reales,
 no activar fusión, no publicar ni declarar versión completa antes de resolverlos.
+
+### Autorización transversal · avance, todavía incompleto
+
+No publicar ni instalar sobre datos reales. La asignación de una clasificación
+personalizada no debe por sí sola conferir acceso a una persona de origen A/B.
+`ce04419` modifica consultas de personas, importaciones, pases, calidad, zonas,
+exportación, proximidad, mapa y grupos para exigir origen autorizado además de
+aplicar el filtro por clasificación. Para ese commit, CI `52314095305` y
+PostGIS `52314098231` pasaron; Windows `52314101521` seguía en curso al
+redactar esta nota. No es una demostración de cobertura completa ni de ausencia
+de carreras.
+
+`a6c8668` limita los recuentos sensibles del resumen según permisos y personas
+visibles; CI `52314898461` y PostGIS `52314901127` pasaron. El Windows
+`52314903738` continuaba en curso. El recuento de importaciones solo incluye
+las propias y no es el total global. Los valores sin acceso se presentan como
+no disponibles, no como cero. Revisar cambios en clientes y consumidores del
+API.
+
+`a5d5ca7` comprueba y bloquea las fichas visibles antes de agregar o quitar
+personas manualmente de una zona; los identificadores se bloquean en orden
+estable y una ficha inaccesible revierte toda la operación. CI `52316263479` y
+PostGIS `52316266913` pasaron con datos ficticios. Esto no cubre el recálculo
+geométrico de zonas ni todos los patrones de concurrencia. Windows de este
+último commit aún no se ha ejecutado. Los Windows anteriores `52311681249` y
+`52312754434` terminaron correctamente en sus respectivos commits.
+
+**Hallazgos pendientes prioritarios:** los recuentos `members_count`,
+`manual_count` y `passes_inside` de `ZONE_SELECT` son globales y pueden filtrar
+información agregada a quien solo tenga acceso a una parte de las fichas.
+El recálculo `POST /zones/:id/recompute` opera globalmente y debe revisarse
+para permisos, concurrencia y ausencia de efectos sobre fichas no autorizadas.
+La sincronización Oracle `modules/oracle/sync.ts` realiza upserts y asociaciones
+por código que no se han sometido a la misma comprobación de visibilidad; debe
+revisarse y probarse antes de considerarla segura. La autorización general,
+mapas y agregados, permisos de escritura y escenarios de cambios concurrentes
+siguen sin auditoría integral. También quedan SCRAM/DPAPI integrados y su
+migración recuperable, restauración integral, TLS y borrado verificado. No
+activar fusión ni presentar la candidata como terminada.
