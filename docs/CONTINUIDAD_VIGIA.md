@@ -1049,3 +1049,22 @@ terminado: siguen pendientes revisión de todas las rutas y de carreras,
 SCRAM/DPAPI integrados con migración recuperable, restauración integral entre
 equipos y claves, TLS, eliminación y ensayos con interrupciones. PDF sigue
 experimental y la fusión está desactivada. No publicar ni utilizar datos reales.
+
+### Cambio de decisión: publicación preliminar solicitada
+
+El usuario ha cambiado su decisión anterior: pide una versión pública para
+probar ya y que el trabajo continúe después. Se prepara una **prerelease**
+`v0.8.10-prueba.1`, no una versión terminada, con el instalador Todo en Uno
+compilado de `8e6faaefe15fd4325062f63924b9c551d0e4b3ba`. El binario muestra la
+versión interna 0.8.10. Solo para datos ficticios en una máquina virtual limpia;
+no instalar sobre instalaciones existentes ni datos reales y no exponer a redes.
+Las limitaciones de seguridad, restauración y funcionalidad de arriba siguen
+vigentes. Oracle con escritura y fusión continúan desactivados.
+
+Antes de publicar deben estar aprobados CI `52321390127`, integración
+`52321393352` y build Windows `52321396396`, además de ensayar el instalador
+Todo en Uno de ese build con formatos ficticios y verificar su SHA-256. El
+workflow `publicar-0810-prueba.yml` está preparado para realizar esas
+comprobaciones antes de crear una release pública marcada como preliminar.
+Al preparar esta nota todavía no consta la publicación ni ha terminado el build
+Windows: no presentar el enlace como disponible hasta comprobar la release.

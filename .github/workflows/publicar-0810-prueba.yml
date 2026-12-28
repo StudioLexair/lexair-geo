@@ -1,0 +1,121 @@
+# Publicación preliminar autorizada expresamente por el usuario.
+# Nunca usar este ensayo para instalar sobre datos reales.
+name: publicar-vigia-0810-prueba
+on:
+  push:
+    branches: ['feat/personas-grupos-089']
+    paths: ['.github/workflows/publicar-0810-prueba.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  CANDIDATE: 8e6faaefe15fd4325062f63924b9c551d0e4b3ba
+  BUILD_RUN: '52321396396'
+  CI_RUN: '52321390127'
+  INTEGRATION_RUN: '52321393352'
+  TAG: v0.8.10-prueba.1
+jobs:
+  probar-todo-en-uno:
+    runs-on: windows-2025
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8e6faaefe15fd4325062f63924b9c551d0e4b3ba
+      - name: Comprobar que las tres ejecuciones probaron la candidata
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($item in @(@($env:BUILD_RUN,'build-windows'),@($env:CI_RUN,'ci'),@($env:INTEGRATION_RUN,'integration'))) {
+            $run = $null
+            for ($attempt = 0; $attempt -lt 90; $attempt++) {
+              $run = gh api "repos/$env:GH_REPO/actions/runs/$($item[0])" | ConvertFrom-Json
+              if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne $env:CANDIDATE -or $run.name -ne $item[1]) {
+                throw "Prueba no válida: $($item[0])"
+              }
+              if ($run.status -eq 'completed') { break }
+              Write-Host "Esperando $($item[0])"
+              Start-Sleep -Seconds 20
+            }
+            if ($run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw "Prueba fallida o incompleta: $($item[0])" }
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lexair-geo-windows
+          run-id: 52321396396
+          github-token: ${{ github.token }}
+          path: out
+      - name: Comprobar suma del instalador que se va a ensayar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = 'out/Vigia-0.8.10-TodoEnUno-x64.exe'
+          if (-not (Test-Path $file)) { throw 'Falta instalador Todo en Uno' }
+          $line = @(Get-Content out/SHA256SUMS-windows.txt | Where-Object { $_ -match '^([0-9a-f]{64})  Vigia-0\.8\.10-TodoEnUno-x64\.exe$' })
+          if ($line.Count -ne 1) { throw 'Suma ausente o duplicada' }
+          $expected = ($line[0] -split '  ')[0]
+          if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw 'Suma incorrecta' }
+      - name: Instalar y probar formatos con datos ficticios en Windows aislado
+        shell: pwsh
+        env:
+          CI_TEST_EXTRA_FORMATS: 'true'
+        run: ./scripts/windows/test-unrelated-service-ci.ps1
+
+  publicar:
+    needs: probar-todo-en-uno
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: No sustituir una publicación existente
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then echo 'La release ya existe; no se modifica'; exit 1; fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then echo 'La etiqueta ya existe; no se modifica'; exit 1; fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lexair-geo-windows
+          run-id: 52321396396
+          github-token: ${{ github.token }}
+          path: out
+      - name: Verificar suma y preparar notas de prueba
+        run: |
+          set -euo pipefail
+          cd out
+          test -s Vigia-0.8.10-TodoEnUno-x64.exe
+          tr -d '\r' < SHA256SUMS-windows.txt | grep -F '  Vigia-0.8.10-TodoEnUno-x64.exe' > SHA256SUMS-0.8.10-prueba.1.txt
+          test "$(wc -l < SHA256SUMS-0.8.10-prueba.1.txt)" = 1
+          sha256sum -c SHA256SUMS-0.8.10-prueba.1.txt
+          cd ..
+          cp docs/RELEASE_0.8.10_PRUEBA.md "$RUNNER_TEMP/notas-0810.md"
+          printf '\n- [Instalación Todo en Uno y formatos ficticios](https://github.com/%s/actions/runs/%s).\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$RUNNER_TEMP/notas-0810.md"
+      - name: Crear borrador y subir solo el instalador comprobado
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --target "$CANDIDATE" --draft --prerelease \
+            --title 'VIGÍA 0.8.10 · prueba 1 (solo datos ficticios)' --notes-file "$RUNNER_TEMP/notas-0810.md"
+          gh release upload "$TAG" out/Vigia-0.8.10-TodoEnUno-x64.exe out/SHA256SUMS-0.8.10-prueba.1.txt
+      - name: Comprobar huella remota y publicar como versión preliminar
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .id")
+          test -n "$id"
+          metadata=$(gh api "repos/$GH_REPO/releases/$id")
+          test "$(jq -r .draft <<<"$metadata")" = true
+          test "$(jq -r .target_commitish <<<"$metadata")" = "$CANDIDATE"
+          expected=$(cut -d ' ' -f1 out/SHA256SUMS-0.8.10-prueba.1.txt)
+          digest=$(jq -r '.assets[] | select(.name=="Vigia-0.8.10-TodoEnUno-x64.exe") | .digest' <<<"$metadata")
+          test "$digest" = "sha256:$expected"
+          gh release edit "$TAG" --draft=false --prerelease
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
+          test "$ref" = "$CANDIDATE"
+          echo "Versión preliminar publicada con SHA-256 $expected"
