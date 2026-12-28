@@ -501,7 +501,7 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Personal de la fuerza de la zona: asignado a ella y el que vive cerca. */
-  app.get('/zones/:id/personnel', { preHandler: guard('zones.read', 'personnel.read') }, async (req) => {
+  app.get('/zones/:id/personnel', { preHandler: guard('zones.read', 'personnel.read', 'locations.exact.read') }, async (req) => {
     const { id } = IdParams.parse(req.params);
     const radius = await ctx.settings.number('personnel.near_radius_m', 5000);
     const max = await ctx.settings.number('personnel.max_results', 50);

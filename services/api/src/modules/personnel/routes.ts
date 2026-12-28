@@ -2,11 +2,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { assertCoordinate, parseBBox } from '../../lib/geo.js';
 import { normalizeText } from '../../lib/text.js';
 import { PaginationQuery } from '../../lib/pagination.js';
-import { guard, requireUser } from '../../plugins/auth.js';
+import { allowedGroups, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -85,7 +85,7 @@ export function personnelDto(r: PersonnelRow, exact: boolean) {
     municipalityId: r.municipality_id,
     municipality: r.municipality,
     zone: r.zone_id !== null ? { id: r.zone_id, name: r.zone_name } : null,
-    roleNote: r.role_note,
+    roleNote: exact ? r.role_note : null,
     isActive: r.is_active,
     isSynthetic: r.is_synthetic,
     dataSource: r.data_source,
@@ -109,6 +109,7 @@ export async function personnelRoutes(app: FastifyInstance): Promise<void> {
     if (q.status !== 'all') where.push(`pe.is_active = $${params.push(q.status === 'active')}`);
     if (q.zoneId) { params.push(q.zoneId); where.push(`pe.zone_id = $${params.length}`); }
     if (q.bbox) {
+      if (!exact) throw forbidden('Requiere permiso para consultar ubicaciones exactas');
       const b = parseBBox(q.bbox);
       params.push(b.west, b.south, b.east, b.north);
       const i = params.length - 3;
@@ -149,7 +150,7 @@ export async function personnelRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.get('/personnel/near', { preHandler: guard('personnel.read') }, async (req) => {
+  app.get('/personnel/near', { preHandler: guard('personnel.read', 'locations.exact.read') }, async (req) => {
     const q = z.object({
       lat: z.coerce.number(), lon: z.coerce.number(),
       radius: z.coerce.number().int().min(10).max(200000).optional(),
@@ -254,12 +255,14 @@ export async function personnelRoutes(app: FastifyInstance): Promise<void> {
    * Personal de la fuerza que vive cerca de una persona (por ejemplo, un
    * interno en pase): «¿quién tiene la residencia cerca de este preso?».
    */
-  app.get('/persons/:id/nearby-personnel', { preHandler: guard('personnel.read') }, async (req) => {
+  app.get('/persons/:id/nearby-personnel', { preHandler: guard('personnel.read', 'persons.read', 'locations.exact.read') }, async (req) => {
     const { id } = IdParams.parse(req.params);
     const q = z.object({ radius: z.coerce.number().int().min(10).max(200000).optional() })
       .parse(req.query);
     const user = requireUser(req);
     const exact = user.permissions.has('locations.exact.read');
+    const groupIds = allowedGroups(ctx, user);
+    const restricted = canSeeRestricted(user);
     const radius = q.radius ?? await ctx.settings.number('personnel.near_radius_m', 5000);
     const max = await ctx.settings.number('personnel.max_results', 50);
     const { rows } = await ctx.db.query<PersonnelRow>(
@@ -269,14 +272,18 @@ export async function personnelRoutes(app: FastifyInstance): Promise<void> {
               pe.data_source, pe.created_at, pe.updated_at,
               ST_Y(pe.geom::geometry) AS lat, ST_X(pe.geom::geometry) AS lon,
               round(ST_Distance(pe.geom, l.geom))::int AS distance_m
-         FROM geo.person_locations l, directory.personnel pe
+         FROM geo.person_locations l JOIN directory.persons p ON p.id=l.person_id, directory.personnel pe
          LEFT JOIN geo.municipalities mu ON mu.id = pe.municipality_id
          LEFT JOIN geo.zones z ON z.id = pe.zone_id
-        WHERE l.person_id = $1 AND pe.is_active AND pe.geom IS NOT NULL
+        WHERE l.person_id = $1 AND (p.visibility='normal' OR $5::boolean)
+          AND EXISTS (SELECT 1 FROM directory.person_memberships vm
+            JOIN directory.person_groups vg ON vg.id=vm.group_id AND vg.code IN ('A','B')
+            WHERE vm.person_id=p.id AND vm.group_id=ANY($4::smallint[]))
+          AND pe.is_active AND pe.geom IS NOT NULL
           AND ST_DWithin(pe.geom, l.geom, $2::int)
         ORDER BY pe.geom <-> l.geom
         LIMIT $3`,
-      [id, radius, max],
+      [id, radius, max, groupIds, restricted],
     );
     return { items: rows.map((r) => ({ ...personnelDto(r, exact), distanceM: r.distance_m })), radiusM: radius };
   });
