@@ -937,3 +937,20 @@ Resultados disponibles en Actions: CI `52304861927`, integración
 `52304864792`, build `52304867667` y ensayo `52307457362`. No se ha publicado
 nueva versión; siguen pendientes los cambios y pruebas de seguridad y
 restauración descritos arriba. No usar esta candidata con datos reales.
+
+### Restauración a otro clúster aislado · ensayo ficticio
+
+El usuario eligió expresamente esperar una versión completa; no publicar la
+candidata. El ensayo `400f7ac` / [Actions 52309029055](https://github.com/StudioLexair/lexair-geo/actions/runs/52309029055)
+terminó success en un runner Windows efímero con el instalador ficticio de
+`e46c209`. Exportó la base y roles sintéticos sin contraseñas, creó **otro
+clúster PostgreSQL en el mismo runner** y restauró la copia sin reemplazar la
+fuente. Comprobó la ficha, coordenadas, membresías, auditoría, concesiones del
+rol limitado y, mediante un API separado, el inicio de sesión y los bytes de
+una foto de un píxel. No es una utilidad de restauración para el usuario, ni
+prueba otro equipo, recuperación de claves/DPAPI, interrupciones, todos los
+archivos, perfiles o datos. El clúster de prueba de destino utilizó `trust`.
+
+No sustituye los pendientes de restauración integral e integración de SCRAM,
+TLS, permisos, borrado y demás comprobaciones. No instalar sobre datos reales,
+no activar fusión, no publicar ni declarar versión completa antes de resolverlos.

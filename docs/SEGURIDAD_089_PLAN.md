@@ -138,3 +138,13 @@ por el arranque, no cubre robo bajo el mismo usuario, recuperación en otro
 perfil, eliminación de temporales tras caída ni integridad frente a ese usuario.
 La instalación existente sigue con `trust`; no presentar estos ensayos como
 sustitución terminada ni como restauración integral.
+
+## Segundo clúster ficticio para restauración
+
+El ensayo [52309029055](https://github.com/StudioLexair/lexair-geo/actions/runs/52309029055)
+restauró en un clúster independiente dentro del mismo runner Windows una
+copia y roles sintéticos sin contraseñas. Comprobó ficha, ubicación,
+membresías, auditoría y permisos del rol, y el acceso con cuenta y foto mediante
+un API separado. El destino usó `trust`. No demuestra recuperación en otro
+equipo, de claves DPAPI o de todos los datos, ni constituye una herramienta
+para usuarios o una validación de resiliencia frente a interrupciones.
