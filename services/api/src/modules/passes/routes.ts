@@ -2,10 +2,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
-import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { PaginationQuery } from '../../lib/pagination.js';
 import { allowedGroups, authenticate, canSeeRestricted, guard, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
+import { lockVisiblePass, lockVisiblePerson } from './write-access.js';
 
 const IdParams = z.object({ id: z.uuid() });
 
@@ -221,12 +222,7 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
     if (b.endsAt.getTime() <= b.startsAt.getTime()) throw badRequest('La fecha de fin debe ser posterior');
     const maxActive = await ctx.settings.number('passes.max_active_per_person', 1);
     const result = await withTransaction(ctx.db, async (c) => {
-      const person = await c.query<{ id: string; visibility: string }>(
-        'SELECT id, visibility FROM directory.persons WHERE id = $1 AND is_active', [b.personId]);
-      if (!person.rows[0]) throw notFound('Persona no encontrada o inactiva');
-      if (person.rows[0].visibility === 'restricted' && user.rank < 80) {
-        throw forbidden('Persona de visibilidad restringida');
-      }
+      await lockVisiblePerson(c, ctx, user, b.personId, true);
       const inmate = await c.query('SELECT 1 FROM directory.inmates WHERE person_id = $1', [b.personId]);
       if ((inmate.rowCount ?? 0) === 0) {
         throw badRequest('La persona no está registrada como interno; regístrela primero');
@@ -261,6 +257,7 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.patch('/passes/:id', { preHandler: guard('passes.write') }, async (req) => {
+    const user = requireUser(req);
     const { id } = IdParams.parse(req.params);
     const b = UpdatePass.parse(req.body);
     const map: Record<string, string> = {
@@ -278,11 +275,9 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
     }
     if (sets.length === 0) throw badRequest('Nada que cambiar');
     await withTransaction(ctx.db, async (c) => {
-      const cur = await c.query<{ starts_at: Date; ends_at: Date }>(
-        'SELECT starts_at, ends_at FROM directory.passes WHERE id = $1', [id]);
-      if (!cur.rows[0]) throw notFound('Pase no encontrado');
-      const starts = (b.startsAt ?? cur.rows[0].starts_at).toISOString();
-      const ends = (b.endsAt ?? cur.rows[0].ends_at).toISOString();
+      const cur = await lockVisiblePass(c, ctx, user, id);
+      const starts = (b.startsAt ?? cur.starts_at).toISOString();
+      const ends = (b.endsAt ?? cur.ends_at).toISOString();
       if (new Date(ends).getTime() <= new Date(starts).getTime()) {
         throw badRequest('La fecha de fin debe ser posterior al inicio');
       }
@@ -299,9 +294,10 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
   /** El interno regresa antes de la fecha prevista. */
   app.post('/passes/:id/return', { preHandler: guard('passes.write') }, async (req) => {
     const { id } = IdParams.parse(req.params);
-    requireUser(req); // exige sesión aunque el cuerpo no la use
+    const user = requireUser(req);
     const b = z.object({ returnedAt: z.coerce.date().optional() }).parse(req.body ?? {});
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePass(c, ctx, user, id);
       const res = await c.query(
         `UPDATE directory.passes SET returned_at = COALESCE($2::timestamptz, now())
           WHERE id = $1 AND returned_at IS NULL AND cancelled_at IS NULL`, [id, b.returnedAt?.toISOString() ?? null]);
@@ -313,7 +309,9 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/passes/:id/cancel', { preHandler: guard('passes.write') }, async (req) => {
     const { id } = IdParams.parse(req.params);
+    const user = requireUser(req);
     await withTransaction(ctx.db, async (c) => {
+      await lockVisiblePass(c, ctx, user, id);
       const res = await c.query(
         `UPDATE directory.passes SET cancelled_at = now()
           WHERE id = $1 AND returned_at IS NULL AND cancelled_at IS NULL`, [id]);
@@ -359,8 +357,7 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
     const user = requireUser(req);
     const b = UpsertInmate.parse(req.body);
     await withTransaction(ctx.db, async (c) => {
-      const person = await c.query('SELECT 1 FROM directory.persons WHERE id = $1 AND is_active', [id]);
-      if (!person.rows[0]) throw notFound('Persona no encontrada o inactiva');
+      await lockVisiblePerson(c, ctx, user, id, true);
       if (b.internCode) {
         const dup = await c.query('SELECT 1 FROM directory.inmates WHERE intern_code = $1 AND person_id <> $2',
           [b.internCode, id]);
