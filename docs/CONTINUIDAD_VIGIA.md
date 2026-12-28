@@ -1068,3 +1068,29 @@ workflow `publicar-0810-prueba.yml` está preparado para realizar esas
 comprobaciones antes de crear una release pública marcada como preliminar.
 Al preparar esta nota todavía no consta la publicación ni ha terminado el build
 Windows: no presentar el enlace como disponible hasta comprobar la release.
+
+### Publicada 0.8.10 de prueba por solicitud expresa
+
+La versión preliminar **pública**, no apta para producción, es
+[v0.8.10-prueba.1](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.10-prueba.1).
+Descarga directa: [Vigia-0.8.10-TodoEnUno-x64.exe](https://github.com/StudioLexair/lexair-geo/releases/download/v0.8.10-prueba.1/Vigia-0.8.10-TodoEnUno-x64.exe),
+621.138.102 bytes, SHA-256
+`fe38b0864daa7289284f77aefba7ac28b97506516b3c59c02049762d14a070f9`.
+La etiqueta apunta a `8e6faaefe15fd4325062f63924b9c551d0e4b3ba`, la
+aplicación muestra versión 0.8.10, la release es pública y marcada
+`prerelease`. La suma se publicó junto al instalador y se verificó el digest
+remoto; los enlaces respondieron HTTP 200 sin autenticación.
+
+Evidencias con datos ficticios: CI `52321390127`, PostGIS `52321393352`, build
+Windows `52321396396` y ensayo Todo en Uno / publicación `52324064271`, todos
+success. El último probó arranque con servicio HTTP ajeno y por API conversiones
+XLSX, DOCX, XLS y PDF ficticias; no automatizó los selectores gráficos ni
+prueba todos los documentos o todas las condiciones. El build Windows ensayó
+instalador Servidor y ZIP portable; el ensayo separado usó Todo en Uno. No
+se han probado todos los equipos, recuperación entre equipos ni datos reales.
+
+El usuario pidió continuar el desarrollo: mantener aislados los ensayos y
+corregir SCRAM/DPAPI, migración recuperable, restauración completa, TLS,
+permisos y borrado antes de declarar una versión terminada. Oracle con
+escritura y fusión siguen desactivados; PDF experimental. No instalar esta
+prerelease sobre instalaciones o datos existentes ni en redes compartidas.
