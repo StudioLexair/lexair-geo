@@ -220,7 +220,7 @@ class _ImportSectionState extends State<ImportSection> {
           key: const Key('import-reclusos-xml'),
           onPressed: x == null || x['dryRun'] != true || (x['okRows'] as num) == 0 || _busy
               ? null : () => _sendXml(false),
-          child: const Text('2. Importar reclusos'),
+          child: const Text('2. Importar datos'),
         ),
       ]),
       if (x != null) ...[

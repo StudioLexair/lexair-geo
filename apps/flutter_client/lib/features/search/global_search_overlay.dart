@@ -22,13 +22,15 @@ import 'search_repository.dart';
 /// Sugerencias en vivo con foto, agrupadas por tipo; direcciones y zonas
 /// vuelan al mapa; guarda un historial y permite fijar búsquedas frecuentes.
 Future<void> showGlobalSearch(BuildContext context) {
+  final workspace = context.read<WorkspaceController>();
   return showGeneralDialog(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Búsqueda global',
     barrierColor: Colors.black54,
     transitionDuration: const Duration(milliseconds: 150),
-    pageBuilder: (_, a1, a2) => const Center(child: GlobalSearchOverlay()),
+    pageBuilder: (_, a1, a2) => ChangeNotifierProvider<WorkspaceController>.value(
+      value: workspace, child: const Center(child: GlobalSearchOverlay())),
     transitionBuilder: (_, anim, a2, child) => FadeTransition(
       opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
       child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(anim), child: child),

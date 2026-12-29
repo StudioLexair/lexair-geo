@@ -16,9 +16,13 @@ import 'persons_repository.dart';
 /// pertenecer además a grupos con nombre, sin duplicarse).
 /// [initialName] precarga nombre/apellidos (p. ej. el texto buscado en la
 /// búsqueda global que no encontró a nadie).
-Future<Person?> showPersonFormDialog(BuildContext context, Person? existing, {String? initialName}) =>
-    showDialog<Person>(context: context, barrierDismissible: false,
-        builder: (_) => _PersonFormDialog(existing: existing, initialName: initialName));
+Future<Person?> showPersonFormDialog(BuildContext context, Person? existing, {String? initialName}) {
+  // El navegador raíz está por encima del proveedor creado por sesión. Capturar
+  // la dependencia antes de abrir el diálogo evita buscarla fuera de su árbol.
+  final persons = context.read<WorkspaceController>().persons;
+  return showDialog<Person>(context: context, barrierDismissible: false,
+      builder: (_) => _PersonFormDialog(persons: persons, existing: existing, initialName: initialName));
+}
 
 String _initialGiven(String? name) {
   final parts = (name ?? '').trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
@@ -31,7 +35,8 @@ String _initialFamily(String? name) {
 }
 
 class _PersonFormDialog extends StatefulWidget {
-  const _PersonFormDialog({this.existing, this.initialName});
+  const _PersonFormDialog({required this.persons, this.existing, this.initialName});
+  final PersonsRepository persons;
   final Person? existing;
   final String? initialName;
 
@@ -68,13 +73,13 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
 
   Future<void> _loadGroups() async {
     try {
-      final groups = await context.read<WorkspaceController>().persons.listGroups();
+      final groups = await widget.persons.listGroups();
       if (!mounted) return;
-      if (groups.isNotEmpty) setState(() => _availableGroups = groups);
-    } on ApiException {
-      // Se conservan los grupos de la sesión (auth/me).
+      setState(() => _availableGroups = groups);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = 'No se pudo actualizar la lista de grupos: ${e.userMessage}. Se muestran los datos de la sesión, que pueden estar desactualizados.');
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudieron cargar los ${context.read<AuthController>().user?.groupTerms.lowerPlural ?? 'grupos'}. Compruebe la conexión e intente de nuevo.');
+      if (mounted) setState(() => _error = 'No se pudo actualizar la lista de grupos. Se muestran los datos de la sesión, que pueden estar desactualizados.');
     }
     if (mounted && _isNew && _groups.isEmpty && _availableGroups.isNotEmpty) {
       final origin = _availableGroups.where((g) => g.code == 'B' || g.code == 'A');
@@ -135,7 +140,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
       setState(() => _error = 'Seleccione al menos un ${context.read<AuthController>().user?.groupTerms.lowerSingular ?? 'grupo'} de origen (A o B)');
       return;
     }
-    final repo = context.read<WorkspaceController>().persons;
+    final repo = widget.persons;
     final canGroups = context.read<AuthController>().user?.can('groups.manage') ?? false;
     final canCreateGroup = canGroups;
     final body = <String, dynamic>{
@@ -202,12 +207,7 @@ class _PersonFormDialogState extends State<_PersonFormDialog> {
     final terms = user?.groupTerms ?? const GroupTerms();
     final canGroups = _isNew || (user?.can('groups.manage') ?? false);
     final canCreateGroup = user?.can('groups.manage') ?? false;
-    final shownGroups = _availableGroups.isEmpty
-        ? const [
-            GroupInfo(code: 'A', name: 'Grupo A', colorHex: '#1565C0'),
-            GroupInfo(code: 'B', name: 'Grupo B', colorHex: '#C62828'),
-          ]
-        : _availableGroups;
+    final shownGroups = _availableGroups;
     return AlertDialog(
       title: Text(_isNew ? 'Nueva persona' : 'Editar ${widget.existing!.code}'),
       content: SizedBox(

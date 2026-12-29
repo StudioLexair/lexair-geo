@@ -1194,3 +1194,23 @@ commit, pendiente de resultado. No es una auditoría de todas las rutas.
 La publicación de prueba sigue siendo para una VM limpia con datos ficticios,
 con las advertencias anteriores. No sustituir ni actualizar el instalador
 público sin indicar claramente qué commit y pruebas contiene.
+
+### Trabajo posterior a 0.8.11 (en curso; no publicado)
+
+Se trabaja en la carga de grupos de «Nueva persona», el estado del servidor y
+la presentación de importación. El proveedor `WorkspaceController` está bajo
+el `Navigator` raíz; el formulario ahora recibe el repositorio desde el contexto
+que abre el diálogo y la búsqueda global vuelve a exponer el proveedor en su
+ruta. Se añadió una prueba que reproduce esa jerarquía y verifica nombres y
+grupos devueltos por el servidor. El estado muestra métricas del API y barras
+solo cuando hay datos suficientes; el límite de conexiones es global, mientras
+que la cifra corresponde únicamente a la base actual. El texto de importación
+es más general, pero el XML conserva su función especializada, claramente
+indicada. Estas modificaciones necesitan verificación de Actions.
+
+Está pendiente acordar qué significa «sin grupo»: las importaciones y permisos
+actuales requieren origen A/B, que no es lo mismo que una clasificación
+adicional ni que su color. No se debe asignar un origen oculto ni habilitar
+registros sin un modelo de autorización revisado. Tampoco se ha autorizado
+publicar una nueva versión. Siguen pendientes todos los trabajos de seguridad,
+instalador, concurrencia, importaciones y recuperación indicados arriba.

@@ -69,16 +69,66 @@ class ServerStatusSection extends StatelessWidget {
   Widget build(BuildContext context) => AsyncSection<Json>(
     title: 'Estado del servidor',
     load: repo.status,
-    builder: (context, s, _) => ListView(padding: const EdgeInsets.all(16), children: [
-      KeyValueTable(data: {
-        'api': s['api'],
-        'database': s['database'],
-        'tiles': s['tiles'],
-      }, labels: const {
-        'api': 'API', 'database': 'Base de datos', 'tiles': 'Servicio de mosaicos',
-        'uptimeS': 'Tiempo activo (s)', 'latencyMs': 'Latencia (ms)', 'size_bytes': 'Tamaño (bytes)',
-      }),
-    ]),
+    builder: (context, s, _) {
+      final api = (s['api'] as Map<String, dynamic>?) ?? const {};
+      final db = (s['database'] as Map<String, dynamic>?) ?? const {};
+      final tiles = (s['tiles'] as Map<String, dynamic>?) ?? const {};
+      final memory = (api['memory'] as Map<String, dynamic>?) ?? const {};
+      final pool = (api['pool'] as Map<String, dynamic>?) ?? const {};
+      num? number(Object? value) => value is num ? value : num.tryParse('$value');
+      String mb(Object? value) {
+        final n = number(value);
+        return n == null ? '—' : '${(n / 1048576).toStringAsFixed(1)} MiB';
+      }
+      Widget metric(String label, String value, IconData icon) => SizedBox(
+        width: 210,
+        child: Card(child: ListTile(leading: Icon(icon), title: Text(value), subtitle: Text(label))),
+      );
+      Widget proportion(String title, num? used, num? total, String detail) {
+        final ratio = used != null && total != null && total > 0 && used >= 0
+            ? (used / total).clamp(0.0, 1.0).toDouble() : null;
+        return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (ratio != null) ...[
+              LinearProgressIndicator(value: ratio),
+              const SizedBox(height: 8),
+            ],
+            Text(ratio != null ? detail : 'Sin datos suficientes para calcular la proporción'),
+          ],
+        )));
+      }
+      final total = number(pool['total']);
+      final idle = number(pool['idle']);
+      final busy = total != null && idle != null && idle <= total ? total - idle : null;
+      final connections = number(db['connections']);
+      final maxConnections = number(db['max_connections']);
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          metric('API · tiempo activo', api['uptimeS'] == null ? '—' : '${api['uptimeS']} s', Icons.timer_outlined),
+          metric('Base de datos', db['ok'] == true ? 'Disponible' : db['ok'] == false ? 'No disponible' : 'Sin datos', Icons.storage),
+          metric('Mosaicos', tiles['ok'] == true ? 'Disponible' : tiles['ok'] == false ? 'No disponible' : 'Sin datos', Icons.map_outlined),
+          metric('Latencia de base de datos', db['latencyMs'] == null ? '—' : '${db['latencyMs']} ms', Icons.speed),
+          metric('Base de datos · tamaño', mb(db['size_bytes']), Icons.dataset_outlined),
+          metric('Memoria API · proceso RSS', memory['rssMb'] == null ? '—' : '${memory['rssMb']} MiB', Icons.memory),
+          metric('Memoria API · heap usado', memory['heapUsedMb'] == null ? '—' : '${memory['heapUsedMb']} MiB', Icons.memory),
+          metric('Pool API · en espera', pool['waiting'] == null ? '—' : '${pool['waiting']}', Icons.hourglass_empty),
+        ]),
+        const SizedBox(height: 16),
+        proportion('Conexiones ocupadas del pool API', busy, total,
+          '${busy ?? '—'} ocupadas de ${total ?? '—'} · ${idle ?? '—'} libres'),
+        const SizedBox(height: 8),
+        proportion('Conexiones de esta base / límite del servidor', connections, maxConnections,
+          '${connections ?? '—'} conexiones de esta base · límite global ${maxConnections ?? '—'}; otras bases también usan el límite'),
+        const SizedBox(height: 16),
+        ExpansionTile(title: const Text('Detalles técnicos'), children: [
+          Padding(padding: const EdgeInsets.all(12), child: KeyValueTable(data: {
+            'api': s['api'], 'database': s['database'], 'tiles': s['tiles'],
+          }, labels: const {'api': 'API', 'database': 'Base de datos', 'tiles': 'Servicio de mosaicos'})),
+        ]),
+      ]);
+    },
   );
 }
 

@@ -37,7 +37,7 @@ void main() {
     };
     fake.on('GET /groups', {
       'items': [
-        {'code': 'A', 'name': 'Grupo A', 'colorHex': '#1565C0', 'activeMembers': 3},
+        {'code': 'A', 'name': 'Directorio actualizado', 'colorHex': '#1565C0', 'activeMembers': 3},
         {'code': 'B', 'name': 'Grupo B', 'colorHex': '#C62828', 'activeMembers': 2},
         {'code': 'ESTUDIANTES', 'name': 'Estudiantes', 'colorHex': '#6A1B9A', 'activeMembers': 0},
       ],
@@ -89,9 +89,11 @@ void main() {
       providers: [
         Provider<AppServices>.value(value: services),
         ChangeNotifierProvider<AuthController>.value(value: auth),
-        ChangeNotifierProvider<WorkspaceController>.value(value: ws),
       ],
-      child: const MaterialApp(home: Scaffold(body: PersonSearchPanel())),
+      // Como en la aplicación real, el proveedor de sesión está debajo del
+      // navegador raíz; el diálogo no puede buscarlo desde su propio contexto.
+      child: MaterialApp(home: ChangeNotifierProvider<WorkspaceController>.value(
+        value: ws, child: const Scaffold(body: PersonSearchPanel()))),
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -110,7 +112,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('pf-new-group-name')), findsOneWidget);
     expect(find.text('Equipos:'), findsOneWidget);
-    expect(find.text('Equipo A'), findsOneWidget);
+    expect(fake.calls, contains('GET /groups'));
+    expect(find.text('Directorio actualizado'), findsOneWidget,
+        reason: 'usa el nombre del servidor, no el nombre anterior de la sesión');
+    expect(find.textContaining('No se pudieron cargar'), findsNothing);
     expect(find.byKey(const Key('pf-group-ESTUDIANTES')), findsOneWidget,
         reason: 'los grupos con nombre ya existentes salen como chips');
     expect(find.text('Estudiantes'), findsWidgets);
