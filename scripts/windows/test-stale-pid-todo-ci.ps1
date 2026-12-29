@@ -75,15 +75,21 @@ function Run-UI([bool]$keep) {
   }
 }
 function Start-TestPg([string]$ctl) {
-  & $ctl -D $data -o "-p $port" -l $log -w -t 60 start | Out-Host
-  if ($LASTEXITCODE -ne 0) { throw 'No arrancó el PostgreSQL ficticio' }
+  # No canalizar pg_ctl: el servidor puede heredar la tubería y mantenerla
+  # abierta. Esperar únicamente al proceso pg_ctl, nunca al árbol de procesos.
+  $p = Start-Process -FilePath $ctl -ArgumentList @('-D',"`"$data`"",'-o',"`"-p $port`"",'-l',"`"$log`"",'-w','-t','60','start') -PassThru -NoNewWindow
+  if (-not $p.WaitForExit(90000)) { throw 'Tiempo agotado al arrancar PostgreSQL ficticio' }
+  if ($p.ExitCode -ne 0) { throw 'No arrancó el PostgreSQL ficticio' }
 }
 function Stop-TestPg([string]$ctl) {
-  & $ctl -D $data -m fast -w -t 60 stop | Out-Host
-  if ($LASTEXITCODE -ne 0) { throw 'No se detuvo el PostgreSQL ficticio' }
+  $p = Start-Process -FilePath $ctl -ArgumentList @('-D',"`"$data`"",'-m','fast','-w','-t','60','stop') -PassThru -NoNewWindow
+  if (-not $p.WaitForExit(90000)) { throw 'Tiempo agotado al detener PostgreSQL ficticio' }
+  if ($p.ExitCode -ne 0) { throw 'No se detuvo el PostgreSQL ficticio' }
 }
 # Instala binarios anteriores en el runner, crea un clúster y una fila ficticia.
-$setup = Start-Process -FilePath $installer.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=local',"/DIR=`"$old`"") -PassThru -Wait
+Write-Host 'Instalando paquete inicial ficticio.'
+$setup = Start-Process -FilePath $installer.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=local',"/DIR=`"$old`"") -PassThru
+if (-not $setup.WaitForExit(600000)) { Stop-Process -Id $setup.Id -Force -ErrorAction SilentlyContinue; throw 'Tiempo agotado en instalación inicial' }
 if ($setup.ExitCode -ne 0) { throw 'No instaló el paquete inicial' }
 $bin = Join-Path $old 'servidor\pg\bin'
 $ctl = Join-Path $bin 'pg_ctl.exe'
@@ -91,6 +97,7 @@ $psql = Join-Path $bin 'psql.exe'
 & (Join-Path $bin 'initdb.exe') -D $data -U ci_ficticio -A trust -E UTF8 --locale=C | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'initdb ficticio falló' }
 try {
+  Write-Host 'Inicializando clúster y creando fila ficticia.'
   Start-TestPg $ctl
   & $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p $port -U ci_ficticio -d postgres -c "CREATE TABLE test_ficticio (valor text); INSERT INTO test_ficticio VALUES ('solo prueba');" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'No se creó la fila ficticia' }
@@ -103,6 +110,7 @@ try {
   'solo ficticio' | Set-Content -LiteralPath $marker -Encoding ascii
   # Igual que el escenario reportado: faltan los binarios previos.
   Remove-Item -LiteralPath $old -Recurse -Force
+  Write-Host 'Ensayando conservar con PID residual.'
   Run-UI $true
   if (-not (Test-Path -LiteralPath $pidFile) -or -not (Test-Path -LiteralPath $marker)) { throw 'Conservar modificó datos ficticios' }
   $bin = Join-Path $new 'servidor\pg\bin'
@@ -114,6 +122,7 @@ try {
   [IO.File]::WriteAllLines($pidFile, [string[]]$pidLines, [Text.Encoding]::ASCII)
   # Eliminar también estos binarios antes de ensayar la opción de borrar.
   Remove-Item -LiteralPath $new -Recurse -Force
+  Write-Host 'Ensayando borrar con PID residual.'
   Run-UI $false
   if (Test-Path -LiteralPath $data) { throw 'La base ficticia no se borró tras confirmar' }
   Write-Host 'TodoEnUno: PID residual y binarios previos ausentes; conservar y borrar verificados con PostgreSQL ficticio.'
