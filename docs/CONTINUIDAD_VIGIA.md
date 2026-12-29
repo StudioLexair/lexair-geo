@@ -18,12 +18,21 @@ opciones de conservar y borrar mediante la interfaz con datos ficticios, y
 que un PID ocupado por un proceso ajeno se rechace sin borrar. El caso de PID
 inexistente se probó directamente en el helper, no en el flujo UI completo.
 
-Esto NO corrige el error; el flujo conserva/borrar completo con PID residual,
-concurrencia, protección de procesos ajenos en el caso corregido, usuario
-elevado diferente y recuperación con binarios eliminados requieren resolución
-y pruebas Windows. No recomendar borrar el PID manualmente ni usar la
-prerelease con datos reales o instalaciones existentes. Ninguna nueva versión
-se publicó para esta incidencia.
+Hay una corrección candidata en desarrollo: reconocer un PID residual solo si
+la ruta del archivo coincide, el PID no está en uso y no se ve ningún proceso
+PostgreSQL, Node o VIGÍA; el helper no elimina datos y emite una marca de estado.
+Para borrar, el instalador debe recibir confirmación y repite la comprobación;
+para conservar deja intacto el archivo. Este criterio es intencionalmente
+conservador y podría bloquear por un Node o PostgreSQL ajeno. Se añadieron
+pruebas UI y de procesos ficticios, aún sin resultado al escribir esta nota.
+
+No considerar terminado ni publicar hasta probar en Windows el instalador
+TodoEnUno con base activa, PID residual y binarios anteriores ausentes, ambas
+opciones, procesos ajenos, concurrencia y fallo de borrado; aclarar además el
+perfil de usuario elevado. La doble comprobación no elimina por sí sola la
+carrera entre ella y la eliminación. No recomendar borrar el PID manualmente
+ni usar la prerelease con datos reales o instalaciones existentes. Ninguna
+nueva versión se publicó para esta incidencia.
 
 ## Entre calles integrado en candidato de prueba (sin release)
 

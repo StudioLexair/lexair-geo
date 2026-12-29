@@ -373,6 +373,26 @@ begin
     Result := True;  // rol fijado por /ROLE=
 end;
 
+// El código 2 solo es válido si el helper produjo su marca de resultado en
+// esta ejecución. Un fallo de PowerShell que devuelva 2 nunca basta por sí solo.
+function ComprobarCierre(const Argumentos: string; var Codigo: Integer): Boolean;
+var Ruta: string; Estado: AnsiString;
+begin
+  Result := False;
+  Ruta := ExpandConstant('{tmp}\estado-cierre.txt');
+  if FileExists(Ruta) and not DeleteFile(Ruta) then Exit;
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Argumentos, '', SW_HIDE, ewWaitUntilTerminated, Codigo) then Exit;
+  if Codigo = 0 then begin
+    Result := True;
+    Exit;
+  end;
+  if Codigo <> 2 then Exit;
+  if not LoadStringFromFile(Ruta, Estado) then Exit;
+  Result := Estado = 'PID_RESIDUAL';
+  DeleteFile(Ruta);
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var U, Msg, Vieja, Datos, Argumentos: string;
     Codigo: Integer; Borrar: Boolean;
@@ -441,9 +461,9 @@ begin
     ExtractTemporaryFile('cerrar-vigia.ps1');
     Argumentos := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
       ExpandConstant('{tmp}\cerrar-vigia.ps1') + '" -InstallDir "' +
-      ExpandConstant('{app}') + '" -DataDir "' + Datos + '"';
-    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      Argumentos, '', SW_HIDE, ewWaitUntilTerminated, Codigo) or (Codigo <> 0) then begin
+      ExpandConstant('{app}') + '" -DataDir "' + Datos + '" -StatusFile "' +
+      ExpandConstant('{tmp}\estado-cierre.txt') + '"';
+    if not ComprobarCierre(Argumentos, Codigo) then begin
       Log('No se pudo verificar el cierre seguro de VIGÍA.');
       if not WizardSilent then
         MsgBox('No se pudo cerrar o verificar el servidor de VIGÍA con seguridad. ' +
@@ -453,12 +473,21 @@ begin
       Exit;
     end;
     if Borrar and DirExists(Datos) then begin
-      // Nunca borrar si persiste un PID o el directorio es un enlace/junction.
-      if FileExists(Datos + '\postmaster.pid') or
-         ((WindowsGetFileAttributes(Datos) and $400) <> 0) then begin
-        if not WizardSilent then MsgBox('No se puede comprobar que la base esté detenida o la carpeta es un enlace. No se han borrado los datos.', mbError, MB_OK);
+      // Nunca borrar una carpeta que sea un enlace/junction.
+      if (WindowsGetFileAttributes(Datos) and $400) <> 0 then begin
+        if not WizardSilent then MsgBox('La carpeta de datos es un enlace. No se han borrado los datos.', mbError, MB_OK);
         Result := False;
         Exit;
+      end;
+      if FileExists(Datos + '\postmaster.pid') then begin
+        // PID residual: la comprobación se repite justo antes del borrado.
+        // Cualquier cambio o error bloquea. El helper no modifica la base.
+        if (Codigo <> 2) or not ComprobarCierre(Argumentos, Codigo) or
+          (Codigo <> 2) then begin
+          if not WizardSilent then MsgBox('No se puede verificar que la base esté detenida. No se han borrado los datos.', mbError, MB_OK);
+          Result := False;
+          Exit;
+        end;
       end;
       if not DelTree(Datos, True, True, True) then begin
         if not WizardSilent then MsgBox('No se pudo borrar por completo la base; puede haber datos parcialmente eliminados. Revise la carpeta antes de reintentar.', mbError, MB_OK);

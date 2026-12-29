@@ -22,11 +22,16 @@ function Click-Button($window, [string]$pattern) {
   }
   return $false
 }
-function Run-Choice([bool]$keep, [bool]$testRetry = $false) {
+function Run-Choice([bool]$keep, [bool]$testRetry = $false, [bool]$stalePid = $false) {
   New-Item -ItemType Directory -Force $data | Out-Null
   'ficticio' | Set-Content -LiteralPath $marker
   $fakePid = Join-Path $data 'postmaster.pid'
   if ($testRetry) { @([string]$PID, $data) | Set-Content -LiteralPath $fakePid }
+  if ($stalePid) {
+    if (Get-CimInstance Win32_Process -Filter 'ProcessId=2147483647') { throw 'PID de prueba ocupado' }
+    if (@(Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('postgres.exe','lexair_geo.exe','node.exe') }).Count -gt 0) { throw 'El runner no está aislado' }
+    @('2147483647', $data) | Set-Content -LiteralPath $fakePid
+  }
   $p = Start-Process -FilePath $exe -ArgumentList @('/NORESTART','/ROLE=cliente',"/DIR=$root") -PassThru
   $chosen = $false; $confirmed = $false; $closed = $false; $blocked = $false
   try {
@@ -81,7 +86,10 @@ function Run-Choice([bool]$keep, [bool]$testRetry = $false) {
     if (-not $p.HasExited) { throw 'El asistente interactivo no terminó' }
     if ($p.ExitCode -ne 0 -or -not $chosen -or -not $closed -or (-not $keep -and -not $confirmed) -or ($testRetry -and -not $blocked)) { throw "No se completó la ruta interactiva: exit=$($p.ExitCode), elección=$chosen, confirmación=$confirmed, cierre=$closed" }
     if ((Test-Path -LiteralPath $marker) -ne $keep) { throw 'El resultado de conservación/borrado no coincide con la elección' }
-    Write-Host "Opción interactiva verificada: conservar=$keep"
+    if ($stalePid -and ((Test-Path -LiteralPath $fakePid) -ne $keep)) { throw 'El PID ficticio no coincide con la opción elegida' }
+    Write-Host "Opción interactiva verificada: conservar=$keep, PID residual=$stalePid"
+    # Limpieza solo en el runner CI; se verificó antes que conservar no lo toca.
+    if ($stalePid -and $keep) { Remove-Item -LiteralPath $fakePid }
   } finally {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   }
@@ -89,3 +97,5 @@ function Run-Choice([bool]$keep, [bool]$testRetry = $false) {
 Run-Choice $true
 Run-Choice $false
 Run-Choice $false $true
+Run-Choice $true $false $true
+Run-Choice $false $false $true
