@@ -1,0 +1,42 @@
+# Ensayo destructivo únicamente en runner Windows efímero con datos ficticios.
+name: pid-residual-todo-ci
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: 'ID del build Windows completado con el instalador candidato'
+        required: true
+        type: string
+      build_sha:
+        description: 'Commit exacto del build candidato'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pid-residual-todo:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verificar build candidato
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          BUILD_SHA: ${{ inputs.build_sha }}
+        run: |
+          if ($env:BUILD_RUN -notmatch '^\d+$' -or $env:BUILD_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Entrada no válida' }
+          $run = gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.name -ne 'build-windows' -or $run.head_sha -ne $env:BUILD_SHA -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'El build no coincide o no ha pasado' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lexair-geo-windows
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: out
+      - name: Ensayar conservar y borrar con PostgreSQL ficticio y TodoEnUno
+        shell: pwsh
+        run: ./scripts/windows/test-stale-pid-todo-ci.ps1

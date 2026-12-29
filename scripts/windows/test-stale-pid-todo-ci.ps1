@@ -1,0 +1,122 @@
+# Integración destructiva EXCLUSIVAMENTE en un runner CI efímero con base ficticia.
+$ErrorActionPreference = 'Stop'
+if ($env:CI -ne 'true' -or -not $env:RUNNER_TEMP -or -not $env:GITHUB_WORKSPACE) { throw 'Solo ejecutar en runner CI efímero' }
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$installer = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'out') -Filter '*TodoEnUno-x64.exe' | Select-Object -First 1
+if (-not $installer) { throw 'Falta instalador TodoEnUno candidato' }
+$old = Join-Path $env:RUNNER_TEMP 'VigiaAnteriorFicticio'
+$new = Join-Path $env:RUNNER_TEMP 'VigiaNuevaFicticia'
+$data = Join-Path $env:LOCALAPPDATA 'VIGIA\datos'
+$pidFile = Join-Path $data 'postmaster.pid'
+$marker = Join-Path $data 'marcador-ficticio.txt'
+$log = Join-Path $env:RUNNER_TEMP 'vigia-pg-ficticio.log'
+$port = 55432
+if (Test-Path -LiteralPath $data) { throw 'El runner no está limpio: abortar sin modificar datos' }
+if (@(Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('postgres.exe','lexair_geo.exe','node.exe') }).Count -gt 0) { throw 'El runner no está aislado' }
+$tree = [System.Windows.Automation.TreeScope]::Descendants
+$any = [System.Windows.Automation.Condition]::TrueCondition
+function Click-Button($window, [string]$pattern) {
+  foreach ($el in $window.FindAll($tree, $any)) {
+    if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and $el.Current.Name -match $pattern -and $el.Current.IsEnabled) {
+      $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      return $true
+    }
+  }
+  return $false
+}
+function Run-UI([bool]$keep) {
+  $p = Start-Process -FilePath $installer.FullName -ArgumentList @('/NORESTART','/ROLE=local',"/DIR=`"$new`"") -PassThru
+  $chosen = $false; $confirmed = $false; $closed = $false
+  try {
+    $until = (Get-Date).AddMinutes(15)
+    while ((Get-Date) -lt $until -and -not $p.HasExited) {
+      foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $any)) {
+        if ($w.Current.Name -notmatch '^Instalar( - VIGÍA \(Lexair Geo\))?$') { continue }
+        $els = $w.FindAll($tree, $any)
+        $text = ($els | ForEach-Object { $_.Current.Name }) -join ' '
+        if ($text -match 'Desea CONSERVAR la base de datos') {
+          if ($chosen) { throw 'Pregunta de conservación repetida' }
+          $chosen = $true
+          if ($keep) { [void](Click-Button $w '^S[ií]$') } else { [void](Click-Button $w '^No$') }
+        } elseif ($text -match 'Eliminar PERMANENTEMENTE la base') {
+          if ($keep) { throw 'Se pidió borrar al conservar' }
+          $confirmed = $true; [void](Click-Button $w '^S[ií]$')
+        } elseif ($text -match 'Para continuar se cerrar') {
+          $closed = $true; [void](Click-Button $w '^S[ií]$')
+        } elseif ($text -match 'No se pudo cerrar o verificar|No se pudo borrar|No se puede comprobar|La carpeta de datos es un enlace') {
+          throw "El instalador bloqueó el ensayo: $text"
+        } elseif ($text -match 'Resumen de la instalaci') {
+          foreach ($el in $els) {
+            if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::CheckBox -and $el.Current.Name -match 'Abrir VIG') {
+              $toggle = $el.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+              if ($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
+            }
+          }
+          [void](Click-Button $w '^Finalizar$')
+        } elseif (Click-Button $w '^Finalizar$') {
+        } elseif (Click-Button $w '^Instalar$') {
+        } else {
+          foreach ($el in $els) {
+            if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::RadioButton -and $el.Current.Name -match '^Acepto') {
+              $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            }
+          }
+          [void](Click-Button $w '^Siguiente')
+        }
+      }
+      Start-Sleep -Milliseconds 500
+      $p.Refresh()
+    }
+    if (-not $p.HasExited) { throw 'Tiempo agotado en instalador TodoEnUno' }
+    if ($p.ExitCode -ne 0 -or -not $chosen -or -not $closed -or (-not $keep -and -not $confirmed)) { throw "Instalación incompleta: exit=$($p.ExitCode) conservar=$keep" }
+  } finally {
+    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  }
+}
+function Start-TestPg([string]$ctl) {
+  & $ctl -D $data -o "-p $port" -l $log -w -t 60 start | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'No arrancó el PostgreSQL ficticio' }
+}
+function Stop-TestPg([string]$ctl) {
+  & $ctl -D $data -m fast -w -t 60 stop | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'No se detuvo el PostgreSQL ficticio' }
+}
+# Instala binarios anteriores en el runner, crea un clúster y una fila ficticia.
+$setup = Start-Process -FilePath $installer.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ROLE=local',"/DIR=`"$old`"") -PassThru -Wait
+if ($setup.ExitCode -ne 0) { throw 'No instaló el paquete inicial' }
+$bin = Join-Path $old 'servidor\pg\bin'
+$ctl = Join-Path $bin 'pg_ctl.exe'
+$psql = Join-Path $bin 'psql.exe'
+& (Join-Path $bin 'initdb.exe') -D $data -U ci_ficticio -A trust -E UTF8 --locale=C | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'initdb ficticio falló' }
+try {
+  Start-TestPg $ctl
+  & $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p $port -U ci_ficticio -d postgres -c "CREATE TABLE test_ficticio (valor text); INSERT INTO test_ficticio VALUES ('solo prueba');" | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'No se creó la fila ficticia' }
+  $pidLines = @(Get-Content -LiteralPath $pidFile)
+  Stop-TestPg $ctl
+  if ($pidLines.Count -lt 2) { throw 'Faltan líneas del PID de prueba' }
+  $pidLines[0] = '2147483647'
+  if (Get-CimInstance Win32_Process -Filter 'ProcessId=2147483647') { throw 'PID de prueba ocupado' }
+  [IO.File]::WriteAllLines($pidFile, [string[]]$pidLines, [Text.Encoding]::ASCII)
+  'solo ficticio' | Set-Content -LiteralPath $marker -Encoding ascii
+  # Igual que el escenario reportado: faltan los binarios previos.
+  Remove-Item -LiteralPath $old -Recurse -Force
+  Run-UI $true
+  if (-not (Test-Path -LiteralPath $pidFile) -or -not (Test-Path -LiteralPath $marker)) { throw 'Conservar modificó datos ficticios' }
+  $bin = Join-Path $new 'servidor\pg\bin'
+  $ctl = Join-Path $bin 'pg_ctl.exe'; $psql = Join-Path $bin 'psql.exe'
+  Start-TestPg $ctl
+  $value = (& $psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p $port -U ci_ficticio -d postgres -tAc 'SELECT valor FROM test_ficticio').Trim()
+  if ($LASTEXITCODE -ne 0 -or $value -ne 'solo prueba') { throw 'La fila ficticia no se conservó' }
+  Stop-TestPg $ctl
+  [IO.File]::WriteAllLines($pidFile, [string[]]$pidLines, [Text.Encoding]::ASCII)
+  Run-UI $false
+  if (Test-Path -LiteralPath $data) { throw 'La base ficticia no se borró tras confirmar' }
+  Write-Host 'TodoEnUno: PID residual y binarios previos ausentes; conservar y borrar verificados con PostgreSQL ficticio.'
+} finally {
+  if ((Test-Path -LiteralPath $ctl) -and (Test-Path -LiteralPath $pidFile)) {
+    & $ctl -D $data -m fast -w -t 30 stop 2>&1 | Out-Host
+  }
+}

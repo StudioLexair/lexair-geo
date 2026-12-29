@@ -26,6 +26,12 @@ para conservar deja intacto el archivo. Este criterio es intencionalmente
 conservador y podría bloquear por un Node o PostgreSQL ajeno. Se añadieron
 pruebas UI y de procesos ficticios, aún sin resultado al escribir esta nota.
 
+Se preparó `pid-residual-todo-ci.yml` / `test-stale-pid-todo-ci.ps1` para
+ensayar TodoEnUno con un clúster PostgreSQL y una fila ficticios, PID residual,
+binarios anteriores eliminados, instalación conservando y lectura de la fila,
+y borrado confirmado. Pendiente de ejecutar contra el build candidato. Este
+ensayo no demuestra seguridad ante una reapertura concurrente.
+
 No considerar terminado ni publicar hasta probar en Windows el instalador
 TodoEnUno con base activa, PID residual y binarios anteriores ausentes, ambas
 opciones, procesos ajenos, concurrencia y fallo de borrado; aclarar además el
