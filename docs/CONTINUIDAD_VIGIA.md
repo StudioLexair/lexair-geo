@@ -1,5 +1,15 @@
 # VIGÍA: entrega y continuidad para el siguiente agente
 
+## Preparación de VIGÍA 0.8.11
+
+El usuario pidió subir la versión a 0.8.11 después de publicar la prueba 2. Se
+actualizó `pubspec.yaml` a `0.8.11+19`; se debe compilar un nuevo instalador y
+comprobar su versión interna, huella y pruebas en Actions. Preparar publicación
+solo como **prerelease**, aislada y con datos ficticios: cambiar el número no
+resuelve concurrencia, migración, restauración ni autenticación `trust`. No
+instalar sobre la máquina con instalación previa ni datos reales. En el momento
+de esta anotación aún no existe una nueva publicación verificada.
+
 ## Incidencia: instalador y PID antiguo (investigación)
 
 El usuario desinstaló VIGÍA y borró la carpeta del programa/servidor. El
