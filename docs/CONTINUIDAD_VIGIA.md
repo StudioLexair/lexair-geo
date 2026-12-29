@@ -12,12 +12,18 @@ proceso pueda acceder a la carpeta. No pedir ni publicar datos de la base.
 
 Se agregó `scripts/windows/test-installer-stale-pid-ci.ps1`, ensayo aislado
 con PID ficticio inexistente y un marcador, para reproducir el bloqueo del
-helper actual y verificar que no borra el marcador. Esto NO corrige el error;
-el flujo conserva/borrar completo, concurrencia, protección de procesos ajenos,
-usuario elevado diferente y recuperación con binarios eliminados requieren
-resolución y pruebas Windows. No recomendar borrar el PID manualmente ni usar
-la prerelease con datos reales o instalaciones existentes. Ninguna nueva
-versión se publicó para esta incidencia.
+helper actual y verificar que no borra el marcador. Actions Windows
+`52532459601`, commit `fec2c9b`: success. Esa misma ejecución probó las
+opciones de conservar y borrar mediante la interfaz con datos ficticios, y
+que un PID ocupado por un proceso ajeno se rechace sin borrar. El caso de PID
+inexistente se probó directamente en el helper, no en el flujo UI completo.
+
+Esto NO corrige el error; el flujo conserva/borrar completo con PID residual,
+concurrencia, protección de procesos ajenos en el caso corregido, usuario
+elevado diferente y recuperación con binarios eliminados requieren resolución
+y pruebas Windows. No recomendar borrar el PID manualmente ni usar la
+prerelease con datos reales o instalaciones existentes. Ninguna nueva versión
+se publicó para esta incidencia.
 
 ## Entre calles integrado en candidato de prueba (sin release)
 
