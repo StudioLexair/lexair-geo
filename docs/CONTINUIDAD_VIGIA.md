@@ -32,8 +32,12 @@ ficticios; no demuestra el caso completo de TodoEnUno ni concurrencia.
 Se preparó `pid-residual-todo-ci.yml` / `test-stale-pid-todo-ci.ps1` para
 ensayar TodoEnUno con un clúster PostgreSQL y una fila ficticios, PID residual,
 binarios anteriores eliminados, instalación conservando y lectura de la fila,
-y borrado confirmado. Pendiente de ejecutar contra el build candidato. Este
-ensayo no demuestra seguridad ante una reapertura concurrente.
+y borrado confirmado. Build Windows `52535472988` sobre `c600170` success;
+la primera ejecución `52534437220` falló por seleccionar un paquete de mapa
+incompatible, no por el instalador. El despacho directo del workflow nuevo
+falló con 404 al no existir en la rama predeterminada; se configuró activación
+por push y está pendiente su resultado. Este ensayo no demuestra seguridad
+ante una reapertura concurrente.
 
 No considerar terminado ni publicar hasta probar en Windows el instalador
 TodoEnUno con base activa, PID residual y binarios anteriores ausentes, ambas
