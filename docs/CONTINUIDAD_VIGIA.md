@@ -38,17 +38,20 @@ incompatible, no por el instalador. La ejecución TodoEnUno `52539322038` se
 canceló tras quedar bloqueada la tubería de `pg_ctl`; el ensayo se corrigió.
 La ejecución `52545194611` confirmó conservar el PID y una fila PostgreSQL
 ficticia, y arrancar la base después; falló antes de probar borrar al retirar
-una DLL del programa de prueba, que seguía bloqueada. Se ajustó el cierre del
-programa exacto de CI y falta repetir. Ninguno de estos ensayos demuestra
-seguridad ante una reapertura concurrente.
+una DLL del programa de prueba, que seguía bloqueada. Tras ajustar el cierre
+del programa exacto del runner, la ejecución `52546253460` success: TodoEnUno,
+PID residual y binarios anteriores ausentes, conservar, arrancar PostgreSQL y
+leer una fila ficticia, y borrar la base después de confirmar. El build
+Windows `52535472988` también pasó `smoke-install`, que comprueba cierre de una
+instalación activa con conservación en el ensayo de servidor, no el borrado
+con base activa. Ninguno demuestra seguridad ante reapertura concurrente.
 
-No considerar terminado ni publicar hasta probar en Windows el instalador
-TodoEnUno con base activa, PID residual y binarios anteriores ausentes, ambas
-opciones, procesos ajenos, concurrencia y fallo de borrado; aclarar además el
-perfil de usuario elevado. La doble comprobación no elimina por sí sola la
-carrera entre ella y la eliminación. No recomendar borrar el PID manualmente
-ni usar la prerelease con datos reales o instalaciones existentes. Ninguna
-nueva versión se publicó para esta incidencia.
+No considerar terminado ni publicar hasta resolver y probar concurrencia y
+fallo de borrado, comprobar TodoEnUno con base activa al seleccionar borrar y
+aclarar el perfil de usuario elevado. La doble comprobación no elimina por sí
+sola la carrera entre ella y la eliminación. No recomendar borrar el PID
+manualmente ni usar la prerelease con datos reales o instalaciones existentes.
+Ninguna nueva versión se publicó para esta incidencia.
 
 ## Entre calles integrado en candidato de prueba (sin release)
 
