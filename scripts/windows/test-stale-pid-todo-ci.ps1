@@ -145,8 +145,22 @@ try {
   Remove-Item -LiteralPath $new -Recurse -Force
   Write-Host 'Ensayando borrar con PID residual.'
   Run-UI $false
+  Stop-CiApp $new
   if (Test-Path -LiteralPath $data) { throw 'La base ficticia no se borró tras confirmar' }
-  Write-Host 'TodoEnUno: PID residual y binarios previos ausentes; conservar y borrar verificados con PostgreSQL ficticio.'
+  Write-Host 'PID residual: conservar y borrar verificados con PostgreSQL ficticio.'
+  # Nuevo clúster ficticio: comprobar que borrar también detiene una base
+  # realmente activa, usando el ejecutable de la instalación seleccionada.
+  & (Join-Path $bin 'initdb.exe') -D $data -U ci_ficticio -A trust -E UTF8 --locale=C | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'Segundo initdb ficticio falló' }
+  Start-TestPg $ctl
+  $activeId = [int](@(Get-Content -LiteralPath $pidFile -TotalCount 1)[0])
+  if (-not (Get-CimInstance Win32_Process -Filter "ProcessId=$activeId")) { throw 'PostgreSQL ficticio no está activo' }
+  Write-Host 'Ensayando borrar con PostgreSQL realmente activo.'
+  Run-UI $false
+  Stop-CiApp $new
+  if (Test-Path -LiteralPath $data) { throw 'La base activa ficticia no se borró' }
+  if (Get-CimInstance Win32_Process -Filter "ProcessId=$activeId") { throw 'El proceso de PostgreSQL ficticio no terminó' }
+  Write-Host 'TodoEnUno: PID residual y PostgreSQL activo verificados con datos ficticios.'
 } finally {
   if ((Test-Path -LiteralPath $ctl) -and (Test-Path -LiteralPath $pidFile)) {
     & $ctl -D $data -m fast -w -t 30 stop 2>&1 | Out-Host
