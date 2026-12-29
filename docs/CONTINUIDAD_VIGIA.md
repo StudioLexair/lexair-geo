@@ -1,5 +1,24 @@
 # VIGÍA: entrega y continuidad para el siguiente agente
 
+## Incidencia: instalador y PID antiguo (investigación)
+
+El usuario desinstaló VIGÍA y borró la carpeta del programa/servidor. El
+instalador encontró una base en el perfil, preguntó por conservar/borrar y,
+tras confirmar borrar, bloqueó el proceso al no verificar el cierre. El usuario
+observó `postmaster.pid`; consultó el PID y no encontró un proceso con ese ID,
+y su consulta de procesos `postgres.exe` no devolvió resultados. La hipótesis
+es un PID residual, no una demostración completa de la causa o de que ningún
+proceso pueda acceder a la carpeta. No pedir ni publicar datos de la base.
+
+Se agregó `scripts/windows/test-installer-stale-pid-ci.ps1`, ensayo aislado
+con PID ficticio inexistente y un marcador, para reproducir el bloqueo del
+helper actual y verificar que no borra el marcador. Esto NO corrige el error;
+el flujo conserva/borrar completo, concurrencia, protección de procesos ajenos,
+usuario elevado diferente y recuperación con binarios eliminados requieren
+resolución y pruebas Windows. No recomendar borrar el PID manualmente ni usar
+la prerelease con datos reales o instalaciones existentes. Ninguna nueva
+versión se publicó para esta incidencia.
+
 ## Entre calles integrado en candidato de prueba (sin release)
 
 Rama `feat/fusion-duplicados-087`: se integró al buscador y a la importación

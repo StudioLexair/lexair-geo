@@ -1,8 +1,8 @@
 name: installer-choices
 on:
   push:
-    branches: ['feat/fusion-duplicados-087']
-    paths: ['.github/workflows/installer-choices.yml', 'scripts/windows/test-installer-choices.ps1', 'apps/flutter_client/windows/installer/**']
+    branches: ['feat/fusion-duplicados-087', 'feat/personas-grupos-089']
+    paths: ['.github/workflows/installer-choices.yml', 'scripts/windows/test-installer-choices.ps1', 'scripts/windows/test-installer-stale-pid-ci.ps1', 'apps/flutter_client/windows/installer/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +31,9 @@ jobs:
       - name: Probar conservar y borrar en la interfaz con datos ficticios
         shell: pwsh
         run: ./scripts/windows/test-installer-choices.ps1
+      - name: Reproducir bloqueo con PID inexistente y datos ficticios
+        shell: pwsh
+        run: ./scripts/windows/test-installer-stale-pid-ci.ps1
       - name: Rechazar un PID no verificable sin borrar datos
         shell: pwsh
         run: |
