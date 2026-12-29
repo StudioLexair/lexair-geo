@@ -48,11 +48,17 @@ la carpeta se eliminó. Build Windows `52535472988` pasó `smoke-install`, que
 comprueba cierre de una instalación activa con conservación en servidor.
 Ninguna prueba demuestra seguridad ante reapertura concurrente.
 
-No considerar terminado ni publicar hasta resolver y probar concurrencia y
-fallo de borrado, y aclarar el perfil de usuario elevado. La doble comprobación no elimina por sí
-sola la carrera entre ella y la eliminación. No recomendar borrar el PID
-manualmente ni usar la prerelease con datos reales o instalaciones existentes.
-Ninguna nueva versión se publicó para esta incidencia.
+El usuario solicitó expresamente lanzar una instalación. Se prepara la
+prerelease `v0.8.10-prueba.2` exclusivamente para máquinas de prueba limpias y
+aisladas con datos ficticios, con advertencias expresas y sin sustituir la
+release anterior. La nueva publicación aún no se ha verificado al escribir esta
+nota. El instalador TodoEnUno procede del build `52535472988`, commit `c600170`.
+
+No considerar terminado ni apto para uso real: faltan resolver y probar
+concurrencia y fallo de borrado, y aclarar el perfil de usuario elevado. La doble
+comprobación no elimina por sí sola la carrera entre ella y la eliminación. No
+recomendar borrar el PID manualmente ni usar la prerelease con datos reales o
+instalaciones existentes.
 
 ## Entre calles integrado en candidato de prueba (sin release)
 
