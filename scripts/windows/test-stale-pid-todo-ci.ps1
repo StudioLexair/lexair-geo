@@ -112,6 +112,8 @@ try {
   if ($LASTEXITCODE -ne 0 -or $value -ne 'solo prueba') { throw 'La fila ficticia no se conservó' }
   Stop-TestPg $ctl
   [IO.File]::WriteAllLines($pidFile, [string[]]$pidLines, [Text.Encoding]::ASCII)
+  # Eliminar también estos binarios antes de ensayar la opción de borrar.
+  Remove-Item -LiteralPath $new -Recurse -Force
   Run-UI $false
   if (Test-Path -LiteralPath $data) { throw 'La base ficticia no se borró tras confirmar' }
   Write-Host 'TodoEnUno: PID residual y binarios previos ausentes; conservar y borrar verificados con PostgreSQL ficticio.'

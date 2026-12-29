@@ -23,8 +23,11 @@ la ruta del archivo coincide, el PID no está en uso y no se ve ningún proceso
 PostgreSQL, Node o VIGÍA; el helper no elimina datos y emite una marca de estado.
 Para borrar, el instalador debe recibir confirmación y repite la comprobación;
 para conservar deja intacto el archivo. Este criterio es intencionalmente
-conservador y podría bloquear por un Node o PostgreSQL ajeno. Se añadieron
-pruebas UI y de procesos ficticios, aún sin resultado al escribir esta nota.
+conservador y podría bloquear por un Node o PostgreSQL ajeno. Actions Windows
+`52534352810` (commit `027ef4f`) success: instalador Cliente mínimo, interfaz
+conservar/borrar con y sin PID residual, PID reutilizado, ruta distinta y
+proceso `postgres.exe` ajeno simulado que permanece activo. Son datos y procesos
+ficticios; no demuestra el caso completo de TodoEnUno ni concurrencia.
 
 Se preparó `pid-residual-todo-ci.yml` / `test-stale-pid-todo-ci.ps1` para
 ensayar TodoEnUno con un clúster PostgreSQL y una fila ficticios, PID residual,
