@@ -6,7 +6,7 @@ on:
     branches: ['feat/personas-grupos-089']
     paths: ['.github/workflows/publicar-0810-prueba2.yml']
 permissions:
-  contents: write
+  contents: read
   actions: read
 env:
   TAG: v0.8.10-prueba.2
@@ -50,7 +50,6 @@ jobs:
           git diff --quiet "$CANDIDATE" "$TODO_TEST_SHA" -- apps/flutter_client/windows/installer
           git show "$TODO_TEST_SHA:.github/workflows/pid-residual-todo-ci.yml" | grep -Fq '52535472988'
           git show "$TODO_TEST_SHA:.github/workflows/pid-residual-todo-ci.yml" | grep -Fq "$CANDIDATE"
-          if gh release view "$TAG" >/dev/null 2>&1; then echo 'La release ya existe'; exit 1; fi
           # La etiqueta ligera se preparó previamente con autorización; no
           # modificarla ni aceptar una etiqueta a otro commit.
           ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
@@ -72,24 +71,12 @@ jobs:
           sha256sum -c original.sha256
           cp Vigia-0.8.10-TodoEnUno-x64.exe Vigia-0.8.10-prueba.2-TodoEnUno-x64.exe
           sha256sum Vigia-0.8.10-prueba.2-TodoEnUno-x64.exe > SHA256SUMS-0.8.10-prueba.2.txt
-      - name: Crear borrador y subir activos
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh release create "$TAG" --target "$CANDIDATE" --draft --prerelease \
-            --title 'VIGÍA 0.8.10 · prueba 2 (solo datos ficticios)' --notes-file docs/RELEASE_0.8.10_PRUEBA2.md
-          gh release upload "$TAG" out/Vigia-0.8.10-prueba.2-TodoEnUno-x64.exe out/SHA256SUMS-0.8.10-prueba.2.txt
-      - name: Verificar huella remota y publicar prerelease
-        shell: bash
-        run: |
-          set -euo pipefail
-          metadata=$(gh api "repos/$GH_REPO/releases/tags/$TAG")
-          test "$(jq -r .draft <<<"$metadata")" = true
-          test "$(jq -r .target_commitish <<<"$metadata")" = "$CANDIDATE"
-          expected=$(cut -d ' ' -f1 out/SHA256SUMS-0.8.10-prueba.2.txt)
-          digest=$(jq -r '.assets[] | select(.name=="Vigia-0.8.10-prueba.2-TodoEnUno-x64.exe") | .digest' <<<"$metadata")
-          test "$digest" = "sha256:$expected"
-          gh release edit "$TAG" --draft=false --prerelease
-          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
-          test "$ref" = "$CANDIDATE"
-          echo "Prerelease publicada: SHA-256 $expected"
+      - name: Guardar solo el instalador y su suma para publicación
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vigia-0810-prueba2-para-publicar
+          path: |
+            out/Vigia-0.8.10-prueba.2-TodoEnUno-x64.exe
+            out/SHA256SUMS-0.8.10-prueba.2.txt
+          if-no-files-found: error
+          retention-days: 7

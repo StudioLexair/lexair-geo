@@ -51,12 +51,13 @@ Ninguna prueba demuestra seguridad ante reapertura concurrente.
 El usuario solicitó expresamente lanzar una instalación. Se prepara la
 prerelease `v0.8.10-prueba.2` exclusivamente para máquinas de prueba limpias y
 aisladas con datos ficticios, con advertencias expresas y sin sustituir la
-release anterior. Publicación Actions `52550172246` falló con HTTP 403 al crear
-la release, tras validar y preparar el artefacto; no se creó la release. Se
-creó expresamente la etiqueta ligera `v0.8.10-prueba.2` con autorización,
-apuntando al commit probado `c600170`. El workflow se ajustó para exigir esa
-etiqueta exacta. La nueva publicación aún no se ha verificado al escribir esta
-nota. El instalador TodoEnUno procede del build `52535472988`.
+release anterior. Publicaciones Actions `52550172246` y `52550528072` fallaron con HTTP 403 al
+crear la release, tras validar y preparar el artefacto. Con la credencial
+autorizada se crearon la etiqueta ligera `v0.8.10-prueba.2` al commit probado
+`c600170` y el borrador de release `502584658`; todavía no es público. El
+workflow prepara ahora un artefacto reducido para subirlo al borrador, verificar
+la huella y solo después publicar. El instalador TodoEnUno procede del build
+`52535472988`.
 
 No considerar terminado ni apto para uso real: faltan resolver y probar
 concurrencia y fallo de borrado, y aclarar el perfil de usuario elevado. La doble
