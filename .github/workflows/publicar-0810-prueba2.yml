@@ -51,7 +51,10 @@ jobs:
           git show "$TODO_TEST_SHA:.github/workflows/pid-residual-todo-ci.yml" | grep -Fq '52535472988'
           git show "$TODO_TEST_SHA:.github/workflows/pid-residual-todo-ci.yml" | grep -Fq "$CANDIDATE"
           if gh release view "$TAG" >/dev/null 2>&1; then echo 'La release ya existe'; exit 1; fi
-          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then echo 'La etiqueta ya existe'; exit 1; fi
+          # La etiqueta ligera se preparó previamente con autorización; no
+          # modificarla ni aceptar una etiqueta a otro commit.
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
+          test "$ref" = "$CANDIDATE"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: lexair-geo-windows
