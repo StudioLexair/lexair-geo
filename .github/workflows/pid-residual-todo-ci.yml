@@ -28,8 +28,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          BUILD_RUN: ${{ inputs.build_run || '52535472988' }}
-          BUILD_SHA: ${{ inputs.build_sha || 'c6001701b18a6d8ba92a49a4a6543bf935488490' }}
+          BUILD_RUN: ${{ inputs.build_run || '52552508199' }}
+          BUILD_SHA: ${{ inputs.build_sha || '091ee76feed04f159b9cfa646600f98af717ef68' }}
         run: |
           if ($env:BUILD_RUN -notmatch '^\d+$' -or $env:BUILD_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Entrada no válida' }
           $run = gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: lexair-geo-windows
-          run-id: ${{ inputs.build_run || '52535472988' }}
+          run-id: ${{ inputs.build_run || '52552508199' }}
           github-token: ${{ github.token }}
           path: out
       - name: Ensayar conservar y borrar con PostgreSQL ficticio y TodoEnUno

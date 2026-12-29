@@ -3,12 +3,14 @@
 ## Preparación de VIGÍA 0.8.11
 
 El usuario pidió subir la versión a 0.8.11 después de publicar la prueba 2. Se
-actualizó `pubspec.yaml` a `0.8.11+19`; se debe compilar un nuevo instalador y
-comprobar su versión interna, huella y pruebas en Actions. Preparar publicación
-solo como **prerelease**, aislada y con datos ficticios: cambiar el número no
-resuelve concurrencia, migración, restauración ni autenticación `trust`. No
-instalar sobre la máquina con instalación previa ni datos reales. En el momento
-de esta anotación aún no existe una nueva publicación verificada.
+actualizó `pubspec.yaml` a `0.8.11+19`, commit `091ee76`. Actions CI general
+`52552511446`, PostGIS `52552514821` y build Windows `52552508199` success;
+el build comprueba también la versión nativa instalada. Se inicia el ensayo
+TodoEnUno con PID residual y PostgreSQL ficticio activo. La publicación se
+prepara solo como **prerelease**, aislada y con datos ficticios: cambiar el
+número no resuelve concurrencia, migración, restauración ni autenticación
+`trust`. No instalar sobre la máquina con instalación previa ni datos reales.
+En el momento de esta anotación aún no existe una nueva publicación verificada.
 
 ## Incidencia: instalador y PID antiguo (investigación)
 
