@@ -52,12 +52,17 @@ El usuario solicitó expresamente lanzar una instalación. Se prepara la
 prerelease `v0.8.10-prueba.2` exclusivamente para máquinas de prueba limpias y
 aisladas con datos ficticios, con advertencias expresas y sin sustituir la
 release anterior. Publicaciones Actions `52550172246` y `52550528072` fallaron con HTTP 403 al
-crear la release, tras validar y preparar el artefacto. Con la credencial
-autorizada se crearon la etiqueta ligera `v0.8.10-prueba.2` al commit probado
-`c600170` y el borrador de release `502584658`; todavía no es público. El
-workflow prepara ahora un artefacto reducido para subirlo al borrador, verificar
-la huella y solo después publicar. El instalador TodoEnUno procede del build
-`52535472988`.
+crear la release, tras validar y preparar el artefacto. Se preparó el artefacto
+reducido mediante Actions `52550990921` y se publicó con la credencial
+expresamente autorizada, comprobando tamaño y digest remoto. La prerelease
+pública es [v0.8.10-prueba.2](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.10-prueba.2),
+etiqueta al commit `c6001701b18a6d8ba92a49a4a6543bf935488490`, build
+`52535472988`. Descarga TodoEnUno: `Vigia-0.8.10-prueba.2-TodoEnUno-x64.exe`,
+621.128.690 bytes, SHA-256
+`f9b03758be45f0832778ddbb3e4cf281cad0678b3afea8baa8ed3ad34198e3d3`.
+Se comprobó acceso anónimo a la página y a la descarga mediante HTTP 206.
+Solo máquina limpia aislada y datos ficticios; la publicación anterior no se
+reemplazó.
 
 No considerar terminado ni apto para uso real: faltan resolver y probar
 concurrencia y fallo de borrado, y aclarar el perfil de usuario elevado. La doble
