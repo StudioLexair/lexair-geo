@@ -26,6 +26,7 @@ permanecen desactivadas; la importación PDF es experimental.
 - [CI general](https://github.com/StudioLexair/lexair-geo/actions/runs/52552511446).
 - [Integración PostGIS](https://github.com/StudioLexair/lexair-geo/actions/runs/52552514821).
 - [Compilación Windows y versión nativa instalada](https://github.com/StudioLexair/lexair-geo/actions/runs/52552508199).
+- [TodoEnUno con PID residual y base PostgreSQL ficticia activa](https://github.com/StudioLexair/lexair-geo/actions/runs/52555564537).
 
 ## Descarga y comprobación
 
