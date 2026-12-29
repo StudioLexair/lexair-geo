@@ -34,10 +34,13 @@ ensayar TodoEnUno con un clúster PostgreSQL y una fila ficticios, PID residual,
 binarios anteriores eliminados, instalación conservando y lectura de la fila,
 y borrado confirmado. Build Windows `52535472988` sobre `c600170` success;
 la primera ejecución `52534437220` falló por seleccionar un paquete de mapa
-incompatible, no por el instalador. El despacho directo del workflow nuevo
-falló con 404 al no existir en la rama predeterminada; se configuró activación
-por push y está pendiente su resultado. Este ensayo no demuestra seguridad
-ante una reapertura concurrente.
+incompatible, no por el instalador. La ejecución TodoEnUno `52539322038` se
+canceló tras quedar bloqueada la tubería de `pg_ctl`; el ensayo se corrigió.
+La ejecución `52545194611` confirmó conservar el PID y una fila PostgreSQL
+ficticia, y arrancar la base después; falló antes de probar borrar al retirar
+una DLL del programa de prueba, que seguía bloqueada. Se ajustó el cierre del
+programa exacto de CI y falta repetir. Ninguno de estos ensayos demuestra
+seguridad ante una reapertura concurrente.
 
 No considerar terminado ni publicar hasta probar en Windows el instalador
 TodoEnUno con base activa, PID residual y binarios anteriores ausentes, ambas

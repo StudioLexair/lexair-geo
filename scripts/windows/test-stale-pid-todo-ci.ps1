@@ -25,6 +25,34 @@ function Click-Button($window, [string]$pattern) {
   }
   return $false
 }
+function Click-FinishWithoutLaunching($window) {
+  $elements = $window.FindAll($tree, $any)
+  $finish = $null
+  foreach ($el in $elements) {
+    if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and $el.Current.Name -match '^Finalizar$' -and $el.Current.IsEnabled) { $finish = $el }
+  }
+  if (-not $finish) { return $false }
+  foreach ($el in $elements) {
+    if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::CheckBox -and $el.Current.Name -match 'Abrir VIG') {
+      $toggle = $el.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+      if ($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
+    }
+  }
+  $finish.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  return $true
+}
+function Stop-CiApp([string]$installDir) {
+  # Solo se puede cerrar el ejecutable exacto instalado por este ensayo CI.
+  $exe = Join-Path $installDir 'lexair_geo.exe'
+  foreach ($item in @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $exe })) {
+    $proc = Get-Process -Id $item.ProcessId -ErrorAction Stop
+    [void]$proc.CloseMainWindow()
+    if (-not $proc.WaitForExit(15000)) {
+      Stop-Process -Id $proc.Id -Force -ErrorAction Stop
+      if (-not $proc.WaitForExit(15000)) { throw 'No se cerró la app ficticia del runner' }
+    }
+  }
+}
 function Run-UI([bool]$keep) {
   $p = Start-Process -FilePath $installer.FullName -ArgumentList @('/NORESTART','/ROLE=local',"/DIR=`"$new`"") -PassThru
   $chosen = $false; $confirmed = $false; $closed = $false
@@ -46,15 +74,7 @@ function Run-UI([bool]$keep) {
           $closed = $true; [void](Click-Button $w '^S[ií]$')
         } elseif ($text -match 'No se pudo cerrar o verificar|No se pudo borrar|No se puede comprobar|La carpeta de datos es un enlace') {
           throw "El instalador bloqueó el ensayo: $text"
-        } elseif ($text -match 'Resumen de la instalaci') {
-          foreach ($el in $els) {
-            if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::CheckBox -and $el.Current.Name -match 'Abrir VIG') {
-              $toggle = $el.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-              if ($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
-            }
-          }
-          [void](Click-Button $w '^Finalizar$')
-        } elseif (Click-Button $w '^Finalizar$') {
+        } elseif (Click-FinishWithoutLaunching $w) {
         } elseif (Click-Button $w '^Instalar$') {
         } else {
           foreach ($el in $els) {
@@ -112,6 +132,7 @@ try {
   Remove-Item -LiteralPath $old -Recurse -Force
   Write-Host 'Ensayando conservar con PID residual.'
   Run-UI $true
+  Stop-CiApp $new
   if (-not (Test-Path -LiteralPath $pidFile) -or -not (Test-Path -LiteralPath $marker)) { throw 'Conservar modificó datos ficticios' }
   $bin = Join-Path $new 'servidor\pg\bin'
   $ctl = Join-Path $bin 'pg_ctl.exe'; $psql = Join-Path $bin 'psql.exe'
