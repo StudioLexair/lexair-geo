@@ -7,10 +7,14 @@ actualizó `pubspec.yaml` a `0.8.11+19`, commit `091ee76`. Actions CI general
 `52552511446`, PostGIS `52552514821` y build Windows `52552508199` success;
 el build comprueba también la versión nativa instalada. El ensayo TodoEnUno
 `52555564537` pasó con PID residual y PostgreSQL ficticio activo. La publicación
-se prepara solo como **prerelease**, aislada y con datos ficticios: cambiar el
-número no resuelve concurrencia, migración, restauración ni autenticación
-`trust`. No instalar sobre la máquina con instalación previa ni datos reales.
-En el momento de esta anotación aún no existe una nueva publicación verificada.
+se publicó como **prerelease** [v0.8.11](https://github.com/StudioLexair/lexair-geo/releases/tag/v0.8.11),
+etiqueta al commit `091ee76feed04f159b9cfa646600f98af717ef68`. El instalador
+`Vigia-0.8.11-TodoEnUno-x64.exe` tiene 621.120.533 bytes y SHA-256
+`c42ad9214f46b4e67054fb62257f00c29de5b034ed15a212300a095a1adab4d7`;
+preparación `52557210972` success, digest remoto y accesos anónimos comprobados.
+Solo máquina limpia y aislada con datos ficticios: el cambio de número no
+resuelve concurrencia, migración, restauración ni autenticación `trust`. No
+instalar sobre la máquina con instalación previa ni datos reales.
 
 ## Incidencia: instalador y PID antiguo (investigación)
 
