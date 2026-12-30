@@ -1381,3 +1381,29 @@ https://github.com/StudioLexair/lexair-geo/actions/runs/52809622473 siguen en
 curso al registrar esta nota, en `b6713c1`; consultar su conclusión. Ninguno
 valida la propagación de todas las ediciones entre clientes ni repara una
 causa de desconexión real. No publicar sin autorización.
+
+### Solicitud de registro de actividad y conexión (en desarrollo)
+
+El usuario pidió un log con toda la actividad y la conexión. Existe auditoría
+persistente del servidor protegida por `audit.read` para operaciones que cada
+ruta registra explícitamente (por ejemplo, accesos, diversas creaciones y
+ediciones); no se ha demostrado que cubra todas las rutas, fallos o lecturas.
+No incorporar cuerpos completos, contraseñas, tokens, coordenadas ni texto
+libre a los registros. Un servicio caído no puede recibir eventos de conexión.
+
+Se desarrolla en la pantalla de auditoría una lectura automática cada segundo
+mientras es visible, manteniendo filtros aplicados y descartando respuestas
+anticuadas, con detalle desplegable y aviso de errores/datos anteriores. Los
+cambios de conexión observados en este cliente se agrupan como registro
+separado, en memoria, limitado a 100 cambios y borrado al cerrar; no es
+persistente ni prueba qué sucedió en otros puestos. No se deben presentar
+estos cambios como un log completo o resistente a interrupciones: faltan el
+inventario y las pruebas de cobertura de todas las operaciones, así como una
+solución segura para conservar y sincronizar eventos durante desconexiones.
+La consulta cada segundo puede generar carga y aún requiere pruebas con varios
+puestos. Verificar CI, PostGIS y Windows antes de afirmar que funciona.
+
+El build Windows de conexión global en `b6713c1`
+https://github.com/StudioLexair/lexair-geo/actions/runs/52809622473 terminó
+con éxito; no incluye el ajuste posterior del texto de timeout de `d8435e4`.
+No se ha publicado una nueva versión.

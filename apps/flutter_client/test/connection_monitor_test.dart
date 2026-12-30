@@ -39,6 +39,32 @@ void main() {
     monitor.dispose();
   });
 
+  test('registra cambios de conexión sin duplicar ni almacenar mensajes sensibles', () async {
+    final fake = FakeApi();
+    fake.on('GET /health', {'status': 'ok', 'services': {'database': 'ok', 'tiles': 'ok', 'search': 'ok'}});
+    final monitor = ConnectionMonitor(fake.client());
+    await monitor.check();
+    await monitor.check();
+    expect(monitor.events, hasLength(1));
+    fake.routes['GET /health'] = (_) => throw http.ClientException('dato-sensible-ficticio');
+    await monitor.check();
+    expect(monitor.events, hasLength(2));
+    expect(monitor.events.first.server, ServiceState.down);
+    expect(monitor.events.first.reason, 'Error de conexión');
+    expect(monitor.events.first.reason, isNot(contains('dato-sensible-ficticio')));
+    fake.on('GET /health', {'status': 'degraded', 'services': {'database': 'ok', 'tiles': 'down'}});
+    await monitor.check();
+    expect(monitor.events, hasLength(3));
+    expect(monitor.events.first.tiles, ServiceState.down);
+    expect(() => monitor.events.clear(), throwsUnsupportedError);
+    for (var i = 0; i < 105; i++) {
+      fake.on('GET /health', {'status': i.isEven ? 'ok' : 'degraded', 'services': {}});
+      await monitor.check();
+    }
+    expect(monitor.events, hasLength(100));
+    monitor.dispose();
+  });
+
   test('no superpone comprobaciones y no notifica después de cerrar', () async {
     final pending = Completer<http.Response>();
     var calls = 0;

@@ -102,6 +102,7 @@ describe.skipIf(!integrationEnabled)('importaciones, administración y salud', (
       headers: auth(h.tokens.admin!), payload: { value: 400 } });
     expect(ok.statusCode).toBe(200);
     const audit = await h.app.inject({ method: 'GET', url: '/api/v1/audit?action=settings', headers: auth(h.tokens.admin!) });
+    expect(audit.headers['cache-control']).toBe('no-store');
     expect(audit.json().items[0].action).toBe('settings.update');
     const denied = await h.app.inject({ method: 'GET', url: '/api/v1/audit', headers: auth(h.tokens.operator!) });
     expect(denied.statusCode).toBe(403);

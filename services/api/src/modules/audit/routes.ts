@@ -16,7 +16,8 @@ const AuditQuery = PaginationQuery.extend({
 export async function auditRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
 
-  app.get('/audit', { preHandler: guard('audit.read') }, async (req) => {
+  app.get('/audit', { preHandler: guard('audit.read') }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const q = AuditQuery.parse(req.query);
     const where: string[] = ['true'];
     const params: unknown[] = [];

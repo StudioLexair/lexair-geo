@@ -7,6 +7,19 @@ import '../net/api_exception.dart';
 
 enum ServiceState { unknown, ok, degraded, down }
 
+/// Cambio observado en este puesto; no sustituye la auditoría del servidor.
+class ConnectionEvent {
+  const ConnectionEvent({required this.at, required this.server, required this.database,
+    required this.tiles, required this.search, required this.reason});
+  final DateTime at;
+  final ServiceState server;
+  final ServiceState database;
+  final ServiceState tiles;
+  final ServiceState search;
+  /// Solo categorías fijas o códigos HTTP, nunca mensajes o contenido recibidos.
+  final String? reason;
+}
+
 /// Sondea `/health` periódicamente. Alimenta el indicador de conexión y
 /// los mensajes de «servidor desconectado».
 class ConnectionMonitor extends ChangeNotifier {
@@ -29,6 +42,10 @@ class ConnectionMonitor extends ChangeNotifier {
   bool mapIsSynthetic = false;
   DateTime? lastCheck;
   String? lastError;
+  String? _eventReason;
+  final List<ConnectionEvent> _events = [];
+  /// Solo memoria, máximo 100 cambios; se pierde al cerrar la aplicación.
+  List<ConnectionEvent> get events => List.unmodifiable(_events);
 
   bool get isOnline => server == ServiceState.ok || server == ServiceState.degraded;
 
@@ -68,6 +85,7 @@ class ConnectionMonitor extends ChangeNotifier {
       mapSourceTimestamp = m?['sourceTimestamp'] as String?;
       mapIsSynthetic = m?['isSynthetic'] == true;
       lastError = null;
+      _eventReason = null;
     } on ApiException catch (e) {
       if (_disposed) return;
       // Un fallo de transporte no prueba qué servicio falló; 503 demuestra
@@ -84,6 +102,9 @@ class ConnectionMonitor extends ChangeNotifier {
       lastError = e.isOffline && e.details == 'Tiempo de espera agotado'
           ? 'Tiempo de espera agotado al comprobar el servidor'
           : e.message;
+      _eventReason = e.isOffline
+          ? (e.details == 'Tiempo de espera agotado' ? 'Tiempo de espera agotado' : 'Error de conexión')
+          : 'HTTP ${e.statusCode}';
     } catch (_) {
       if (_disposed) return;
       server = ServiceState.unknown;
@@ -95,10 +116,19 @@ class ConnectionMonitor extends ChangeNotifier {
       mapSourceTimestamp = null;
       mapIsSynthetic = false;
       lastError = 'Respuesta de estado no válida';
+      _eventReason = 'Respuesta de estado no válida';
     } finally {
       _checking = false;
       if (!_disposed) {
-        lastCheck = DateTime.now();
+        final now = DateTime.now();
+        lastCheck = now;
+        final previous = _events.isEmpty ? null : _events.first;
+        if (previous == null || previous.server != server || previous.database != database ||
+            previous.tiles != tiles || previous.search != search || previous.reason != _eventReason) {
+          _events.insert(0, ConnectionEvent(at: now, server: server, database: database,
+              tiles: tiles, search: search, reason: _eventReason));
+          if (_events.length > 100) _events.removeLast();
+        }
         notifyListeners();
       }
     }
