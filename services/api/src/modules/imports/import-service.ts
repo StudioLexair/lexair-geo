@@ -11,7 +11,7 @@ const BATCH = 500;
  * de la transacción del trabajo y su auditoría.
  */
 export async function importRows(c: PoolClient, rows: ImportRow[], groupId: number, userId: string, v: Visibility,
-    username: string, ip: string): Promise<number> {
+    username: string, ip: string, classificationId?: number): Promise<number> {
   let done = 0;
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH);
@@ -40,10 +40,11 @@ export async function importRows(c: PoolClient, rows: ImportRow[], groupId: numb
          RETURNING id
        ), mem AS (
          INSERT INTO directory.person_memberships (person_id, group_id, source, added_by)
-         SELECT id, $2, 'import', $3 FROM up
+         SELECT up.id, membership.group_id, 'import', $3 FROM up
+         CROSS JOIN unnest($2::smallint[]) AS membership(group_id)
          ON CONFLICT (person_id, group_id) DO NOTHING
        ) SELECT count(*)::int AS n FROM up`,
-      [data, groupId, userId, v.groupIds, v.restricted],
+      [data, classificationId == null ? [groupId] : [groupId, classificationId], userId, v.groupIds, v.restricted],
     );
     if (upsert.rows[0]?.n !== batch.length) throw importConflict();
     await c.query(

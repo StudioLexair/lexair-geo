@@ -1238,3 +1238,14 @@ https://github.com/StudioLexair/lexair-geo/actions/runs/52752430826 pasó para
 instalador). Los cambios no están en el instalador público 0.8.11. Permanece
 pendiente importar a una clasificación adicional con origen explícito y sus
 pruebas de seguridad; solo A/B se ofrecen como origen por ahora.
+
+### Asignación de clasificación al importar (en desarrollo)
+
+El usuario autorizó comenzar el trabajo pendiente. Se está implementando una
+clasificación adicional seleccionable para CSV y el XML especializado, siempre
+acompañada de un origen A/B escogido explícitamente. El API vuelve a comprobar
+permisos sobre ambos grupos y exige `groups.manage` para asignar la clasificación;
+las escrituras y la auditoría deben ser transaccionales y no habilitar acceso a
+fichas de otro origen. No darlo por terminado hasta que CI, integración PostGIS
+y pruebas de permisos/rollback ficticias pasen. No se ha autorizado publicar
+una nueva versión.

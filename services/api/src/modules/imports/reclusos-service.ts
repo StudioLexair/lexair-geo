@@ -32,7 +32,7 @@ export async function importReclusos(
   ctx: ReclusosDeps,
   rows: ReclusoRow[],
   muniMap: Map<string, number>,
-  opts: { groupId: number; userId: string; dryRun: boolean; rowCap: number; visibility: Visibility; username: string; ip: string; geocodeStreets?: boolean },
+  opts: { groupId: number; classificationId?: number; userId: string; dryRun: boolean; rowCap: number; visibility: Visibility; username: string; ip: string; geocodeStreets?: boolean },
 ): Promise<ReclusosOutcome> {
   const errors: { row: number; message: string }[] = [];
   const capped = rows.slice(0, opts.rowCap);
@@ -132,13 +132,14 @@ export async function importReclusos(
            RETURNING id, code
          ), mem AS (
            INSERT INTO directory.person_memberships (person_id, group_id, source, added_by)
-           SELECT id, $3, 'import', $2 FROM up
+           SELECT up.id, membership.group_id, 'import', $2 FROM up
+           CROSS JOIN unnest($3::smallint[]) AS membership(group_id)
            ON CONFLICT (person_id, group_id) DO NOTHING
          ), res AS (
            SELECT count(*)::int AS n FROM up
          )
          SELECT n FROM res`,
-        [data, opts.userId, opts.groupId, opts.visibility.groupIds, opts.visibility.restricted],
+        [data, opts.userId, opts.classificationId == null ? [opts.groupId] : [opts.groupId, opts.classificationId], opts.visibility.groupIds, opts.visibility.restricted],
       );
       if (up.rows[0]?.n !== batch.length) throw importConflict();
       const inmates = await c.query(

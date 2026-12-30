@@ -24,6 +24,21 @@ void main() {
     expect(result['dryRun'], true);
   });
 
+  test('CSV y XML envían origen y clasificación adicionales sin modificar el contenido', () async {
+    final fake = FakeApi();
+    for (final path in ['POST /imports/persons', 'POST /imports/reclusos-xml']) {
+      fake.routes[path] = (request) {
+        expect(request.url.queryParameters['group'], 'A');
+        expect(request.url.queryParameters['classification'], 'ESTUDIANTES');
+        expect(request.url.queryParameters['dryRun'], 'true');
+        return http.Response('{}', 200, headers: {'content-type': 'application/json'});
+      };
+    }
+    final repo = AdminRepository(fake.client());
+    await repo.importCsv('csv', group: 'A', classification: 'ESTUDIANTES', dryRun: true, filename: 'f.csv');
+    await repo.importReclusosXml('xml', group: 'A', classification: 'ESTUDIANTES', dryRun: true, filename: 'f.xml');
+  });
+
   test('XLSX se envía en binario para revisión sin importarlo', () async {
     final fake = FakeApi();
     fake.routes['POST /imports/spreadsheet-preview'] = (request) {

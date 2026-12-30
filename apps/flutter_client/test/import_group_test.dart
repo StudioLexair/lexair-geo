@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexair_geo/core/theme/app_theme.dart';
 import 'package:lexair_geo/core/util/labels.dart';
@@ -52,5 +55,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Icon>(find.byKey(const Key('import-group-color'))).color, LexairColors.muted);
     expect(fake.calls, isEmpty);
+  });
+
+  testWidgets('muestra grupos actuales del servidor y selección adicional separada del origen', (tester) async {
+    tester.view.physicalSize = const Size(1600, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fake = FakeApi();
+    var name = 'Estudiantes';
+    fake.routes['GET /groups'] = (_) => http.Response(jsonEncode({'items': [
+      {'code': 'A', 'name': 'Origen actualizado', 'colorHex': '#1565C0'},
+      {'code': 'ESTUDIANTES', 'name': name, 'colorHex': '#123456'},
+    ]}), 200, headers: {'content-type': 'application/json'});
+    final api = fake.client();
+    final auth = AuthController(api, clientKind: 'windows')
+      ..user = const UserProfile(id: 'u', username: 'test', displayName: 'Prueba', role: 'admin',
+        permissions: {'persons.read', 'imports.run', 'persons.write', 'groups.manage', 'groups.a.read', 'groups.b.read'},
+        groups: [GroupInfo(code: 'A', name: 'Nombre anterior', colorHex: '#1565C0')], mustChangePassword: false);
+    await tester.pumpWidget(ChangeNotifierProvider<AuthController>.value(value: auth,
+      child: MaterialApp(home: Scaffold(body: ImportSection(repo: AdminRepository(api))))));
+    await tester.pumpAndSettle();
+    expect(fake.calls, contains('GET /groups'));
+    expect(tester.widget<Icon>(find.byKey(const Key('import-classification-color'))).color, LexairColors.muted);
+    await tester.tap(find.byKey(const Key('import-classification')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Estudiantes').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Icon>(find.byKey(const Key('import-group-color'))).color, LexairColors.muted,
+      reason: 'un grupo adicional no selecciona un origen oculto');
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('validate-reclusos-xml'))).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('import-group')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Origen actualizado').last);
+    await tester.pumpAndSettle();
+    name = 'Estudiantes renombrados';
+    await tester.tap(find.byKey(const Key('import-refresh-groups')));
+    await tester.pumpAndSettle();
+    expect(find.text('Estudiantes renombrados'), findsOneWidget);
+    expect(tester.widget<DropdownButton<String>>(find.byKey(const Key('import-classification'))).value, 'ESTUDIANTES');
   });
 }

@@ -15,7 +15,10 @@ import { wordTableToCsv } from './word-document.js';
 import { legacyXlsToCsv } from './legacy-xls.js';
 import { pdfTableToCsv } from './pdf-table.js';
 
+const Classification = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,30}$/).optional();
+
 const ImportQuery = z.object({
+  classification: Classification,
   group: z.enum(['A', 'B']),
   dryRun: z.enum(['true', 'false']).default('true'),
   filename: z.string().trim().min(1).max(255).default('import.csv'),
@@ -24,6 +27,15 @@ const IdParams = z.object({ id: z.uuid() });
 
 export async function importRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
+
+  // El origen A/B determina acceso. Un grupo con nombre es una clasificación
+  // adicional: nunca sustituye al origen ni autoriza a ver fichas ajenas.
+  function classificationId(user: ReturnType<typeof requireUser>, code?: string): number | undefined {
+    if (!code) return undefined;
+    if (code === 'A' || code === 'B') throw badRequest('El grupo adicional debe ser distinto del origen A/B');
+    if (!user.permissions.has('groups.manage')) throw forbidden('Asignar un grupo adicional requiere groups.manage');
+    return allowedGroups(ctx, user, [code])[0];
+  }
 
   // Conversión sin escritura; el CSV vuelve a pasar por permisos y validación.
   app.post('/imports/spreadsheet-preview', {
@@ -78,6 +90,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     const q = ImportQuery.parse(req.query);
     if (typeof req.body !== 'string') throw badRequest('Envíe el CSV con Content-Type text/csv');
     const [groupId] = allowedGroups(ctx, user, [q.group]);
+    const extraGroupId = classificationId(user, q.classification);
     const dryRun = q.dryRun === 'true';
     const munis = await ctx.db.query<{ id: number; name: string }>('SELECT id, name FROM geo.municipalities');
     const muniMap = new Map(munis.rows.map((m) => [normalizeText(m.name), m.id]));
@@ -89,7 +102,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     const { job, status, okRows } = await withTransaction(ctx.db, async (c) => {
       let okRows = outcome.rows.length;
       if (!dryRun && outcome.rows.length > 0) {
-        okRows = await importRows(c, outcome.rows, groupId!, user.id, visibilityFor(ctx, req), user.username, req.ip);
+        okRows = await importRows(c, outcome.rows, groupId!, user.id, visibilityFor(ctx, req), user.username, req.ip, extraGroupId);
       }
       const status = outcome.errors.length === 0 ? 'completed'
         : okRows > 0 ? 'completed_with_errors' : 'failed';
@@ -101,7 +114,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
           JSON.stringify(outcome.errors.slice(0, 500)), user.id],
       );
       await writeAudit(c, req, { action: dryRun ? 'import.validate' : 'import.run', entityType: 'import_job',
-        entityId: rows[0]!.id, details: { group: q.group, total: outcome.total, ok: okRows,
+        entityId: rows[0]!.id, details: { group: q.group, classification: q.classification ?? null, total: outcome.total, ok: okRows,
           errors: outcome.errors.length, filename: q.filename } });
       return { job: rows[0]!.id, status, okRows };
     });
@@ -124,6 +137,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     const user = requireUser(req);
     const q = z.object({
       group: z.enum(['A', 'B']),
+      classification: Classification,
       dryRun: z.enum(['true', 'false']).default('true'),
       filename: z.string().trim().min(1).max(255).default('reclusos.xml'),
       geocodeStreets: z.enum(['true', 'false']).default('false'),
@@ -132,6 +146,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       throw badRequest('Envíe el libro XML con Content-Type application/xml');
     }
     const [groupId] = allowedGroups(ctx, user, [q.group]);
+    const extraGroupId = classificationId(user, q.classification);
     const dryRun = q.dryRun === 'true';
     const rowCap = await ctx.settings.number('xml.row_cap', 50_000);
     let parsed;
@@ -152,7 +167,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
     const muniMap = new Map(munis.rows.map((m) => [normalizeText(m.name), m.id]));
     const { outcome, status, job } = await withTransaction(ctx.db, async (c) => {
       const outcome = await importReclusos({ db: c, settings: ctx.settings }, parsed.rows, muniMap, {
-        groupId: groupId!, userId: user.id, visibility: visibilityFor(ctx, req),
+        groupId: groupId!, classificationId: extraGroupId, userId: user.id, visibility: visibilityFor(ctx, req),
         username: user.username, ip: req.ip, dryRun, rowCap, geocodeStreets,
       });
       // Las filas descartadas se informan; no se ocultan errores del parser.
@@ -169,7 +184,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       );
       await writeAudit(c, req, { action: dryRun ? 'import.validate' : 'import.run',
         entityType: 'import_job', entityId: rows[0]!.id,
-        details: { kind: 'reclusos_xml', sheet: parsed.sheetUsed, total: outcome.total, ok: outcome.ok,
+        details: { kind: 'reclusos_xml', group: q.group, classification: q.classification ?? null, sheet: parsed.sheetUsed, total: outcome.total, ok: outcome.ok,
           inmates: outcome.inmates, located: outcome.located, errors: outcome.errors.length,
           filename: q.filename } });
       return { outcome, status, job: rows[0]!.id };

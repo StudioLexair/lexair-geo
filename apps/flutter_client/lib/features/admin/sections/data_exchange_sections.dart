@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -29,6 +30,9 @@ class _ImportSectionState extends State<ImportSection> {
   String? _csv;
   String? _xml;
   String? _group;
+  String? _classification;
+  List<GroupInfo> _availableGroups = const [];
+  String? _groupsWarning;
   Json? _result;
   List<List<String>>? _reviewRows;
   String? _reviewSheet;
@@ -37,6 +41,32 @@ class _ImportSectionState extends State<ImportSection> {
   String? _error;
   bool _busy = false;
   bool _geocodeStreets = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<AuthController>().user;
+    _availableGroups = user?.groups ?? const [];
+    if (user?.can('persons.read') ?? false) unawaited(_loadGroups());
+  }
+
+  Future<void> _loadGroups() async {
+    try {
+      final groups = (await widget.repo.groups()).map(GroupInfo.fromJson).toList();
+      if (!mounted) return;
+      setState(() {
+        _availableGroups = groups;
+        _groupsWarning = null;
+        // Si una selección ya no existe, se invalida cualquier validación previa.
+        if (_group != null && !groups.any((g) => g.code == _group)) _group = null;
+        if (_classification != null && !groups.any((g) => g.code == _classification)) _classification = null;
+        _result = null;
+        _xmlResult = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _groupsWarning = 'No se pudo actualizar la lista de grupos; se usan los datos de la sesión, que podrían estar desactualizados.');
+    }
+  }
 
   Future<void> _pick() async {
     try {
@@ -118,22 +148,32 @@ class _ImportSectionState extends State<ImportSection> {
     }
   }
 
-  Future<bool> _confirmImport() async => await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+  String _groupName(String code) {
+    final matching = _availableGroups.where((g) => g.code == code);
+    if (matching.isEmpty) return code;
+    final g = matching.first;
+    return context.read<AuthController>().user?.groupTerms.name(g.code, g.name) ?? g.name;
+  }
+
+  Future<bool> _confirmImport(String group, String? classification) async => await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
     title: const Text('Confirmar importación'),
-    content: const Text('Se importarán las filas válidas. Los códigos que ya existan pueden actualizar nombres y otros datos; las coordenadas pueden sustituir ubicaciones anteriores. Una interrupción puede dejar lotes importados. Revise la validación y haga una copia independiente antes de continuar.'),
+    content: Text('Origen: ${_groupName(group)} ($group)\n'
+        'Grupo adicional: ${classification == null ? 'ninguno' : '${_groupName(classification)} ($classification)'}\n\n'
+        'Se importarán las filas válidas. Los códigos que ya existan pueden actualizar nombres y otros datos; las coordenadas pueden sustituir ubicaciones anteriores. Una interrupción puede dejar lotes importados. Revise la validación y haga una copia independiente antes de continuar.'),
     actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
       FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Importar'))],
   )) == true;
 
   Future<void> _sendXml(bool dryRun) async {
     final group = _group;
+    final classification = _classification;
     if (group == null) return;
-    if (!dryRun && !await _confirmImport()) return;
-    if (!mounted || _group != group) return;
+    if (!dryRun && !await _confirmImport(group, classification)) return;
+    if (!mounted || _group != group || _classification != classification) return;
     setState(() { _busy = true; _error = null; if (dryRun) _xmlResult = null; });
     try {
       final r = await widget.repo.importReclusosXml(_xml!, group: group, dryRun: dryRun, filename: _xmlFilename!,
-          geocodeStreets: _geocodeStreets);
+          classification: classification, geocodeStreets: _geocodeStreets);
       if (mounted) setState(() => _xmlResult = r);
     } on ApiException catch (e) {
       if (mounted) setState(() { _xmlResult = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
@@ -146,12 +186,13 @@ class _ImportSectionState extends State<ImportSection> {
 
   Future<void> _send(bool dryRun) async {
     final group = _group;
+    final classification = _classification;
     if (group == null) return;
-    if (!dryRun && !await _confirmImport()) return;
-    if (!mounted || _group != group) return;
+    if (!dryRun && !await _confirmImport(group, classification)) return;
+    if (!mounted || _group != group || _classification != classification) return;
     setState(() { _busy = true; _error = null; if (dryRun) _result = null; });
     try {
-      final r = await widget.repo.importCsv(_csv!, group: group, dryRun: dryRun, filename: _csvFilename!);
+      final r = await widget.repo.importCsv(_csv!, group: group, dryRun: dryRun, filename: _csvFilename!, classification: classification);
       if (mounted) setState(() => _result = r);
     } on ApiException catch (e) {
       if (mounted) setState(() { _result = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
@@ -166,6 +207,12 @@ class _ImportSectionState extends State<ImportSection> {
     final next = value == null || value.isEmpty ? null : value;
     if (next == _group) return;
     setState(() { _group = next; _result = null; _xmlResult = null; _error = null; });
+  }
+
+  void _changeClassification(String? value) {
+    final next = value == null || value.isEmpty ? null : value;
+    if (next == _classification) return;
+    setState(() { _classification = next; _result = null; _xmlResult = null; _error = null; });
   }
 
   @override
@@ -189,13 +236,37 @@ class _ImportSectionState extends State<ImportSection> {
           value: _group ?? '',
           items: [
             const DropdownMenuItem(value: '', child: Text('Sin selección')),
-            for (final g in user?.groups ?? const <GroupInfo>[])
+            for (final g in _availableGroups)
               if (g.code == 'A' || g.code == 'B')
                 DropdownMenuItem(value: g.code, child: Text(user?.groupTerms.name(g.code, g.name) ?? g.name)),
           ],
           onChanged: _busy ? null : _changeGroup,
         ),
       ]),
+      if (_groupsWarning != null) Text(_groupsWarning!, style: const TextStyle(color: Colors.orange)),
+      if (user?.can('groups.manage') ?? false) ...[
+        const SizedBox(height: 8),
+        const Text('Grupo adicional (opcional): clasifica las fichas; no cambia sus permisos de origen.'),
+        Row(children: [
+          Icon(Icons.circle, key: const Key('import-classification-color'), size: 16,
+            color: Labels.groupColor(_classification == null ? const [] : [_classification!])),
+          const SizedBox(width: 8),
+          DropdownButton<String>(
+            key: const Key('import-classification'),
+            value: _classification ?? '',
+            items: [
+              const DropdownMenuItem(value: '', child: Text('Sin grupo adicional')),
+              for (final g in _availableGroups)
+                if (g.code != 'A' && g.code != 'B')
+                  DropdownMenuItem(value: g.code, child: Text(user?.groupTerms.name(g.code, g.name) ?? g.name)),
+            ],
+            onChanged: _busy ? null : _changeClassification,
+          ),
+          IconButton(key: const Key('import-refresh-groups'), tooltip: 'Actualizar grupos',
+            onPressed: _busy || !(user?.can('persons.read') ?? false) ? null : _loadGroups,
+            icon: const Icon(Icons.refresh)),
+        ]),
+      ],
       const SizedBox(height: 12),
       Text('Libro XML especializado', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),

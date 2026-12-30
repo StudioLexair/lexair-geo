@@ -35,9 +35,10 @@ class AdminRepository {
   Future<List<Json>> imports() async => itemsOf(await api.getJson('/imports'));
   Future<Json> importDetail(String id) => api.getJson('/imports/$id');
   Future<Json> importReclusosXml(String xml, {required String group, required bool dryRun, required String filename,
-      bool geocodeStreets = false}) =>
+      bool geocodeStreets = false, String? classification}) =>
       api.postText('/imports/reclusos-xml', xml, 'application/xml',
-          {'group': group, 'dryRun': '$dryRun', 'filename': filename, 'geocodeStreets': '$geocodeStreets'},
+          {'group': group, if (classification != null) 'classification': classification,
+            'dryRun': '$dryRun', 'filename': filename, 'geocodeStreets': '$geocodeStreets'},
           timeout: geocodeStreets ? const Duration(minutes: 5) : null);
   Future<Json> previewXlsx(List<int> bytes) => api.postBytes('/imports/spreadsheet-preview', bytes,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -45,9 +46,11 @@ class AdminRepository {
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   Future<Json> previewXls(List<int> bytes) => api.postBytes('/imports/xls-preview', bytes, 'application/vnd.ms-excel');
   Future<Json> previewPdf(List<int> bytes) => api.postBytes('/imports/pdf-preview', bytes, 'application/pdf');
-  Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename}) =>
+  Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename,
+      String? classification}) =>
       api.postText('/imports/persons', csv, 'text/csv',
-          {'group': group, 'dryRun': '$dryRun', 'filename': filename});
+          {'group': group, if (classification != null) 'classification': classification,
+            'dryRun': '$dryRun', 'filename': filename});
 
   Future<String> exportCsv(Map<String, Object?> q) => api.getText('/exports/persons.csv', q);
 
