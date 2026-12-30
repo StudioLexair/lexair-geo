@@ -48,7 +48,7 @@ ZIP portable: descomprima en cualquier carpeta y cree `config.json` junto a
 `lexair_geo.exe`:
 
 ```json
-{ "serverUrl": "https://geo.internal", "healthPollSeconds": 15,
+{ "serverUrl": "https://geo.internal",
   "caCertificatePath": "C:\\ProgramData\\LexairGeo\\lexair-geo-ca.crt" }
 ```
 

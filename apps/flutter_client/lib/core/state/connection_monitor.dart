@@ -10,7 +10,7 @@ enum ServiceState { unknown, ok, degraded, down }
 /// Sondea `/health` periódicamente. Alimenta el indicador de conexión y
 /// los mensajes de «servidor desconectado».
 class ConnectionMonitor extends ChangeNotifier {
-  ConnectionMonitor(this._api, {Duration interval = const Duration(seconds: 15)})
+  ConnectionMonitor(this._api, {Duration interval = const Duration(seconds: 1)})
     : _interval = interval; // ignore: prefer_initializing_formals
 
   final ApiClient _api;
@@ -51,7 +51,8 @@ class ConnectionMonitor extends ChangeNotifier {
     if (_disposed || _checking) return;
     _checking = true;
     try {
-      final h = await _api.getJson('/health');
+      // No mantener indefinidamente el último estado si la API deja de responder.
+      final h = await _api.getJsonWithTimeout('/health', const Duration(seconds: 4));
       if (_disposed) return;
       if (!const ['ok', 'degraded', 'down'].contains(h['status'])) {
         throw const FormatException('Estado de salud no válido');

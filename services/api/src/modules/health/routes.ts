@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import { singleFlight } from '../../lib/single-flight.js';
 import { readManifest } from '../maps/manifest.js';
 import { tileServiceHealth } from '../admin/status.js';
 
@@ -26,7 +27,8 @@ export async function healthRoutes(app: FastifyInstance): Promise<void> {
   });
 
 
-  app.get('/health', { config: { rateLimit: false } }, async (_req, reply) => {
+  // Compartir solo las comprobaciones simultáneas, sin almacenar resultados.
+  const checkHealth = singleFlight(async () => {
     let dbOk: boolean;
     try {
       await ctx.db.query('SELECT 1');
@@ -39,21 +41,29 @@ export async function healthRoutes(app: FastifyInstance): Promise<void> {
       readManifest(ctx.cfg.mapManifestPath),
     ]);
     const status = dbOk ? (tiles.ok ? 'ok' : 'degraded') : 'down';
-    reply.code(dbOk ? 200 : 503);
     return {
-      status,
-      version: ctx.cfg.appVersion,
-      time: new Date().toISOString(),
-      services: {
-        api: 'ok',
-        database: dbOk ? 'ok' : 'down',
-        tiles: tiles.ok ? 'ok' : 'down',
-        search: dbOk ? 'ok' : 'down',
+      httpStatus: dbOk ? 200 : 503,
+      body: {
+        status,
+        version: ctx.cfg.appVersion,
+        time: new Date().toISOString(),
+        services: {
+          api: 'ok',
+          database: dbOk ? 'ok' : 'down',
+          tiles: tiles.ok ? 'ok' : 'down',
+          search: dbOk ? 'ok' : 'down',
+        },
+        mapData: manifest
+          ? { version: manifest.version, generatedAt: manifest.generatedAt,
+              sourceTimestamp: manifest.source.timestamp ?? null, isSynthetic: manifest.isSynthetic }
+          : null,
       },
-      mapData: manifest
-        ? { version: manifest.version, generatedAt: manifest.generatedAt,
-            sourceTimestamp: manifest.source.timestamp ?? null, isSynthetic: manifest.isSynthetic }
-        : null,
     };
+  });
+
+  app.get('/health', { config: { rateLimit: false } }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const result = await checkHealth();
+    return reply.code(result.httpStatus).send(result.body);
   });
 }

@@ -59,6 +59,28 @@ void main() {
     expect(notifications, 0);
   });
 
+  testWidgets('una comprobación que no responde deja de mostrar conexión', (tester) async {
+    var calls = 0;
+    final held = Completer<http.Response>();
+    final api = ApiClient(baseUrl: 'https://geo.test/api/v1', client: MockClient((_) {
+      calls++;
+      return held.future;
+    }));
+    final monitor = ConnectionMonitor(api);
+    monitor.start();
+    await tester.pump();
+    expect(calls, 1);
+    await tester.pump(const Duration(seconds: 3));
+    expect(calls, 1);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(monitor.server, ServiceState.down);
+    expect(monitor.lastError, contains('espera'));
+    monitor.dispose();
+    held.complete(http.Response('{}', 200));
+    await tester.pump();
+  });
+
   testWidgets('el indicador se actualiza periódicamente y muestra degradación', (tester) async {
     var status = 'ok';
     final fake = FakeApi();
@@ -67,7 +89,7 @@ void main() {
       : http.Response(jsonEncode({
           'status': status, 'services': {'database': 'ok', 'tiles': status == 'ok' ? 'ok' : 'down', 'search': 'ok'},
         }), 200, headers: {'content-type': 'application/json'});
-    final monitor = ConnectionMonitor(fake.client(), interval: const Duration(seconds: 10));
+    final monitor = ConnectionMonitor(fake.client());
     await tester.pumpWidget(ChangeNotifierProvider<ConnectionMonitor>.value(value: monitor,
       child: const MaterialApp(home: Scaffold(body: ConnectionBadge()))));
     expect(find.text('Comprobando'), findsOneWidget);
@@ -76,11 +98,11 @@ void main() {
     await tester.pump();
     expect(find.text('En línea'), findsOneWidget);
     status = 'degraded';
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.text('Degradado'), findsOneWidget);
     status = 'error';
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.text('Sin verificar'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

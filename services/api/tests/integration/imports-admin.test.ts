@@ -119,6 +119,7 @@ describe.skipIf(!integrationEnabled)('importaciones, administración y salud', (
   it('health responde sin autenticación e indica el estado de cada servicio', async () => {
     const res = await h.app.inject({ method: 'GET', url: '/api/v1/health' });
     expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.json().services.database).toBe('ok');
     expect(res.json().services.tiles).toBe('down');
     expect(res.json().status).toBe('degraded');

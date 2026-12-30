@@ -1344,3 +1344,27 @@ Build Windows https://github.com/StudioLexair/lexair-geo/actions/runs/5280341368
 está en curso al escribir esta nota; consultar la conclusión. Las pruebas de
 CI no verifican la carga con varios clientes ni el servidor de producción.
 No se ha publicado una versión nueva.
+
+#### Conexión global y alcance completo (en desarrollo)
+
+El usuario aclaró que quiere todo actualizado automáticamente y la conexión
+«en tiempo real», no solo la pantalla de estado. En desarrollo se cambia el
+indicador global para intentar `/health` cada segundo, sin iniciar otra
+comprobación lógica mientras espera, con timeout de 4 s y sin cachear la
+respuesta. Por tanto, ante una red lenta o caída, detectar el fallo puede tardar
+más de un segundo; timeout no demuestra que el servidor esté apagado. Las
+comprobaciones simultáneas del servidor comparten trabajo en curso y se siguen
+aplicando los controles existentes. Configuraciones antiguas con
+`healthPollSeconds` se aceptan pero ese valor deja de utilizarse. La carga con
+muchos puestos y respuestas de red que llegan tarde necesita pruebas; un
+Future con timeout no garantiza cancelación de la petición HTTP subyacente.
+
+Esto por sí solo no actualiza todos los datos entre clientes ni después de
+crear o editar: hace falta implementar y verificar la propagación de cambios,
+sin perder filtros ni formularios ni revelar datos entre permisos. Tampoco se
+ha diagnosticado el servidor real. No se debe presentar la función completa
+como terminada ni publicar nueva versión sin autorización.
+
+La compilación Windows de `ec70bd1`
+https://github.com/StudioLexair/lexair-geo/actions/runs/52803413686 pasó;
+corresponde a la pantalla de estado, no a los cambios globales posteriores.

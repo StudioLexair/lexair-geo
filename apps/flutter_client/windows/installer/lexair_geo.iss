@@ -542,10 +542,9 @@ begin
         Url := Copy(Url, 1, Length(Url) - 1);
       if FileExists(CaDest) then
         SaveStringToFile(Cfg, '{' #13#10 '  "serverUrl": "' + JsonEscape(Url) + '",' #13#10 +
-          '  "healthPollSeconds": 15,' #13#10 '  "caCertificatePath": "' + JsonEscape(CaDest) + '"' #13#10 '}' #13#10, False)
+          '  "caCertificatePath": "' + JsonEscape(CaDest) + '"' #13#10 '}' #13#10, False)
       else
-        SaveStringToFile(Cfg, '{' #13#10 '  "serverUrl": "' + JsonEscape(Url) + '",' #13#10 +
-          '  "healthPollSeconds": 15' #13#10 '}' #13#10, False);
+        SaveStringToFile(Cfg, '{' #13#10 '  "serverUrl": "' + JsonEscape(Url) + '"' #13#10 '}' #13#10, False);
     end;
   end;
 end;

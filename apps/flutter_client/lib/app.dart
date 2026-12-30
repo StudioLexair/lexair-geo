@@ -59,8 +59,7 @@ class _LexairAppState extends State<LexairApp> {
           create: (_) => AuthController(services.api, clientKind: kIsWeb ? 'web' : 'windows'),
         ),
         ChangeNotifierProvider(
-          create: (_) => ConnectionMonitor(services.api,
-              interval: Duration(seconds: services.config.healthPollSeconds))..start(),
+          create: (_) => ConnectionMonitor(services.api)..start(),
         ),
         Provider(create: (_) => AdminRepository(services.api)),
       ],

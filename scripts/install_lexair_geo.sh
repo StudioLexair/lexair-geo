@@ -363,7 +363,7 @@ install -m 0644 "$BUNDLE"/infrastructure/systemd/lexair-geo-*.service "$BUNDLE"/
 install -m 0644 "$BUNDLE/infrastructure/nginx/nginx-proxy.conf" "$BUNDLE/infrastructure/nginx/nginx-headers.conf" "$ETC/"
 WEB_ROOT="$PREFIX/current/web"
 if [[ -d "$WEB_ROOT" ]]; then
-  printf '{\n  "serverUrl": "https://%s",\n  "healthPollSeconds": 15\n}\n' "$SERVER_NAME" > "$ETC/web-config.json"
+  printf '{\n  "serverUrl": "https://%s"\n}\n' "$SERVER_NAME" > "$ETC/web-config.json"
   chmod 0644 "$ETC/web-config.json"
   ln -sfn "$ETC/web-config.json" "$WEB_ROOT/config.json"
 fi

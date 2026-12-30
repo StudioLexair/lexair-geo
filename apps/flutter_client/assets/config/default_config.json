@@ -1,5 +1,4 @@
 {
   "serverUrl": "https://geo.internal",
-  "caCertificatePath": null,
-  "healthPollSeconds": 15
+  "caCertificatePath": null
 }
