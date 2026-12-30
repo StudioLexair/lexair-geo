@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
+import { withTransaction } from '../../db/pool.js';
 import { authenticate, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 
@@ -76,15 +77,18 @@ export async function viewRoutes(app: FastifyInstance): Promise<void> {
   app.post('/views', own, async (req, reply) => {
     const body = CreateViewBody.parse(req.body);
     const user = requireUser(req);
-    const { rows } = await ctx.db.query<ViewRow>(
-      `INSERT INTO identity.user_saved_views (user_id, name, payload)
-       VALUES ($1, $2, $3::jsonb) RETURNING ${COLUMNS}`,
-      [user.id, body.name, JSON.stringify(body.payload)],
-    );
-    const created = rows[0]!;
-    await writeAudit(ctx.db, req, {
-      action: 'view.create', entityType: 'saved_view', entityId: created.id,
-      details: { name: body.name },
+    const created = await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<ViewRow>(
+        `INSERT INTO identity.user_saved_views (user_id, name, payload)
+         VALUES ($1, $2, $3::jsonb) RETURNING ${COLUMNS}`,
+        [user.id, body.name, JSON.stringify(body.payload)],
+      );
+      const result = rows[0]!;
+      await writeAudit(c, req, {
+        action: 'view.create', entityType: 'saved_view', entityId: result.id,
+        details: { name: body.name },
+      });
+      return result;
     });
     return reply.code(201).send(toViewDto(created));
   });
@@ -93,33 +97,37 @@ export async function viewRoutes(app: FastifyInstance): Promise<void> {
     const { id } = IdParams.parse(req.params);
     const body = UpdateViewBody.parse(req.body ?? {});
     const user = requireUser(req);
-    const { rows } = await ctx.db.query<ViewRow>(
-      `UPDATE identity.user_saved_views SET
-         name = COALESCE($2, name),
-         payload = COALESCE($3::jsonb, payload),
-         updated_at = now()
-       WHERE id = $1 AND user_id = $4 RETURNING ${COLUMNS}`,
-      [id, body.name ?? null, body.payload ? JSON.stringify(body.payload) : null, user.id],
-    );
-    if (!rows[0]) throw notFound('Vista no encontrada');
-    await writeAudit(ctx.db, req, {
-      action: 'view.update', entityType: 'saved_view', entityId: id,
-      details: body.name ? { name: body.name } : {},
+    return withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<ViewRow>(
+        `UPDATE identity.user_saved_views SET
+           name = COALESCE($2, name),
+           payload = COALESCE($3::jsonb, payload),
+           updated_at = now()
+         WHERE id = $1 AND user_id = $4 RETURNING ${COLUMNS}`,
+        [id, body.name ?? null, body.payload ? JSON.stringify(body.payload) : null, user.id],
+      );
+      if (!rows[0]) throw notFound('Vista no encontrada');
+      await writeAudit(c, req, {
+        action: 'view.update', entityType: 'saved_view', entityId: id,
+        details: body.name ? { name: body.name } : {},
+      });
+      return toViewDto(rows[0]);
     });
-    return toViewDto(rows[0]);
   });
 
   app.delete('/views/:id', own, async (req) => {
     const { id } = IdParams.parse(req.params);
     const user = requireUser(req);
-    const { rows } = await ctx.db.query<{ id: string; name: string }>(
-      `DELETE FROM identity.user_saved_views WHERE id = $1 AND user_id = $2 RETURNING id, name`,
-      [id, user.id],
-    );
-    if (!rows[0]) throw notFound('Vista no encontrada');
-    await writeAudit(ctx.db, req, {
-      action: 'view.delete', entityType: 'saved_view', entityId: id,
-      details: { name: rows[0].name },
+    await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<{ id: string; name: string }>(
+        `DELETE FROM identity.user_saved_views WHERE id = $1 AND user_id = $2 RETURNING id, name`,
+        [id, user.id],
+      );
+      if (!rows[0]) throw notFound('Vista no encontrada');
+      await writeAudit(c, req, {
+        action: 'view.delete', entityType: 'saved_view', entityId: id,
+        details: { name: rows[0].name },
+      });
     });
     return { ok: true };
   });

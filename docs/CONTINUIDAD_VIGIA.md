@@ -1442,3 +1442,11 @@ CI https://github.com/StudioLexair/lexair-geo/actions/runs/52825677856 de
 llegaron a ejecutarse las pruebas Flutter. Corrección en desarrollo, volver a
 probar. También se trabaja en refrescar resultados de búsqueda al volver de
 una ficha, conservando texto, filtros y página; no resuelve las demás vistas.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52825905752 en
+`8c74112` pasó analyze y 110 pruebas, pero falló la prueba nueva de retorno a
+búsqueda al no encontrar el texto tras los primeros fotogramas. Ajuste de la
+sincronización de la prueba pendiente de verificación; no asumir éxito.
+Se detectaron además escrituras no atómicas con su auditoría en vistas guardadas
+y tipos de pase: se preparan transacciones y pruebas de rollback con datos
+ficticios. Siguen faltando inventario y pruebas de cobertura global.

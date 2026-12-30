@@ -167,9 +167,7 @@ void main() {
       }], 'total': 1, 'page': 1, 'pageSize': 50}), 200, headers: {'content-type': 'application/json'});
     };
     ws.clearSelection();
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'GET /persons').length, priorSearches + 1);
     expect(find.textContaining('Ana Prueba'), findsOneWidget);
   });

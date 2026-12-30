@@ -159,15 +159,19 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/passes/types', { preHandler: guard('passes.write') }, async (req, reply) => {
     const b = PassTypeBody.parse(req.body);
-    const { rows } = await ctx.db.query<{ id: number }>(
-      `INSERT INTO directory.pass_types (code, name, description, default_days, color_hex, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [b.code, b.name, b.description, b.defaultDays, b.colorHex, b.isActive],
-    );
-    await writeAudit(ctx.db, req, { action: 'pass_type.create', entityType: 'pass_type',
-      entityId: String(rows[0]!.id), details: { code: b.code } });
+    const id = await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<{ id: number }>(
+        `INSERT INTO directory.pass_types (code, name, description, default_days, color_hex, is_active)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [b.code, b.name, b.description, b.defaultDays, b.colorHex, b.isActive],
+      );
+      const id = rows[0]!.id;
+      await writeAudit(c, req, { action: 'pass_type.create', entityType: 'pass_type',
+        entityId: String(id), details: { code: b.code } });
+      return id;
+    });
     reply.code(201);
-    return { id: rows[0]!.id };
+    return { id };
   });
 
   app.patch('/passes/types/:id', { preHandler: guard('passes.write') }, async (req) => {
@@ -183,9 +187,11 @@ export async function passRoutes(app: FastifyInstance): Promise<void> {
         sets.push(`${col} = $${params.length}`);
       }
     }
-    const res = await ctx.db.query(`UPDATE directory.pass_types SET ${sets.join(', ')} WHERE id = $1`, params);
-    if ((res.rowCount ?? 0) === 0) throw notFound('Tipo de pase no encontrado');
-    await writeAudit(ctx.db, req, { action: 'pass_type.update', entityType: 'pass_type', entityId: String(id) });
+    await withTransaction(ctx.db, async (c) => {
+      const res = await c.query(`UPDATE directory.pass_types SET ${sets.join(', ')} WHERE id = $1`, params);
+      if ((res.rowCount ?? 0) === 0) throw notFound('Tipo de pase no encontrado');
+      await writeAudit(c, req, { action: 'pass_type.update', entityType: 'pass_type', entityId: String(id) });
+    });
     return { ok: true };
   });
 
