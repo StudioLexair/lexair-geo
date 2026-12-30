@@ -1508,3 +1508,8 @@ clientes. El sondeo cada segundo de `/admin/status` y `/audit` consume el
 límite global compartido por IP (600/minuto por defecto); no desactivar ni
 rebajar controles para ocultar ese problema. No etiquetar como producto final
 ni confundir una CI verde con estas garantías.
+
+Resultado posterior: build y smoke Windows
+https://github.com/StudioLexair/lexair-geo/actions/runs/52827516866 terminó con
+éxito para `43e0371`. No prueba sincronización entre puestos, carga sostenida
+ni elimina los riesgos pendientes de instalación y seguridad.
