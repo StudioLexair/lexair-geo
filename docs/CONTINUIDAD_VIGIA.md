@@ -1336,3 +1336,11 @@ al refresco automático de listas o fichas tras crear/editar; esos flujos
 requieren revisión específica. El monitor general conserva sus ajustes.
 Pendiente CI, PostGIS y compilación Windows para esta revisión; no se ha
 publicado ni diagnosticado el fallo real del servidor.
+
+En `ec70bd1`, CI https://github.com/StudioLexair/lexair-geo/actions/runs/52803399857
+(analyze y pruebas Flutter, lint/tipos/unitarias/build API) y PostGIS
+https://github.com/StudioLexair/lexair-geo/actions/runs/52803405009 pasaron.
+Build Windows https://github.com/StudioLexair/lexair-geo/actions/runs/52803413686
+está en curso al escribir esta nota; consultar la conclusión. Las pruebas de
+CI no verifican la carga con varios clientes ni el servidor de producción.
+No se ha publicado una versión nueva.
