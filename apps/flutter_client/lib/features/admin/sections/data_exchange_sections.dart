@@ -187,13 +187,23 @@ class _ImportSectionState extends State<ImportSection> {
   Future<void> _sendXml(bool dryRun) async {
     final group = _group;
     final classification = _classification;
-    if (group == null) return;
+    final xml = _xml;
+    final filename = _xmlFilename;
+    final geocodeStreets = _geocodeStreets;
+    if (group == null || xml == null || filename == null) return;
+    bool isCurrent() => _group == group && _classification == classification &&
+        _xml == xml && _xmlFilename == filename && _geocodeStreets == geocodeStreets;
     if (!dryRun && !await _confirmImport(group, classification)) return;
-    if (!mounted || _group != group || _classification != classification) return;
+    if (!mounted || !isCurrent()) return;
     setState(() { _busy = true; _error = null; if (dryRun) _xmlResult = null; });
     try {
-      final r = await widget.repo.importReclusosXml(_xml!, group: group, dryRun: dryRun, filename: _xmlFilename!,
-          classification: classification, geocodeStreets: _geocodeStreets);
+      final r = await widget.repo.importReclusosXml(xml, group: group, dryRun: dryRun, filename: filename,
+          classification: classification, geocodeStreets: geocodeStreets);
+      if (!mounted) return;
+      if (!isCurrent()) {
+        if (!dryRun) setState(() => _error = 'La selección cambió mientras se importaba. Revise el historial antes de continuar.');
+        return;
+      }
       if (classification != null && r['classification'] != classification) {
         throw const FormatException('El servidor no confirmó el grupo adicional. Actualice el servidor antes de importar.');
       }
@@ -212,12 +222,20 @@ class _ImportSectionState extends State<ImportSection> {
   Future<void> _send(bool dryRun) async {
     final group = _group;
     final classification = _classification;
-    if (group == null) return;
+    final csv = _csv;
+    final filename = _csvFilename;
+    if (group == null || csv == null || filename == null) return;
+    bool isCurrent() => _group == group && _classification == classification && _csv == csv && _csvFilename == filename;
     if (!dryRun && !await _confirmImport(group, classification)) return;
-    if (!mounted || _group != group || _classification != classification) return;
+    if (!mounted || !isCurrent()) return;
     setState(() { _busy = true; _error = null; if (dryRun) _result = null; });
     try {
-      final r = await widget.repo.importCsv(_csv!, group: group, dryRun: dryRun, filename: _csvFilename!, classification: classification);
+      final r = await widget.repo.importCsv(csv, group: group, dryRun: dryRun, filename: filename, classification: classification);
+      if (!mounted) return;
+      if (!isCurrent()) {
+        if (!dryRun) setState(() => _error = 'La selección cambió mientras se importaba. Revise el historial antes de continuar.');
+        return;
+      }
       if (classification != null && r['classification'] != classification) {
         throw const FormatException('El servidor no confirmó el grupo adicional. Actualice el servidor antes de importar.');
       }
