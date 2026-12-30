@@ -17,6 +17,7 @@ class ConnectionMonitor extends ChangeNotifier {
   final Duration _interval;
   Timer? _timer;
   bool _disposed = false;
+  bool _checking = false;
 
   ServiceState server = ServiceState.unknown;
   ServiceState database = ServiceState.unknown;
@@ -32,16 +33,29 @@ class ConnectionMonitor extends ChangeNotifier {
   bool get isOnline => server == ServiceState.ok || server == ServiceState.degraded;
 
   void start() {
+    if (_disposed) return;
     _timer?.cancel();
     unawaited(check());
     _timer = Timer.periodic(_interval, (_) => unawaited(check()));
   }
 
-  ServiceState _parse(Object? v) => v == 'ok' ? ServiceState.ok : ServiceState.down;
+  ServiceState _parse(Object? v) => switch (v) {
+    'ok' => ServiceState.ok,
+    'down' => ServiceState.down,
+    _ => ServiceState.unknown,
+  };
 
   Future<void> check() async {
+    // La consulta puede tardar más que el intervalo: no permitir que una
+    // respuesta antigua sobrescriba una más reciente.
+    if (_disposed || _checking) return;
+    _checking = true;
     try {
       final h = await _api.getJson('/health');
+      if (_disposed) return;
+      if (!const ['ok', 'degraded', 'down'].contains(h['status'])) {
+        throw const FormatException('Estado de salud no válido');
+      }
       server = h['status'] == 'ok' ? ServiceState.ok : ServiceState.degraded;
       final s = (h['services'] as Map<String, dynamic>?) ?? const {};
       database = _parse(s['database']);
@@ -54,16 +68,37 @@ class ConnectionMonitor extends ChangeNotifier {
       mapIsSynthetic = m?['isSynthetic'] == true;
       lastError = null;
     } on ApiException catch (e) {
-      // 503 = API vivo pero base de datos caída.
-      server = e.statusCode == 503 ? ServiceState.degraded : ServiceState.down;
-      database = ServiceState.down;
-      search = ServiceState.down;
-      if (e.isOffline) tiles = ServiceState.down;
+      if (_disposed) return;
+      // Un fallo de transporte no prueba qué servicio falló; 503 demuestra
+      // una respuesta de error, no que cada componente esté desconectado.
+      server = e.isOffline ? ServiceState.down
+          : e.statusCode == 503 ? ServiceState.degraded : ServiceState.unknown;
+      database = ServiceState.unknown;
+      search = ServiceState.unknown;
+      tiles = ServiceState.unknown;
+      serverVersion = null;
+      mapDataVersion = null;
+      mapSourceTimestamp = null;
+      mapIsSynthetic = false;
       lastError = e.message;
+    } catch (_) {
+      if (_disposed) return;
+      server = ServiceState.unknown;
+      database = ServiceState.unknown;
+      search = ServiceState.unknown;
+      tiles = ServiceState.unknown;
+      serverVersion = null;
+      mapDataVersion = null;
+      mapSourceTimestamp = null;
+      mapIsSynthetic = false;
+      lastError = 'Respuesta de estado no válida';
+    } finally {
+      _checking = false;
+      if (!_disposed) {
+        lastCheck = DateTime.now();
+        notifyListeners();
+      }
     }
-    if (_disposed) return;
-    lastCheck = DateTime.now();
-    notifyListeners();
   }
 
   @override

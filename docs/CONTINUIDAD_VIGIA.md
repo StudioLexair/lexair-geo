@@ -1286,3 +1286,15 @@ terminó con éxito para el build `52757799603` (`4482e18`). El log registra
 conservar y borrar con PID residual y borrar con PostgreSQL ficticio activo en
 un runner aislado. Esto no demuestra ausencia de carreras al detener/borrar y
 no autoriza uso con datos reales.
+
+### Estado del servidor y actualización automática (en desarrollo)
+
+El usuario pregunta si se ha arreglado un servidor que «no responde» y pide
+actualización en tiempo real. No se conoce la causa de su fallo ni se puede
+asegurar que el servidor real esté reparado. La pantalla anterior solo se
+recargaba manualmente. Se prepara sondeo automático de estado cada 10 segundos
+sin consultas superpuestas, con marca de última lectura y señalización clara de
+datos antiguos; el indicador general evita superponer comprobaciones y separa
+fallos de transporte, HTTP y servicios degradados. Pendiente verificar estos
+cambios en Actions; sondeo no equivale a reparación ni a actualización
+instantánea. No hay nueva release autorizada.

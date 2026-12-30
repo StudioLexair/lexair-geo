@@ -12,7 +12,7 @@ class AdminRepository {
   final ApiClient api;
 
   Future<Json> dashboard() => api.getJson('/admin/dashboard');
-  Future<Json> status() => api.getJson('/admin/status');
+  Future<Json> status() => api.getJsonWithTimeout('/admin/status', const Duration(seconds: 8));
 
   Future<List<Json>> users() async => itemsOf(await api.getJson('/users'));
   Future<Json> createUser(Json body) => api.postJson('/users', body);

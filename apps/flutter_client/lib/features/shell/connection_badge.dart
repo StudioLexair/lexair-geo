@@ -15,9 +15,9 @@ class ConnectionBadge extends StatelessWidget {
     final m = context.watch<ConnectionMonitor>();
     final (color, label) = switch (m.server) {
       ServiceState.ok => (LexairColors.ok, 'Servidor conectado'),
-      ServiceState.degraded => (LexairColors.warn, 'Servidor con servicios degradados'),
-      ServiceState.down => (LexairColors.danger, 'Servidor desconectado'),
-      ServiceState.unknown => (LexairColors.muted, 'Comprobando servidor…'),
+      ServiceState.degraded => (LexairColors.warn, 'Estado del servidor degradado'),
+      ServiceState.down => (LexairColors.danger, 'No se pudo contactar con el servidor'),
+      ServiceState.unknown => (LexairColors.muted, 'Estado del servidor desconocido'),
     };
     final tooltip = [
       label,
@@ -33,7 +33,12 @@ class ConnectionBadge extends StatelessWidget {
         children: [
           Icon(Icons.circle, size: 10, color: color, semanticLabel: label),
           const SizedBox(width: 6),
-          Text(compact ? (m.isOnline ? 'En línea' : 'Sin conexión') : label,
+          Text(compact ? switch (m.server) {
+            ServiceState.ok => 'En línea',
+            ServiceState.degraded => 'Degradado',
+            ServiceState.down => 'Sin conexión',
+            ServiceState.unknown => 'Comprobando',
+          } : label,
               key: const Key('connection-label'),
               style: TextStyle(fontSize: 12, color: compact ? Colors.white70 : LexairColors.ink)),
         ],

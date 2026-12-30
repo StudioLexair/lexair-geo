@@ -41,6 +41,9 @@ class ApiClient {
 
   Future<Json> getJson(String path, [Map<String, Object?>? query]) =>
       _send('GET', uri(path, query));
+  /// Consulta con límite explícito para pantallas de estado.
+  Future<Json> getJsonWithTimeout(String path, Duration timeout) =>
+      _send('GET', uri(path), timeout: timeout);
   Future<Json> postJson(String path, [Object? body, Map<String, Object?>? query]) =>
       _send('POST', uri(path, query), body: body);
   Future<Json> putJson(String path, Object? body) => _send('PUT', uri(path), body: body);

@@ -1,0 +1,82 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lexair_geo/core/net/api_client.dart';
+import 'package:lexair_geo/core/state/connection_monitor.dart';
+import 'package:lexair_geo/features/shell/connection_badge.dart';
+import 'package:provider/provider.dart';
+
+import 'fakes.dart';
+
+void main() {
+  test('distingue respuesta sana, error 503, transporte y respuesta inválida', () async {
+    final fake = FakeApi();
+    fake.on('GET /health', {'status': 'ok', 'services': {'database': 'ok', 'tiles': 'ok', 'search': 'ok'}});
+    final monitor = ConnectionMonitor(fake.client());
+    await monitor.check();
+    expect(monitor.server, ServiceState.ok);
+    expect(monitor.database, ServiceState.ok);
+    fake.on('GET /health', {'message': 'Servicio no disponible'}, status: 503);
+    await monitor.check();
+    expect(monitor.server, ServiceState.degraded);
+    expect(monitor.database, ServiceState.unknown);
+    expect(monitor.tiles, ServiceState.unknown);
+    fake.routes['GET /health'] = (_) => throw http.ClientException('sin conexión ficticia');
+    await monitor.check();
+    expect(monitor.server, ServiceState.down);
+    expect(monitor.database, ServiceState.unknown);
+    fake.on('GET /health', {'message': 'Ruta ausente'}, status: 404);
+    await monitor.check();
+    expect(monitor.server, ServiceState.unknown);
+    fake.on('GET /health', {'status': 'desconocido'});
+    await monitor.check();
+    expect(monitor.server, ServiceState.unknown);
+    expect(monitor.lastError, 'Respuesta de estado no válida');
+    monitor.dispose();
+  });
+
+  test('no superpone comprobaciones y no notifica después de cerrar', () async {
+    final pending = Completer<http.Response>();
+    var calls = 0;
+    final api = ApiClient(baseUrl: 'https://geo.test/api/v1', client: MockClient((_) {
+      calls++;
+      return pending.future;
+    }));
+    final monitor = ConnectionMonitor(api);
+    var notifications = 0;
+    monitor.addListener(() => notifications++);
+    final first = monitor.check();
+    await monitor.check();
+    expect(calls, 1);
+    monitor.dispose();
+    pending.complete(http.Response(jsonEncode({'status': 'ok'}), 200));
+    await first;
+    expect(notifications, 0);
+  });
+
+  testWidgets('el indicador se actualiza periódicamente y muestra degradación', (tester) async {
+    var status = 'ok';
+    final fake = FakeApi();
+    fake.routes['GET /health'] = (_) => http.Response(jsonEncode({
+      'status': status, 'services': {'database': 'ok', 'tiles': status == 'ok' ? 'ok' : 'down', 'search': 'ok'},
+    }), 200, headers: {'content-type': 'application/json'});
+    final monitor = ConnectionMonitor(fake.client(), interval: const Duration(seconds: 10));
+    await tester.pumpWidget(ChangeNotifierProvider<ConnectionMonitor>.value(value: monitor,
+      child: const MaterialApp(home: Scaffold(body: ConnectionBadge()))));
+    expect(find.text('Comprobando'), findsOneWidget);
+    monitor.start();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('En línea'), findsOneWidget);
+    status = 'degraded';
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.text('Degradado'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    monitor.dispose();
+  });
+}

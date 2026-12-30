@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexair_geo/core/app_services.dart';
@@ -96,14 +97,15 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final fake = FakeApi(); // sin ruta /health => 404 => «desconectado»
+    final fake = FakeApi();
+    fake.routes['GET /health'] = (_) => throw http.ClientException('conexión ficticia fallida');
     final api = fake.client();
     final auth = AuthController(api, clientKind: 'web');
     await tester.pumpWidget(harness(api, auth));
     final monitor = Provider.of<ConnectionMonitor>(tester.element(find.byType(LoginScreen)), listen: false);
     await monitor.check();
     await tester.pump();
-    expect(find.text('Servidor desconectado'), findsOneWidget);
+    expect(find.text('No se pudo contactar con el servidor'), findsOneWidget);
   });
   testWidgets('la pantalla de acceso no desborda en ventanas pequeñas (480x360)', (tester) async {
     tester.view.physicalSize = const Size(480, 360);

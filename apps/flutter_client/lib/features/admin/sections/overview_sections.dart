@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -61,20 +63,119 @@ class DashboardSection extends StatelessWidget {
 }
 
 /// 2. Estado del servidor: API, PostgreSQL/PostGIS y servicio de mosaicos.
-class ServerStatusSection extends StatelessWidget {
+class ServerStatusSection extends StatefulWidget {
   const ServerStatusSection({super.key, required this.repo});
   final AdminRepository repo;
 
   @override
-  Widget build(BuildContext context) => AsyncSection<Json>(
-    title: 'Estado del servidor',
-    load: repo.status,
-    builder: (context, s, _) {
-      final api = (s['api'] as Map<String, dynamic>?) ?? const {};
-      final db = (s['database'] as Map<String, dynamic>?) ?? const {};
-      final tiles = (s['tiles'] as Map<String, dynamic>?) ?? const {};
-      final memory = (api['memory'] as Map<String, dynamic>?) ?? const {};
-      final pool = (api['pool'] as Map<String, dynamic>?) ?? const {};
+  State<ServerStatusSection> createState() => _ServerStatusSectionState();
+}
+
+class _ServerStatusSectionState extends State<ServerStatusSection> {
+  static const _interval = Duration(seconds: 10);
+  Timer? _timer;
+  Json? _last;
+  DateTime? _lastSuccess;
+  String? _error;
+  bool _busy = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+    _timer = Timer.periodic(_interval, (_) => unawaited(_refresh()));
+  }
+
+  @override
+  void didUpdateWidget(covariant ServerStatusSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repo != widget.repo) {
+      _generation++;
+      _last = null;
+      _lastSuccess = null;
+      _error = null;
+      _busy = false;
+      unawaited(_refresh());
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_busy) return;
+    final generation = _generation;
+    setState(() => _busy = true);
+    try {
+      final result = await widget.repo.status();
+      if (!mounted || generation != _generation) return;
+      setState(() { _last = result; _lastSuccess = DateTime.now(); _error = null; });
+    } on ApiException catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = e.isOffline
+          ? 'No se pudo contactar con la API. Compruebe la conexión y el servidor.'
+          : 'La API respondió con un error (HTTP ${e.statusCode}). No se pudo consultar su estado.');
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = 'No se pudo interpretar el estado del servidor.');
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _last;
+    final db = data?['database'];
+    final tiles = data?['tiles'];
+    final dbOk = db is Map ? db['ok'] : null;
+    final tilesOk = tiles is Map ? tiles['ok'] : null;
+    final status = _error != null ? _error!
+        : data == null ? 'Comprobando el servidor…'
+        : _busy ? 'Actualizando el estado; se muestra la última lectura.'
+        : dbOk == false || tilesOk == false ? 'La API responde; hay servicios no disponibles.'
+        : dbOk != true || tilesOk != true ? 'La API responde; falta información de algunos servicios.'
+        : 'La API responde y los servicios consultados están disponibles.';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(20, 16, 12, 8), child: Row(children: [
+        Expanded(child: Text('Estado del servidor', style: Theme.of(context).textTheme.titleLarge)),
+        IconButton(key: const Key('server-status-refresh'), tooltip: 'Actualizar ahora',
+          onPressed: _busy ? null : () => unawaited(_refresh()), icon: const Icon(Icons.refresh)),
+      ])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(status, key: const Key('server-status-connection'),
+            style: TextStyle(color: _error != null ? Colors.red : null)),
+          Text(_lastSuccess == null ? 'Sin lecturas confirmadas.'
+              : '${_error == null ? 'Última lectura' : 'Datos anteriores, no actuales'}: ${fmtDate(_lastSuccess!.toIso8601String())}'),
+          const Text('Se intenta actualizar cada 10 segundos mientras esta pantalla está abierta; no se superponen consultas.'),
+        ],
+      )),
+      Expanded(child: data == null
+        ? Center(child: _busy ? const CircularProgressIndicator() : const Text('Sin datos disponibles.'))
+        : _ServerStatusMetrics(data: data)),
+    ]);
+  }
+}
+
+class _ServerStatusMetrics extends StatelessWidget {
+  const _ServerStatusMetrics({required this.data});
+  final Json data;
+
+  @override
+  Widget build(BuildContext context) {
+      final s = data;
+      Map<String, dynamic> asMap(Object? value) => value is Map<String, dynamic> ? value : const {};
+      final api = asMap(s['api']);
+      final db = asMap(s['database']);
+      final tiles = asMap(s['tiles']);
+      final memory = asMap(api['memory']);
+      final pool = asMap(api['pool']);
       num? number(Object? value) => value is num ? value : num.tryParse('$value');
       String mb(Object? value) {
         final n = number(value);
@@ -128,8 +229,7 @@ class ServerStatusSection extends StatelessWidget {
           }, labels: const {'api': 'API', 'database': 'Base de datos', 'tiles': 'Servicio de mosaicos'})),
         ]),
       ]);
-    },
-  );
+  }
 }
 
 /// 12. Cartografía instalada (manifiesto del paquete MBTiles).
