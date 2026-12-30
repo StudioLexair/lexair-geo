@@ -1227,3 +1227,14 @@ La primera corrección de formulario/estado se verificó en Actions CI
 https://github.com/StudioLexair/lexair-geo/actions/runs/52613721187 (éxito;
 sin ensayo de instalador). Los cambios posteriores del selector requieren
 nuevas pruebas de Flutter y de integración PostGIS; no publicar todavía.
+
+Verificación del selector en curso: PostGIS
+https://github.com/StudioLexair/lexair-geo/actions/runs/52752116493 pasó en
+`881e429`, con datos ficticios y el rechazo de XML/CSV sin origen. La CI general
+https://github.com/StudioLexair/lexair-geo/actions/runs/52752113836 falló el
+análisis Flutter por inferencia dinámica; se corrigió en `8f6e69d`. La CI
+https://github.com/StudioLexair/lexair-geo/actions/runs/52752430826 pasó para
+`8f6e69d` (análisis y pruebas Flutter, API, mosaicos y scripts; sin pruebas de
+instalador). Los cambios no están en el instalador público 0.8.11. Permanece
+pendiente importar a una clasificación adicional con origen explícito y sus
+pruebas de seguridad; solo A/B se ofrecen como origen por ahora.
