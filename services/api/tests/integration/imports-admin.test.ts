@@ -18,6 +18,13 @@ describe.skipIf(!integrationEnabled)('importaciones, administración y salud', (
   const importCsv = (token: string, q: string, body = CSV) => h.app.inject({ method: 'POST',
     url: `/api/v1/imports/persons?${q}`, headers: { ...auth(token), 'content-type': 'text/csv' }, payload: body });
 
+  it('rechaza importar sin origen explícito', async () => {
+    const res = await importCsv(h.tokens.admin!, 'dryRun=false');
+    expect(res.statusCode).toBe(400);
+    const { rows } = await h.db.query("SELECT count(*)::int AS n FROM directory.persons WHERE code LIKE 'IMP-%'");
+    expect(rows[0].n).toBe(0);
+  });
+
   it('valida sin escribir en modo simulación', async () => {
     const res = await importCsv(h.tokens.admin!, 'group=A&dryRun=true');
     expect(res.statusCode).toBe(200);

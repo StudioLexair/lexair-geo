@@ -1214,3 +1214,16 @@ adicional ni que su color. No se debe asignar un origen oculto ni habilitar
 registros sin un modelo de autorización revisado. Tampoco se ha autorizado
 publicar una nueva versión. Siguen pendientes todos los trabajos de seguridad,
 instalador, concurrencia, importaciones y recuperación indicados arriba.
+
+Decisión posterior del usuario: «Sin selección no se importa». El selector de
+importación empieza sin origen, en gris; exige elegir explícitamente un origen
+A o B antes de validar/importar. XML también debe exigir el parámetro en el
+servidor, sin origen A predeterminado. Un grupo con nombre es una clasificación
+adicional y aún no se puede elegir como destino de importación: falta diseñar e
+implementar su asignación junto con un origen autorizado y ensayar permisos,
+rollback y cambios de selección. No representar esa función como terminada.
+
+La primera corrección de formulario/estado se verificó en Actions CI
+https://github.com/StudioLexair/lexair-geo/actions/runs/52613721187 (éxito;
+sin ensayo de instalador). Los cambios posteriores del selector requieren
+nuevas pruebas de Flutter y de integración PostGIS; no publicar todavía.

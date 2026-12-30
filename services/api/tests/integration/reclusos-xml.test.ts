@@ -28,8 +28,13 @@ describe.skipIf(!integrationEnabled)('importación de reclusos XML', () => {
     h.app.inject({ method: 'POST', url: `/api/v1/imports/reclusos-xml${query}`,
       headers: { ...auth(token), 'content-type': 'application/xml' }, payload: xml });
 
+  it('rechaza la importación sin origen explícito', async () => {
+    const res = await postXml(admin, '?dryRun=false');
+    expect(res.statusCode).toBe(400);
+  });
+
   it('valida en seco sin escribir datos (dryRun)', async () => {
-    const res = await postXml(admin, '?dryRun=true&filename=ejemplo.xml');
+    const res = await postXml(admin, '?group=A&dryRun=true&filename=ejemplo.xml');
     expect(res.statusCode).toBe(200);
     const j = res.json();
     expect(j.sheet).toBe('BBDD_CON_DIRECCION');
@@ -39,7 +44,7 @@ describe.skipIf(!integrationEnabled)('importación de reclusos XML', () => {
   });
 
   it('importa personas, internos y ubicación por municipio', async () => {
-    const res = await postXml(admin, '?dryRun=false&filename=ejemplo.xml');
+    const res = await postXml(admin, '?group=A&dryRun=false&filename=ejemplo.xml');
     expect(res.statusCode).toBe(201);
     const j = res.json();
     expect(j.okRows).toBe(2);
@@ -50,7 +55,7 @@ describe.skipIf(!integrationEnabled)('importación de reclusos XML', () => {
   });
 
   it('las personas importadas quedan consultables y sin duplicar al reimportar', async () => {
-    const res = await postXml(admin, '?dryRun=false&filename=ejemplo-2.xml');
+    const res = await postXml(admin, '?group=A&dryRun=false&filename=ejemplo-2.xml');
     expect(res.statusCode).toBe(201);
     expect(res.json().okRows).toBe(2);
     const list = await h.app.inject({ method: 'GET',
@@ -81,7 +86,7 @@ describe.skipIf(!integrationEnabled)('importación de reclusos XML', () => {
   });
 
   it('rechaza un XML que no sea un libro de Excel', async () => {
-    const res = await h.app.inject({ method: 'POST', url: '/api/v1/imports/reclusos-xml?dryRun=true',
+    const res = await h.app.inject({ method: 'POST', url: '/api/v1/imports/reclusos-xml?group=A&dryRun=true',
       headers: { ...auth(admin), 'content-type': 'application/xml' },
       payload: '<root>no es un libro</root>' });
     expect(res.statusCode).toBe(400);

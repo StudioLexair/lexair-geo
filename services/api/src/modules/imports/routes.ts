@@ -123,7 +123,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
   }, async (req, reply) => {
     const user = requireUser(req);
     const q = z.object({
-      group: z.enum(['A', 'B']).default('A'),
+      group: z.enum(['A', 'B']),
       dryRun: z.enum(['true', 'false']).default('true'),
       filename: z.string().trim().min(1).max(255).default('reclusos.xml'),
       geocodeStreets: z.enum(['true', 'false']).default('false'),

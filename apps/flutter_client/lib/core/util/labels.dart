@@ -51,6 +51,7 @@ class Labels {
   };
 
   static Color groupColor(List<String> groups) {
+    if (groups.isEmpty) return LexairColors.muted;
     if (groups.contains('A') && groups.contains('B')) return LexairColors.groupAB;
     if (groups.contains('B') && groups.length == 1) return LexairColors.groupB;
     if (groups.contains('A') && groups.length == 1) return LexairColors.groupA;

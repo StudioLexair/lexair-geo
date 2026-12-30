@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../auth/auth_controller.dart';
 
 import '../../../core/net/api_exception.dart';
+import '../../../core/util/labels.dart';
 import '../admin_repository.dart';
 import '../admin_widgets.dart';
 import 'import_preview_table.dart';
@@ -26,7 +27,7 @@ class _ImportSectionState extends State<ImportSection> {
   String? _xmlFilename;
   String? _csv;
   String? _xml;
-  String _group = 'A';
+  String? _group;
   Json? _result;
   List<List<String>>? _reviewRows;
   String? _reviewSheet;
@@ -124,11 +125,13 @@ class _ImportSectionState extends State<ImportSection> {
   )) == true;
 
   Future<void> _sendXml(bool dryRun) async {
+    final group = _group;
+    if (group == null) return;
     if (!dryRun && !await _confirmImport()) return;
-    if (!mounted) return;
+    if (!mounted || _group != group) return;
     setState(() { _busy = true; _error = null; if (dryRun) _xmlResult = null; });
     try {
-      final r = await widget.repo.importReclusosXml(_xml!, group: _group, dryRun: dryRun, filename: _xmlFilename!,
+      final r = await widget.repo.importReclusosXml(_xml!, group: group, dryRun: dryRun, filename: _xmlFilename!,
           geocodeStreets: _geocodeStreets);
       if (mounted) setState(() => _xmlResult = r);
     } on ApiException catch (e) {
@@ -141,11 +144,13 @@ class _ImportSectionState extends State<ImportSection> {
   }
 
   Future<void> _send(bool dryRun) async {
+    final group = _group;
+    if (group == null) return;
     if (!dryRun && !await _confirmImport()) return;
-    if (!mounted) return;
+    if (!mounted || _group != group) return;
     setState(() { _busy = true; _error = null; if (dryRun) _result = null; });
     try {
-      final r = await widget.repo.importCsv(_csv!, group: _group, dryRun: dryRun, filename: _csvFilename!);
+      final r = await widget.repo.importCsv(_csv!, group: group, dryRun: dryRun, filename: _csvFilename!);
       if (mounted) setState(() => _result = r);
     } on ApiException catch (e) {
       if (mounted) setState(() { _result = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
@@ -157,8 +162,9 @@ class _ImportSectionState extends State<ImportSection> {
   }
 
   void _changeGroup(String? value) {
-    if (value == null || value == _group) return;
-    setState(() { _group = value; _result = null; _xmlResult = null; _error = null; });
+    final next = value == null || value.isEmpty ? null : value;
+    if (next == _group) return;
+    setState(() { _group = next; _result = null; _xmlResult = null; _error = null; });
   }
 
   @override
@@ -169,7 +175,28 @@ class _ImportSectionState extends State<ImportSection> {
     final x = _xmlResult;
     final xErrors = x == null ? const <Json>[] : itemsOf(x, 'errors');
     return ListView(padding: const EdgeInsets.all(20), children: [
-      Text('Importar reclusos en pase (Excel XML)', style: Theme.of(context).textTheme.titleLarge),
+      Text('Importar datos', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 12),
+      const Text('Seleccione el grupo de origen: determina quién podrá acceder a las fichas importadas. Sin selección no se pueden validar ni importar.'),
+      const SizedBox(height: 8),
+      Row(children: [
+        Icon(Icons.circle, key: const Key('import-group-color'), size: 16,
+          color: Labels.groupColor(_group == null ? const [] : [_group!])),
+        const SizedBox(width: 8),
+        DropdownButton<String>(
+          key: const Key('import-group'),
+          value: _group ?? '',
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Sin selección')),
+            for (final g in user?.groups ?? const [])
+              if (g.code == 'A' || g.code == 'B')
+                DropdownMenuItem(value: g.code, child: Text(user?.groupTerms.name(g.code, g.name) ?? g.name)),
+          ],
+          onChanged: _busy ? null : _changeGroup,
+        ),
+      ]),
+      const SizedBox(height: 12),
+      Text('Libro XML especializado', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
       const Text('Se admiten CSV UTF-8, XLS y XLSX de una hoja, DOCX con una tabla, PDF textual simple y el XML específico de reclusos.'),
       const SizedBox(height: 8),
@@ -188,14 +215,6 @@ class _ImportSectionState extends State<ImportSection> {
         ),
         const SizedBox(width: 12),
         Expanded(child: Text(_xml != null ? (_xmlFilename ?? '') : 'Ningún libro seleccionado')),
-        DropdownButton<String>(
-          value: _group,
-          items: [
-            DropdownMenuItem(value: 'A', child: Text(user?.groupDisplay('A') ?? 'Grupo A')),
-            DropdownMenuItem(value: 'B', child: Text(user?.groupDisplay('B') ?? 'Grupo B')),
-          ],
-          onChanged: _busy ? null : _changeGroup,
-        ),
       ]),
       const SizedBox(height: 12),
       CheckboxListTile(
@@ -212,13 +231,13 @@ class _ImportSectionState extends State<ImportSection> {
       Row(children: [
         OutlinedButton(
           key: const Key('validate-reclusos-xml'),
-          onPressed: _xml == null || _busy ? null : () => _sendXml(true),
+          onPressed: _group == null || _xml == null || _busy ? null : () => _sendXml(true),
           child: const Text('1. Validar'),
         ),
         const SizedBox(width: 12),
         FilledButton(
           key: const Key('import-reclusos-xml'),
-          onPressed: x == null || x['dryRun'] != true || (x['okRows'] as num) == 0 || _busy
+          onPressed: _group == null || x == null || x['dryRun'] != true || (x['okRows'] as num) == 0 || _busy
               ? null : () => _sendXml(false),
           child: const Text('2. Importar datos'),
         ),
@@ -255,14 +274,6 @@ class _ImportSectionState extends State<ImportSection> {
       const SizedBox(height: 8),
       Row(children: [
         Expanded(child: Text(_csvFilename ?? 'Ningún fichero seleccionado')),
-        DropdownButton<String>(
-          value: _group,
-          items: [
-            DropdownMenuItem(value: 'A', child: Text(user?.groupDisplay('A') ?? 'Grupo A')),
-            DropdownMenuItem(value: 'B', child: Text(user?.groupDisplay('B') ?? 'Grupo B')),
-          ],
-          onChanged: _busy ? null : _changeGroup,
-        ),
       ]),
       if (_reviewRows != null) ...[
         const SizedBox(height: 12),
@@ -270,10 +281,11 @@ class _ImportSectionState extends State<ImportSection> {
       ],
       const SizedBox(height: 12),
       Row(children: [
-        OutlinedButton(onPressed: _csv == null || _busy ? null : () => _send(true), child: const Text('1. Validar')),
+        OutlinedButton(key: const Key('validate-import-csv'), onPressed: _group == null || _csv == null || _busy ? null : () => _send(true), child: const Text('1. Validar')),
         const SizedBox(width: 12),
         FilledButton(
-          onPressed: r == null || r['dryRun'] != true || (r['okRows'] as num) == 0 || _busy ? null : () => _send(false),
+          key: const Key('commit-import-csv'),
+          onPressed: _group == null || r == null || r['dryRun'] != true || (r['okRows'] as num) == 0 || _busy ? null : () => _send(false),
           child: const Text('2. Importar filas válidas'),
         ),
       ]),
