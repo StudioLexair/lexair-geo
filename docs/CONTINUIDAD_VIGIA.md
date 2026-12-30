@@ -1280,3 +1280,9 @@ publicado nada nuevo ni autorizado actualizar la release. Seguir utilizando
 solo datos ficticios en VM/equipo limpio aislado; sin instalación previa ni
 red compartida. Continúan las tareas de seguridad, concurrencia de borrado,
 recuperación y auditoría integral de permisos.
+
+Resultado posterior: https://github.com/StudioLexair/lexair-geo/actions/runs/52761314760
+terminó con éxito para el build `52757799603` (`4482e18`). El log registra
+conservar y borrar con PID residual y borrar con PostgreSQL ficticio activo en
+un runner aislado. Esto no demuestra ausencia de carreras al detener/borrar y
+no autoriza uso con datos reales.
