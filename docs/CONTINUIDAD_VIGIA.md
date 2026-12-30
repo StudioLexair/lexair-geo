@@ -1298,3 +1298,21 @@ datos antiguos; el indicador general evita superponer comprobaciones y separa
 fallos de transporte, HTTP y servicios degradados. Pendiente verificar estos
 cambios en Actions; sondeo no equivale a reparación ni a actualización
 instantánea. No hay nueva release autorizada.
+
+La pantalla «Estado del servidor» se sondea automáticamente cada 10 s mientras
+está abierta y no inicia una consulta si la anterior aún está en curso; muestra
+la hora de la última lectura y marca expresamente como antiguas las métricas si
+falla la siguiente. El indicador global de conexión también evita peticiones
+superpuestas y distingue fallo de transporte, respuesta degradada y estado que
+no se puede verificar. Un error HTTP no se presenta como si fuera un fallo de
+conexión. Se trata de sondeo periódico, no de actualización instantánea.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52789467094 pasó en
+`fd22607` con pruebas ficticias de caída, recuperación, servicios degradados,
+respuestas tardías y salida de pantalla. La primera ejecución falló un import
+innecesario y la segunda una prueba de tamaño y otra de asincronía, corregidas
+antes de esta ejecución. La compilación Windows
+https://github.com/StudioLexair/lexair-geo/actions/runs/52789470939 está en
+curso: comprobar resultado. No se ha diagnosticado ni reparado una causa real
+del servidor que el usuario reporta; no se ha publicado una nueva versión y
+estos cambios no están en la 0.8.11 distribuida.
