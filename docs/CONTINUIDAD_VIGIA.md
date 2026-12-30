@@ -1249,3 +1249,34 @@ las escrituras y la auditoría deben ser transaccionales y no habilitar acceso a
 fichas de otro origen. No darlo por terminado hasta que CI, integración PostGIS
 y pruebas de permisos/rollback ficticias pasen. No se ha autorizado publicar
 una nueva versión.
+
+La clasificación adicional de importaciones está implementada en el árbol de
+`4482e18`: el origen A/B sigue siendo obligatorio; la clasificación exige
+`groups.manage` y permiso de lectura del grupo, se añade sin sustituir otras
+membresías y se registra en la auditoría. El servidor devuelve el grupo
+confirmado; si el cliente nuevo conecta con un servidor antiguo que no lo
+confirma, no habilita la importación con clasificación. Cambiar una selección
+invalida la validación; también se descartan respuestas que lleguen tarde tras
+un cambio asíncrono. Se carga la lista actual de grupos cuando se dispone de
+`persons.read`, con aviso si se recurre a la sesión.
+
+Verificación con datos ficticios:
+- CI https://github.com/StudioLexair/lexair-geo/actions/runs/52757796444 pasó
+  en `4482e18`, incluida prueba de widget de respuesta tardía.
+- PostGIS https://github.com/StudioLexair/lexair-geo/actions/runs/52757517988
+  pasó en `9f5339f`: CSV/XML con origen y clasificación, rechazo de permisos,
+  aislamiento entre orígenes, rollback y auditoría; `4482e18` solo cambia
+  interfaz/pruebas de interfaz respecto de ese commit.
+- Build y smoke Windows https://github.com/StudioLexair/lexair-geo/actions/runs/52757799603
+  pasó en `4482e18`. Esto no prueba automáticamente todas las funciones en la
+  GUI ni corrige los riesgos de seguridad e instalador pendientes.
+- Prueba aislada del instalador
+  https://github.com/StudioLexair/lexair-geo/actions/runs/52761314760 estaba en
+  curso al registrar esta nota; consultar su conclusión antes de afirmarla.
+
+Estos cambios no están en 0.8.11 publicada; el artefacto de CI conserva esa
+versión en sus metadatos y no debe confundirse con una nueva release. No se ha
+publicado nada nuevo ni autorizado actualizar la release. Seguir utilizando
+solo datos ficticios en VM/equipo limpio aislado; sin instalación previa ni
+red compartida. Continúan las tareas de seguridad, concurrencia de borrado,
+recuperación y auditoría integral de permisos.
