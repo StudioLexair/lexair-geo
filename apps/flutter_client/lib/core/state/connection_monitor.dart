@@ -81,7 +81,9 @@ class ConnectionMonitor extends ChangeNotifier {
       mapDataVersion = null;
       mapSourceTimestamp = null;
       mapIsSynthetic = false;
-      lastError = e.message;
+      lastError = e.isOffline && e.details == 'Tiempo de espera agotado'
+          ? 'Tiempo de espera agotado al comprobar el servidor'
+          : e.message;
     } catch (_) {
       if (_disposed) return;
       server = ServiceState.unknown;
