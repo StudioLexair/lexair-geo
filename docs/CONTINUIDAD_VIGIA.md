@@ -1481,3 +1481,12 @@ Build Windows https://github.com/StudioLexair/lexair-geo/actions/runs/5282212063
 pasó en `195a295`, anterior a estos cambios. Hay otro build Windows en curso
 para `43e0371`, consultar su conclusión. Se amplían pruebas del adaptador real
 de preferencias y escrituras lentas del log local antes de considerar entrega.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52827635373 pasó
+en `bc32f56`, incluidas pruebas con adaptador de preferencias y escritura
+lenta ordenada. Estas pruebas no aseguran integridad del almacenamiento ante
+corte eléctrico ni funcionamiento con múltiples procesos simultáneos. El
+indicador a un segundo y la auditoría visible generan peticiones periódicas;
+no se ha verificado carga con varios clientes ni el límite compartido por IP.
+Se añade una prueba adicional para que un fallo al guardar intentos fallidos no
+altere la respuesta HTTP ni el control de acceso; pendiente PostGIS.

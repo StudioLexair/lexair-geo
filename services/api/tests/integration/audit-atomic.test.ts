@@ -117,4 +117,28 @@ describe.skipIf(!integrationEnabled)('auditoría transaccional de vistas y catá
     expect(JSON.stringify(rows)).not.toContain('map.default_zoom');
   });
 
+
+  it('una falla del log de intentos no transforma la respuesta original', async () => {
+    await h.db.query(`CREATE OR REPLACE FUNCTION audit.fail_request_log_test() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.action='request.failed' THEN RAISE EXCEPTION 'fallo sintético'; END IF;
+        RETURN NEW;
+      END $$`);
+    await h.db.query(`CREATE TRIGGER fail_request_log_test BEFORE INSERT ON audit.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION audit.fail_request_log_test()`);
+    try {
+      const invalid = await h.app.inject({ method: 'POST', url: '/api/v1/users', headers: auth(h.tokens.admin!),
+        payload: { username: 'x' } });
+      expect(invalid.statusCode).toBe(400);
+      const denied = await h.app.inject({ method: 'PUT', url: '/api/v1/admin/settings/map.default_zoom',
+        headers: auth(h.tokens.operator!), payload: { value: 12 } });
+      expect(denied.statusCode).toBe(403);
+      const me = await h.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(h.tokens.admin!) });
+      expect(me.statusCode).toBe(200);
+    } finally {
+      await h.db.query('DROP TRIGGER fail_request_log_test ON audit.audit_logs');
+      await h.db.query('DROP FUNCTION audit.fail_request_log_test()');
+    }
+  });
+
 });
