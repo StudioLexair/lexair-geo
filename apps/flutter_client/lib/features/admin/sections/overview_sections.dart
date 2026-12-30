@@ -19,6 +19,7 @@ class DashboardSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<Json>(
+      changes: repo.api.dataChanges,
     title: 'Resumen',
     load: repo.dashboard,
     builder: (context, d, _) {
@@ -263,6 +264,7 @@ class CartographySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<Json>(
+      changes: repo.api.dataChanges,
     title: 'Cartografía',
     load: repo.status,
     builder: (context, s, _) {
@@ -295,6 +297,7 @@ class BackupsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<Json>(
+      changes: repo.api.dataChanges,
     title: 'Copias de seguridad',
     load: repo.status,
     builder: (context, s, _) {
@@ -337,6 +340,7 @@ class GroupsSection extends StatelessWidget {
     final canManage = user?.can('groups.manage') ?? false;
     final terms = user?.groupTerms ?? const GroupTerms();
     return AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
       title: terms.plural, load: repo.groups,
       actions: (reload) => [
         if (user?.can('settings.manage') ?? false) IconButton(

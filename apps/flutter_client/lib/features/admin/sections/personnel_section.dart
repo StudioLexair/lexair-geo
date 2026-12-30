@@ -12,6 +12,7 @@ class PersonnelSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Personal de la fuerza',
     load: () async => itemsOf(await repo.api.getJson('/personnel', {'pageSize': 500})),
     actions: (reload) => [

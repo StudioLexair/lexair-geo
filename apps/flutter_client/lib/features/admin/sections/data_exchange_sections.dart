@@ -431,6 +431,7 @@ class ImportHistorySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Historial de importaciones',
     load: repo.imports,
     builder: (context, items, _) => items.isEmpty

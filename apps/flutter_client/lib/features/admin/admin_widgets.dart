@@ -5,24 +5,116 @@ import 'package:flutter/material.dart';
 import '../../core/net/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Carga asíncrona con estados de espera/error y recarga manual.
+/// Carga asíncrona con recarga tras cambios confirmados de este cliente.
 class AsyncSection<T> extends StatefulWidget {
-  const AsyncSection({super.key, required this.load, required this.builder, this.title, this.actions});
+  const AsyncSection({super.key, required this.load, required this.builder, this.title, this.actions, this.changes});
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data, VoidCallback reload) builder;
   final String? title;
   final List<Widget> Function(VoidCallback reload)? actions;
+  final Stream<void>? changes;
 
   @override
   State<AsyncSection<T>> createState() => _AsyncSectionState<T>();
 }
 
 class _AsyncSectionState<T> extends State<AsyncSection<T>> {
-  late Future<T> _future = widget.load();
+  StreamSubscription<void>? _subscription;
+  Timer? _timer;
+  late T _data;
+  bool _hasData = false;
+  bool _active = false;
+  bool _busy = false;
+  bool _dirty = true;
+  int _generation = 0;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  void _subscribe() {
+    _subscription = widget.changes?.listen((_) => _reload());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _active = TickerMode.of(context);
+    if (!_active) {
+      _timer?.cancel();
+    } else {
+      _schedule(Duration.zero);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AsyncSection<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.changes != widget.changes) {
+      unawaited(_subscription?.cancel());
+      _subscribe();
+      _generation++;
+      _dirty = true;
+      _hasData = false;
+      _error = null;
+      _schedule(Duration.zero);
+    }
+  }
 
   void _reload() {
-    final next = widget.load();
-    setState(() { _future = next; });
+    if (!mounted) return;
+    setState(() { _generation++; _dirty = true; });
+    // Agrupa la señal y el reload explícito de la acción que acaba de guardar.
+    _schedule(const Duration(milliseconds: 50));
+  }
+
+  void _schedule(Duration delay) {
+    if (!mounted || !_active || !_dirty || _busy) return;
+    _timer?.cancel();
+    _timer = Timer(delay, _tryLoad);
+  }
+
+  void _tryLoad() {
+    if (!mounted || !_active || !_dirty || _busy) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      // El diálogo mantiene su formulario intacto hasta que se cierre.
+      _schedule(const Duration(milliseconds: 250));
+      return;
+    }
+    _dirty = false;
+    _busy = true;
+    final generation = _generation;
+    unawaited(_load(generation));
+  }
+
+  Future<void> _load(int generation) async {
+    try {
+      final result = await widget.load();
+      if (mounted && generation == _generation) {
+        setState(() { _data = result; _hasData = true; _error = null; });
+      }
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          if (error is ApiException && (error.isUnauthorized || error.isForbidden)) _hasData = false;
+          _error = error is ApiException ? error.userMessage : 'No se pudo cargar la sección.';
+        });
+      }
+    } finally {
+      _busy = false;
+      if (mounted) _schedule(const Duration(milliseconds: 50));
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _timer?.cancel();
+    unawaited(_subscription?.cancel());
+    super.dispose();
   }
 
   @override
@@ -39,22 +131,15 @@ class _AsyncSectionState<T> extends State<AsyncSection<T>> {
               IconButton(tooltip: 'Recargar', icon: const Icon(Icons.refresh), onPressed: _reload),
             ]),
           ),
-        Expanded(
-          child: FutureBuilder<T>(
-            future: _future,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snap.hasError) {
-                final e = snap.error;
-                return Center(child: Text(e is ApiException ? e.userMessage : 'Error: $e',
-                    style: const TextStyle(color: LexairColors.danger)));
-              }
-              return widget.builder(context, snap.data as T, _reload);
-            },
-          ),
-        ),
+        if (_error != null && _hasData)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text(
+            'No se pudo actualizar; se muestran datos anteriores: $_error',
+            style: const TextStyle(color: LexairColors.danger))),
+        Expanded(child: _hasData
+            ? widget.builder(context, _data, _reload)
+            : Center(child: _error == null
+                ? const CircularProgressIndicator()
+                : Text(_error!, style: const TextStyle(color: LexairColors.danger)))),
       ],
     );
   }

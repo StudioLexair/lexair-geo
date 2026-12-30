@@ -20,6 +20,7 @@ class UsersSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = context.read<AuthController>().user;
     return AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
       title: 'Usuarios',
       load: repo.users,
       actions: (reload) => [

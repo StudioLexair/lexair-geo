@@ -10,6 +10,7 @@ class MunicipalitiesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Municipios',
     load: repo.municipalities,
     builder: (context, items, _) => items.isEmpty
@@ -33,6 +34,7 @@ class AliasesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Alias de calles',
     load: repo.aliases,
     actions: (reload) => [
@@ -73,6 +75,7 @@ class LocalAddressesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Direcciones administradas',
     load: repo.localAddresses,
     actions: (reload) => [

@@ -19,6 +19,7 @@ class SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: title,
     load: repo.settings,
     builder: (context, items, reload) => ListView(padding: const EdgeInsets.all(12), children: [

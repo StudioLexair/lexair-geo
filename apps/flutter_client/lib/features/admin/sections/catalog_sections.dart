@@ -50,6 +50,7 @@ class ZoneCategoriesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Categorías de zona',
     load: repo.zoneCategories,
     actions: (reload) => [
@@ -152,6 +153,7 @@ class PassTypesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Tipos de pase',
     load: repo.passTypes,
     actions: (reload) => [

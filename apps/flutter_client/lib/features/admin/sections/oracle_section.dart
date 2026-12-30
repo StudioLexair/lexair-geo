@@ -15,6 +15,7 @@ class OracleSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncSection<List<Json>>(
+      changes: repo.api.dataChanges,
     title: 'Oracle 11g (extracción de datos)',
     load: repo.oracleConnectors,
     actions: (reload) => [

@@ -15,6 +15,11 @@ class ApiClient {
 
   final String baseUrl;
   final http.Client _client;
+  final StreamController<void> _dataChanges = StreamController<void>.broadcast();
+
+  /// Señal local sin datos personales después de una escritura HTTP confirmada.
+  /// No informa sobre cambios hechos desde otros clientes.
+  Stream<void> get dataChanges => _dataChanges.stream;
 
   /// Token de sesión, solo en memoria (nunca se persiste en disco).
   String? token;
@@ -130,7 +135,12 @@ class ApiClient {
     }
     try {
       final streamed = await _client.send(req).timeout(timeout ?? _timeout);
-      return await http.Response.fromStream(streamed).timeout(timeout ?? _timeout);
+      final response = await http.Response.fromStream(streamed).timeout(timeout ?? _timeout);
+      if (response.statusCode >= 200 && response.statusCode < 300 &&
+          _isDataMutation(method, url) && !_dataChanges.isClosed) {
+        _dataChanges.add(null);
+      }
+      return response;
     } on TimeoutException {
       throw const ApiException.offline('Tiempo de espera agotado');
     } on http.ClientException catch (e) {
@@ -167,5 +177,21 @@ class ApiClient {
     );
   }
 
-  void close() => _client.close();
+  bool _isDataMutation(String method, Uri url) {
+    if (!const {'POST', 'PUT', 'PATCH', 'DELETE'}.contains(method)) return false;
+    final basePath = Uri.parse(baseUrl).path.replaceAll(RegExp(r'/+$'), '');
+    if (!url.path.startsWith('$basePath/')) return false;
+    final route = url.path.substring(basePath.length);
+    // Estas peticiones no modifican datos de negocio. Una importación validada
+    // sí se incluye: genera una entrada en el historial de importaciones.
+    if (route.startsWith('/auth/') || route.endsWith('-preview') ||
+        route.endsWith('/duplicate-suggestions') || route.endsWith('/test') ||
+        route == '/oracle/test-connection') return false;
+    return true;
+  }
+
+  void close() {
+    _client.close();
+    unawaited(_dataChanges.close());
+  }
 }

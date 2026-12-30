@@ -1513,3 +1513,16 @@ Resultado posterior: build y smoke Windows
 https://github.com/StudioLexair/lexair-geo/actions/runs/52827516866 terminó con
 éxito para `43e0371`. No prueba sincronización entre puestos, carga sostenida
 ni elimina los riesgos pendientes de instalación y seguridad.
+
+### Actualización tras escrituras de este puesto (en desarrollo)
+
+Se prepara una señal interna sin datos personales en el cliente después de
+respuestas HTTP 2xx de escritura; se excluyen login y previsualizaciones de
+solo lectura. Las secciones administrativas basadas en `AsyncSection` se
+suscriben, conservan la última lectura mientras recargan, descartan respuestas
+anteriores a un cambio, suspenden recarga con un diálogo abierto y limpian datos
+si se pierde permiso. No sustituye la notificación entre puestos, y un HTTP 2xx
+no garantiza que un trabajo asíncrono haya finalizado. Pendiente de CI y
+pruebas de error, inactividad, formularios y concurrencia. El resto de vistas,
+la sincronización entre puestos, la carga del servidor y la cobertura de la
+bitácora siguen sin verificarse; no publicar 0.8.12 como completa todavía.

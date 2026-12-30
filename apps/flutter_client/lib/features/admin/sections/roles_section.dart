@@ -22,6 +22,7 @@ class _RolesSectionState extends State<RolesSection> {
   Widget build(BuildContext context) {
     final isSuper = context.read<AuthController>().user?.role == 'superadmin';
     return AsyncSection<Json>(
+      changes: widget.repo.api.dataChanges,
       title: 'Roles y permisos',
       load: widget.repo.roles,
       builder: (context, data, reload) {
