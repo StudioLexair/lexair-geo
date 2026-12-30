@@ -1545,3 +1545,7 @@ búsqueda y descartando respuestas anteriores a la señal. Incluye pruebas aún
 no validadas. No propaga cambios de otros clientes ni actualiza todas las
 pantallas; deben revisarse formularios, selecciones, cancelaciones, permisos,
 rutas POST de solo lectura, carreras y carga antes de entregar.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52832672169 de
+`d056813` falló analyze por dos sentencias sin llaves; no se ejecutaron las
+pruebas Flutter. Corregir y repetir antes de tomar como válido este código.

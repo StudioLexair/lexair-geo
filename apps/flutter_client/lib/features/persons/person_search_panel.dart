@@ -87,14 +87,18 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
 
   void _scheduleDataRefresh() {
     if (!mounted || !_active || !_resultsDirty || _inFlight > 0 ||
-        _selecting || _workspace?.selected != null) return;
+        _selecting || _workspace?.selected != null) {
+      return;
+    }
     _changeTimer?.cancel();
     _changeTimer = Timer(const Duration(milliseconds: 50), _tryDataRefresh);
   }
 
   void _tryDataRefresh() {
     if (!mounted || !_active || !_resultsDirty || _inFlight > 0 ||
-        _selecting || _workspace?.selected != null) return;
+        _selecting || _workspace?.selected != null) {
+      return;
+    }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
       _changeTimer = Timer(const Duration(milliseconds: 250), _tryDataRefresh);
       return;
