@@ -1472,3 +1472,12 @@ Se prepara un registro adicional, best effort, de escrituras fallidas ya
 autenticadas, con ruta plantilla, método y HTTP, sin cuerpo ni URL real.
 No cubre fallos sin autenticar, lecturas, caída del servidor o ausencia de BD;
 no es sustituto de auditoría transaccional. Pendiente de pruebas.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52827244136 y
+PostGIS https://github.com/StudioLexair/lexair-geo/actions/runs/52827246746
+pasaron en `43e0371`; se ensayaron reversión de acceso/cambio de contraseña
+y registro sin contenido sensible de operaciones rechazadas autenticadas.
+Build Windows https://github.com/StudioLexair/lexair-geo/actions/runs/52822120632
+pasó en `195a295`, anterior a estos cambios. Hay otro build Windows en curso
+para `43e0371`, consultar su conclusión. Se amplían pruebas del adaptador real
+de preferencias y escrituras lentas del log local antes de considerar entrega.

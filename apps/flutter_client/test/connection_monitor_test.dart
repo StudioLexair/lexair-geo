@@ -10,6 +10,7 @@ import 'package:lexair_geo/core/state/connection_monitor.dart';
 import 'package:lexair_geo/core/state/connection_event_store.dart';
 import 'package:lexair_geo/features/shell/connection_badge.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
 
@@ -196,6 +197,37 @@ void main() {
     monitor.dispose();
   });
 
+
+  test('el adaptador de preferencias conserva solo el texto proporcionado', () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = PreferencesConnectionEventStore();
+    await first.write('[{"server":"ok"}]');
+    expect(await PreferencesConnectionEventStore().read(), '[{"server":"ok"}]');
+  });
+
+  testWidgets('una escritura lenta no sobrescribe un cambio posterior', (tester) async {
+    final store = _SlowFirstEventStore();
+    final fake = FakeApi()..on('GET /health', {'status': 'ok'});
+    final monitor = ConnectionMonitor(fake.client(), eventStore: store)..start();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(store.attempts, 1);
+    fake.routes['GET /health'] = (_) => throw http.ClientException('error ficticio');
+    await monitor.check();
+    await tester.pump();
+    expect(store.attempts, 1, reason: 'no se solapan escrituras locales');
+    store.first.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(store.attempts, 2);
+    final saved = (jsonDecode(store.value!) as List<dynamic>).cast<Map<String, dynamic>>();
+    expect(saved, hasLength(2));
+    expect(saved[0]['server'], 'down');
+    expect(saved[1]['server'], 'ok');
+    monitor.dispose();
+  });
+
 }
 
 
@@ -209,6 +241,21 @@ class _MemoryEventStore implements ConnectionEventStore {
   Future<void> write(String data) async {
     writes++;
     if (failWrites) throw StateError('fallo ficticio');
+    value = data;
+  }
+}
+
+
+class _SlowFirstEventStore implements ConnectionEventStore {
+  final first = Completer<void>();
+  int attempts = 0;
+  String? value;
+  @override
+  Future<String?> read() async => null;
+  @override
+  Future<void> write(String data) async {
+    attempts++;
+    if (attempts == 1) await first.future;
     value = data;
   }
 }
