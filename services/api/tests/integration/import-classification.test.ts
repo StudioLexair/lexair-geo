@@ -68,12 +68,12 @@ describe.skipIf(!integrationEnabled)('importación con grupo adicional', () => {
   });
 
   it('XML: añade origen y clasificación en la misma transacción', async () => {
-    const res = await postXml(h.tokens.superadmin!, `group=B&classification=${extra}&dryRun=false`);
+    const res = await postXml(h.tokens.superadmin!, `group=A&classification=${extra}&dryRun=false`);
     expect(res.statusCode).toBe(201);
     expect(res.json().okRows).toBe(2);
-    expect(res.json()).toMatchObject({ targetGroup: 'B', classification: extra });
-    expect(await codesFor('00010100001')).toEqual(['B', extra].sort());
-    expect(await codesFor('00010100002')).toEqual(['B', extra].sort());
+    expect(res.json()).toMatchObject({ targetGroup: 'A', classification: extra });
+    expect(await codesFor('00010100001')).toEqual(['A', extra].sort());
+    expect(await codesFor('00010100002')).toEqual(['A', extra].sort());
   });
 
   it('no admite origen ausente, clasificación inexistente ni A/B como clasificación', async () => {
@@ -94,6 +94,29 @@ describe.skipIf(!integrationEnabled)('importación con grupo adicional', () => {
     expect((await csv(token, `group=B&classification=${extra}&dryRun=false`, mixed)).statusCode).toBe(409);
     expect(await codesFor('CLAS-002')).toEqual([]);
     expect(await codesFor('CLAS-001')).toEqual(['A', extra].sort());
+    expect((await postXml(token, `group=B&classification=${extra}&dryRun=false`)).statusCode).toBe(409);
+    expect(await codesFor('00010100001')).toEqual(['A', extra].sort());
+    expect(await codesFor('00010100002')).toEqual(['A', extra].sort());
+  });
+
+  it('revierte la ficha y las dos membresías si falla la auditoría final', async () => {
+    await h.db.query(`CREATE OR REPLACE FUNCTION audit.fail_classification_test() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.action='import.run' THEN RAISE EXCEPTION 'fallo sintético'; END IF;
+        RETURN NEW;
+      END $$`);
+    await h.db.query(`CREATE TRIGGER fail_classification_test BEFORE INSERT ON audit.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION audit.fail_classification_test()`);
+    try {
+      const res = await csv(h.tokens.superadmin!, `group=A&classification=${extra}&dryRun=false`, csvBody('ROLL-001'));
+      expect(res.statusCode).toBe(500);
+      expect(await codesFor('ROLL-001')).toEqual([]);
+      const people = await h.db.query("SELECT count(*)::int AS n FROM directory.persons WHERE code='ROLL-001'");
+      expect(people.rows[0].n).toBe(0);
+    } finally {
+      await h.db.query('DROP TRIGGER fail_classification_test ON audit.audit_logs');
+      await h.db.query('DROP FUNCTION audit.fail_classification_test()');
+    }
   });
 
   it('requiere groups.manage también durante la validación', async () => {

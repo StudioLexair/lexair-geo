@@ -158,6 +158,16 @@ class _ImportSectionState extends State<ImportSection> {
     }
   }
 
+  Color _classificationColor() {
+    final code = _classification;
+    if (code == null) return Labels.groupColor(const []);
+    final groups = _availableGroups.where((g) => g.code == code);
+    if (groups.isEmpty) return Labels.groupColorFor(code);
+    final hex = groups.first.colorHex.replaceFirst('#', '');
+    final value = hex.length == 6 ? int.tryParse(hex, radix: 16) : null;
+    return value == null ? Labels.groupColorFor(code) : Color(0xFF000000 | value);
+  }
+
   String _groupName(String code) {
     final matching = _availableGroups.where((g) => g.code == code);
     if (matching.isEmpty) return code;
@@ -269,7 +279,7 @@ class _ImportSectionState extends State<ImportSection> {
         const Text('Grupo adicional (opcional): clasifica las fichas; no cambia sus permisos de origen.'),
         Row(children: [
           Icon(Icons.circle, key: const Key('import-classification-color'), size: 16,
-            color: Labels.groupColor(_classification == null ? const [] : [_classification!])),
+            color: _classificationColor()),
           const SizedBox(width: 8),
           DropdownButton<String>(
             key: const Key('import-classification'),

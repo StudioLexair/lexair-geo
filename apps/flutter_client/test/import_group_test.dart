@@ -83,6 +83,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Estudiantes').last);
     await tester.pumpAndSettle();
+    expect(tester.widget<Icon>(find.byKey(const Key('import-classification-color'))).color, const Color(0xFF123456));
     expect(tester.widget<Icon>(find.byKey(const Key('import-group-color'))).color, LexairColors.muted,
       reason: 'un grupo adicional no selecciona un origen oculto');
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('validate-reclusos-xml'))).onPressed, isNull);
