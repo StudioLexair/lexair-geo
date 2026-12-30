@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auth, integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
+import { PASSWORD, auth, integrationEnabled, setupHarness, teardown, type Harness } from './helpers.js';
 
 describe.skipIf(!integrationEnabled)('auditoría transaccional de vistas y catálogos', () => {
   let h: Harness;
@@ -66,4 +66,55 @@ describe.skipIf(!integrationEnabled)('auditoría transaccional de vistas y catá
       await h.db.query('DROP FUNCTION audit.fail_atomic_test()');
     }
   });
+
+  it('sin auditoría no confirma un acceso ni un cambio de contraseña', async () => {
+    const before = await h.db.query<{ password_hash: string; n: number }>(
+      `SELECT u.password_hash, (SELECT count(*)::int FROM security.sessions s WHERE s.user_id=u.id) AS n
+         FROM identity.users u WHERE u.username=$1`, ['t_admin']);
+    await h.db.query(`CREATE OR REPLACE FUNCTION audit.fail_auth_atomic_test() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.action IN ('auth.login','auth.password_changed') THEN RAISE EXCEPTION 'fallo sintético'; END IF;
+        RETURN NEW;
+      END $$`);
+    await h.db.query(`CREATE TRIGGER fail_auth_atomic_test BEFORE INSERT ON audit.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION audit.fail_auth_atomic_test()`);
+    try {
+      const login = await h.app.inject({ method: 'POST', url: '/api/v1/auth/login',
+        payload: { username: 't_admin', password: PASSWORD, clientKind: 'api' } });
+      expect(login.statusCode).toBe(500);
+      const change = await h.app.inject({ method: 'POST', url: '/api/v1/auth/change-password',
+        headers: auth(h.tokens.admin!), payload: { currentPassword: PASSWORD, newPassword: 'Otra-Clave-Ficticia-99' } });
+      expect(change.statusCode).toBe(500);
+      const after = await h.db.query<{ password_hash: string; n: number }>(
+        `SELECT u.password_hash, (SELECT count(*)::int FROM security.sessions s WHERE s.user_id=u.id) AS n
+           FROM identity.users u WHERE u.username=$1`, ['t_admin']);
+      expect(after.rows[0]).toEqual(before.rows[0]);
+      const me = await h.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(h.tokens.admin!) });
+      expect(me.statusCode).toBe(200);
+    } finally {
+      await h.db.query('DROP TRIGGER fail_auth_atomic_test ON audit.audit_logs');
+      await h.db.query('DROP FUNCTION audit.fail_auth_atomic_test()');
+    }
+  });
+
+
+  it('registra intentos de escritura fallidos autenticados sin incluir sus datos', async () => {
+    const bad = await h.app.inject({ method: 'POST', url: '/api/v1/users', headers: auth(h.tokens.admin!),
+      payload: { username: 'dato_privado_prueba_456', password: 'NoGuardar-EsteDato-123!', role: 'x', displayName: '' } });
+    expect(bad.statusCode).toBe(400);
+    const denied = await h.app.inject({ method: 'PUT', url: '/api/v1/admin/settings/map.default_zoom',
+      headers: auth(h.tokens.operator!), payload: { value: 12 } });
+    expect(denied.statusCode).toBe(403);
+    const { rows } = await h.db.query<{ actor_username: string; success: boolean; details: Record<string, unknown> }>(
+      `SELECT actor_username, success, details FROM audit.audit_logs WHERE action='request.failed' ORDER BY id DESC LIMIT 2`);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.actor_username)).toEqual(['t_operator', 't_admin']);
+    expect(rows.every((r) => r.success === false)).toBe(true);
+    expect(rows[0]!.details).toMatchObject({ method: 'PUT', status: 403 });
+    expect(rows[1]!.details).toMatchObject({ method: 'POST', status: 400 });
+    expect(JSON.stringify(rows)).not.toContain('dato_privado_prueba_456');
+    expect(JSON.stringify(rows)).not.toContain('NoGuardar-EsteDato-123!');
+    expect(JSON.stringify(rows)).not.toContain('map.default_zoom');
+  });
+
 });

@@ -8,6 +8,7 @@ import { AppError, fromPgError } from './lib/errors.js';
 import { SettingsService } from './modules/admin/settings-service.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { auditRoutes } from './modules/audit/routes.js';
+import { writeAudit } from './modules/audit/audit-writer.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { exportRoutes } from './modules/exports/routes.js';
 import { geocodingRoutes } from './modules/geocoding/routes.js';
@@ -91,6 +92,25 @@ app.addContentTypeParser(['application/xml', 'text/xml'], { parseAs: 'string', b
   });
 
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'NOT_FOUND', message: 'Ruta inexistente' }));
+
+  // Registrar intentos fallidos autenticados de escritura sin cuerpos, URL
+  // reales, parámetros, contraseñas ni mensajes de error. No confundirlos
+  // con cambios confirmados: se anotan después de responder y son best effort.
+  app.addHook('onResponse', async (req, reply) => {
+    if (!req.auth || reply.statusCode < 400 || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
+    const route = req.routeOptions.url;
+    if (!route || !/^\/api\/v1\/[a-z0-9_/:.-]+$/i.test(route)) return;
+    try {
+      await writeAudit(app.ctx.db, req, {
+        action: 'request.failed', entityType: 'request', success: false,
+        details: { method: req.method, route, status: reply.statusCode },
+      });
+    } catch {
+      // Nunca alterar el resultado de la operación ni registrar contenido
+      // arbitrario de errores; el log técnico sí advierte de la pérdida.
+      req.log.warn('No se pudo registrar el intento fallido en auditoría');
+    }
+  });
 
   await app.register(tileProxy, { tileServiceUrl: cfg.tileServiceUrl });
 

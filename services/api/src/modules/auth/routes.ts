@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, unauthorized } from '../../lib/errors.js';
+import { withTransaction } from '../../db/pool.js';
 import { authenticate, invalidateSession, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { DEFAULT_GROUP_TERMS, GroupTermsSchema } from '../admin/group-terms.js';
@@ -66,19 +67,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       throw await fail('bad_password');
     }
     const hours = await ctx.settings.number('security.session_hours', 10);
-    const session = await ctx.db.query<{ id: string; expires_at: Date }>(
-      `INSERT INTO security.sessions (user_id, expires_at, client_kind, ip)
-       VALUES ($1, now() + make_interval(hours => $2), $3, $4::inet) RETURNING id, expires_at`,
-      [user.id, hours, body.clientKind, req.ip],
-    );
-    const s = session.rows[0]!;
-    await ctx.db.query(
-      'UPDATE identity.users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = $1',
-      [user.id],
-    );
-    await writeAudit(ctx.db, req, {
-      action: 'auth.login', entityType: 'user', entityId: user.id,
-      details: { username: user.username, clientKind: body.clientKind },
+    const s = await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<{ id: string; expires_at: Date }>(
+        `INSERT INTO security.sessions (user_id, expires_at, client_kind, ip)
+         VALUES ($1, now() + make_interval(hours => $2), $3, $4::inet) RETURNING id, expires_at`,
+        [user.id, hours, body.clientKind, req.ip],
+      );
+      await c.query(
+        'UPDATE identity.users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = $1',
+        [user.id],
+      );
+      await writeAudit(c, req, {
+        action: 'auth.login', entityType: 'user', entityId: user.id,
+        details: { username: user.username, clientKind: body.clientKind },
+      });
+      return rows[0]!;
     });
     const token = app.jwt.sign({ sid: s.id, sub: user.id }, { expiresIn: `${hours}h` });
     return {
@@ -130,17 +133,18 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!policy.ok) throw badRequest(policy.reason);
     if (body.newPassword === body.currentPassword) throw badRequest('La nueva contraseña debe ser distinta');
     const hashed = await hashPassword(body.newPassword);
-    await ctx.db.query(
-      'UPDATE identity.users SET password_hash = $2, must_change_password = false WHERE id = $1',
-      [u.id, hashed],
-    );
-    // Revoca el resto de sesiones del usuario.
-    await ctx.db.query(
-      'UPDATE security.sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL',
-      [u.id, u.sessionId],
-    );
+    await withTransaction(ctx.db, async (c) => {
+      await c.query(
+        'UPDATE identity.users SET password_hash = $2, must_change_password = false WHERE id = $1', [u.id, hashed],
+      );
+      // Revoca el resto de sesiones del usuario junto con la auditoría.
+      await c.query(
+        'UPDATE security.sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL',
+        [u.id, u.sessionId],
+      );
+      await writeAudit(c, req, { action: 'auth.password_changed', entityType: 'user', entityId: u.id });
+    });
     invalidateSession(u.sessionId);
-    await writeAudit(ctx.db, req, { action: 'auth.password_changed', entityType: 'user', entityId: u.id });
     return { ok: true };
   });
 }

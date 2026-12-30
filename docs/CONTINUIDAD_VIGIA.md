@@ -1458,3 +1458,17 @@ https://github.com/StudioLexair/lexair-geo/actions/runs/52826286427 pasó
 analyze pero volvió a fallar el texto de la prueba de retorno de búsqueda;
 se investiga la causa, no dar por concluida la función. Los 110 tests restantes
 pasaron, incluidos los nuevos de persistencia local de conexión.
+
+En `6d77622`, CI
+https://github.com/StudioLexair/lexair-geo/actions/runs/52826614477 y PostGIS
+https://github.com/StudioLexair/lexair-geo/actions/runs/52826617261 pasaron;
+la prueba de retorno conserva búsqueda y encuentra la ficha. Los tests PostGIS
+verifican también reversión de categorías de zona si falla la auditoría.
+
+Se preparan transacciones de acceso correcto y cambio de contraseña junto a su
+auditoría. No se hace depender la revocación de logout ni el contador de
+intentos fallidos de que la auditoría funcione, para no debilitar seguridad.
+Se prepara un registro adicional, best effort, de escrituras fallidas ya
+autenticadas, con ruta plantilla, método y HTTP, sin cuerpo ni URL real.
+No cubre fallos sin autenticar, lecturas, caída del servidor o ausencia de BD;
+no es sustituto de auditoría transaccional. Pendiente de pruebas.
