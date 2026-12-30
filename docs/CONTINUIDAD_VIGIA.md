@@ -1555,3 +1555,12 @@ en `1029818` (analyze y tests Flutter, API, scripts y mosaicos). No cubre
 instalador, actualización ni ZIP, ni demuestra cambios entre puestos.
 Revisión posterior detectó que la auditoría visible conservaba datos previos
 tras un 401/403; se prepara corrección y prueba, pendiente de CI.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52833235644 pasó
+para `f09f08e`: incluye prueba de ocultación de auditoría tras 403 y las pruebas
+de refresco local. Los trabajos de instalador, actualización y ZIP se omitieron;
+esta CI no valida despliegue. La señal continúa limitada al cliente que hizo la
+escritura. Siguen pendientes la sincronización entre puestos, las demás vistas,
+la auditoría integral, pruebas de carga a un segundo con límite por IP,
+revisión de formularios y selecciones, y pruebas de instalación/actualización.
+No se ha publicado 0.8.12.
