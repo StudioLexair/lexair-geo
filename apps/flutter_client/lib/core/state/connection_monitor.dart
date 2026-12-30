@@ -47,7 +47,7 @@ class ConnectionEvent {
 class ConnectionMonitor extends ChangeNotifier {
   ConnectionMonitor(this._api, {Duration interval = const Duration(seconds: 1),
       ConnectionEventStore? eventStore})
-    : _interval = interval, _eventStore = eventStore;
+    : _interval = interval, _eventStore = eventStore; // ignore: prefer_initializing_formals
 
   final ApiClient _api;
   final Duration _interval;

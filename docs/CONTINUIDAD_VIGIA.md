@@ -1436,3 +1436,9 @@ ante caída del equipo, ni se sincroniza al servidor. Aún sin verificar en CI.
 La UI y logs de servidor existentes pueden contener identificadores y nombres
 de archivos previamente registrados; el permiso `audit.read` sigue siendo
 obligatorio.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52825677856 de
+`fd29caa` falló en analyze por dos avisos `prefer_initializing_formals`; no
+llegaron a ejecutarse las pruebas Flutter. Corrección en desarrollo, volver a
+probar. También se trabaja en refrescar resultados de búsqueda al volver de
+una ficha, conservando texto, filtros y página; no resuelve las demás vistas.

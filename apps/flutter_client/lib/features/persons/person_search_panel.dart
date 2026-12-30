@@ -33,6 +33,8 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
   bool _selecting = false;
   final Map<String, Person> _selected = {};
   int _searchSeq = 0;
+  WorkspaceController? _workspace;
+  bool _wasViewingPerson = false;
 
   @override
   void initState() {
@@ -44,7 +46,30 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final workspace = context.read<WorkspaceController>();
+    if (identical(_workspace, workspace)) return;
+    _workspace?.removeListener(_onWorkspaceChanged);
+    _workspace = workspace;
+    _wasViewingPerson = workspace.selected != null;
+    workspace.addListener(_onWorkspaceChanged);
+  }
+
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    final viewingPerson = _workspace?.selected != null;
+    final returnedToResults = _wasViewingPerson && !viewingPerson;
+    _wasViewingPerson = viewingPerson;
+    if (returnedToResults) {
+      _debounce?.cancel();
+      unawaited(_run(page: _result?.page ?? 1));
+    }
+  }
+
+  @override
   void dispose() {
+    _workspace?.removeListener(_onWorkspaceChanged);
     _debounce?.cancel();
     _q.dispose();
     super.dispose();

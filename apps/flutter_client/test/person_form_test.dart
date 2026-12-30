@@ -158,5 +158,19 @@ void main() {
     expect((createdBody!['groups'] as List).cast<String>(), containsAll(['B', 'ESTUDIANTES']),
         reason: 'grupo con nombre + grupo de origen, como exige el API');
     expect(find.byKey(const Key('pf-save')), findsNothing, reason: 'el modal se cierra al guardar');
+    final priorSearches = fake.calls.where((c) => c == 'GET /persons').length;
+    fake.routes['GET /persons'] = (req) {
+      expect(req.url.queryParameters['q'], 'ana', reason: 'conserva la búsqueda al volver');
+      return http.Response(jsonEncode({'items': [{
+        'id': 'p-nueva', 'code': 'VC-NUEVA-1', 'givenNames': 'Ana', 'familyNames': 'Prueba',
+        'groups': ['B'], 'isActive': true, 'isSynthetic': true,
+      }], 'total': 1, 'page': 1, 'pageSize': 50}), 200, headers: {'content-type': 'application/json'});
+    };
+    ws.clearSelection();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(fake.calls.where((c) => c == 'GET /persons').length, priorSearches + 1);
+    expect(find.textContaining('Ana Prueba'), findsOneWidget);
   });
 }
