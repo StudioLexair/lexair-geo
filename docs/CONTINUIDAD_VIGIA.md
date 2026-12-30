@@ -1407,3 +1407,15 @@ El build Windows de conexión global en `b6713c1`
 https://github.com/StudioLexair/lexair-geo/actions/runs/52809622473 terminó
 con éxito; no incluye el ajuste posterior del texto de timeout de `d8435e4`.
 No se ha publicado una nueva versión.
+
+En `195a295` pasaron CI
+https://github.com/StudioLexair/lexair-geo/actions/runs/52822112672 y PostGIS
+https://github.com/StudioLexair/lexair-geo/actions/runs/52822116687; se
+comprobaron el permiso del endpoint, actualización y pausa de la vista, filtro
+frente a respuesta tardía, deduplicación y límite del registro local. Windows
+https://github.com/StudioLexair/lexair-geo/actions/runs/52822120632 sigue en
+curso al anotar esto; consultar el resultado. La auditoría histórica puede
+contener identificadores o nombres de archivos ya registrados por rutas
+existentes; requiere permisos y no equivale a un registro anónimo.
+La cobertura total de acciones y la persistencia fuera de línea siguen
+pendientes; los datos del usuario no se han usado para estas pruebas.
