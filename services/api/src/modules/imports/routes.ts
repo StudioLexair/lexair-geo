@@ -119,7 +119,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       return { job: rows[0]!.id, status, okRows };
     });
     reply.code(dryRun ? 200 : 201);
-    return { jobId: job, dryRun, status, totalRows: outcome.total, okRows,
+    return { jobId: job, dryRun, status, targetGroup: q.group, classification: q.classification ?? null, totalRows: outcome.total, okRows,
       errorRows: outcome.errors.length, errors: outcome.errors.slice(0, 100) };
   });
 
@@ -190,7 +190,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       return { outcome, status, job: rows[0]!.id };
     });
     reply.code(dryRun ? 200 : 201);
-    return { jobId: job, dryRun, status, sheet: parsed.sheetUsed, sheets: parsed.sheets,
+    return { jobId: job, dryRun, status, targetGroup: q.group, classification: q.classification ?? null, sheet: parsed.sheetUsed, sheets: parsed.sheets,
       totalRows: outcome.total, okRows: outcome.ok, inmates: outcome.inmates,
       located: outcome.located, geocodeStreets, streetCandidates: outcome.streetCandidates,
       streetApplied: outcome.streetApplied, streetUnresolved: outcome.streetUnresolved, errorRows: outcome.errors.length,

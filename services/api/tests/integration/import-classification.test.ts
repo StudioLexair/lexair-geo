@@ -58,6 +58,7 @@ describe.skipIf(!integrationEnabled)('importación con grupo adicional', () => {
     const res = await csv(h.tokens.superadmin!, q);
     expect(res.statusCode).toBe(201);
     expect(res.json().okRows).toBe(1);
+    expect(res.json()).toMatchObject({ targetGroup: 'A', classification: extra });
     expect(await codesFor('CLAS-001')).toEqual(['A', extra].sort());
     expect((await csv(h.tokens.superadmin!, q)).statusCode).toBe(201);
     expect(await codesFor('CLAS-001')).toEqual(['A', extra].sort());
@@ -70,6 +71,7 @@ describe.skipIf(!integrationEnabled)('importación con grupo adicional', () => {
     const res = await postXml(h.tokens.superadmin!, `group=B&classification=${extra}&dryRun=false`);
     expect(res.statusCode).toBe(201);
     expect(res.json().okRows).toBe(2);
+    expect(res.json()).toMatchObject({ targetGroup: 'B', classification: extra });
     expect(await codesFor('00010100001')).toEqual(['B', extra].sort());
     expect(await codesFor('00010100002')).toEqual(['B', extra].sort());
   });

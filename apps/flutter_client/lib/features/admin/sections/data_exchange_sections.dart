@@ -15,10 +15,20 @@ import '../admin_repository.dart';
 import '../admin_widgets.dart';
 import 'import_preview_table.dart';
 
-/// 6. Importación CSV: primero validación (dry-run) y luego importación.
+/// Archivo escogido por el sistema o por un selector simulado en pruebas.
+typedef ImportFile = ({String name, Future<Uint8List> Function() readAsBytes});
+typedef ImportFilePicker = Future<ImportFile?> Function(List<String> extensions);
+
+Future<ImportFile?> _systemFilePicker(List<String> extensions) async {
+  final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: extensions);
+  return file == null ? null : (name: file.name, readAsBytes: file.readAsBytes);
+}
+
+/// 6. Importación: primero validación (dry-run) y luego importación.
 class ImportSection extends StatefulWidget {
-  const ImportSection({super.key, required this.repo});
+  const ImportSection({super.key, required this.repo, this.pickFile});
   final AdminRepository repo;
+  final ImportFilePicker? pickFile;
 
   @override
   State<ImportSection> createState() => _ImportSectionState();
@@ -70,7 +80,7 @@ class _ImportSectionState extends State<ImportSection> {
 
   Future<void> _pick() async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['csv']);
+      final f = await (widget.pickFile ?? _systemFilePicker)(const ['csv']);
       if (f == null) return;
       final bytes = await f.readAsBytes();
       if (!mounted) return;
@@ -86,7 +96,7 @@ class _ImportSectionState extends State<ImportSection> {
 
   Future<void> _pickOffice(String format) async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [format]);
+      final f = await (widget.pickFile ?? _systemFilePicker)([format]);
       if (f == null || !mounted) return;
       setState(() { _busy = true; _error = null; _csv = null; _csvFilename = null; _result = null; _reviewRows = null; _reviewSheet = null; _reviewIsPdf = false; });
       final bytes = await f.readAsBytes();
@@ -134,7 +144,7 @@ class _ImportSectionState extends State<ImportSection> {
 
   Future<void> _pickXml() async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['xml']);
+      final f = await (widget.pickFile ?? _systemFilePicker)(const ['xml']);
       if (f == null) return;
       final bytes = await f.readAsBytes();
       if (!mounted) return;
@@ -174,7 +184,12 @@ class _ImportSectionState extends State<ImportSection> {
     try {
       final r = await widget.repo.importReclusosXml(_xml!, group: group, dryRun: dryRun, filename: _xmlFilename!,
           classification: classification, geocodeStreets: _geocodeStreets);
+      if (classification != null && r['classification'] != classification) {
+        throw const FormatException('El servidor no confirmó el grupo adicional. Actualice el servidor antes de importar.');
+      }
       if (mounted) setState(() => _xmlResult = r);
+    } on FormatException catch (e) {
+      if (mounted) setState(() { _xmlResult = null; _error = dryRun ? e.message : '${e.message} La operación pudo ser parcial; revise antes de reintentar.'; });
     } on ApiException catch (e) {
       if (mounted) setState(() { _xmlResult = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
     } catch (_) {
@@ -193,7 +208,12 @@ class _ImportSectionState extends State<ImportSection> {
     setState(() { _busy = true; _error = null; if (dryRun) _result = null; });
     try {
       final r = await widget.repo.importCsv(_csv!, group: group, dryRun: dryRun, filename: _csvFilename!, classification: classification);
+      if (classification != null && r['classification'] != classification) {
+        throw const FormatException('El servidor no confirmó el grupo adicional. Actualice el servidor antes de importar.');
+      }
       if (mounted) setState(() => _result = r);
+    } on FormatException catch (e) {
+      if (mounted) setState(() { _result = null; _error = dryRun ? e.message : '${e.message} La operación pudo ser parcial; revise antes de reintentar.'; });
     } on ApiException catch (e) {
       if (mounted) setState(() { _result = null; _error = dryRun ? e.userMessage : '${e.userMessage} La operación pudo ser parcial; revise antes de reintentar.'; });
     } catch (_) {
@@ -337,7 +357,7 @@ class _ImportSectionState extends State<ImportSection> {
       const Text('XLS y XLSX: una sola hoja y códigos y teléfonos como texto. DOCX: una tabla simple. PDF: una página con texto seleccionable y columnas alineadas; no admite escaneos. La extracción puede diferir del aspecto visual: compare todas las páginas de la vista previa con el original.'),
       const SizedBox(height: 8),
       Wrap(spacing: 12, children: [
-        OutlinedButton.icon(onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
+        OutlinedButton.icon(key: const Key('pick-import-csv'), onPressed: _busy ? null : _pick, icon: const Icon(Icons.attach_file), label: const Text('Elegir CSV')),
         OutlinedButton.icon(key: const Key('pick-xlsx'), onPressed: _busy ? null : () => _pickOffice('xlsx'), icon: const Icon(Icons.table_view), label: const Text('Elegir XLSX')),
         OutlinedButton.icon(key: const Key('pick-xls'), onPressed: _busy ? null : () => _pickOffice('xls'), icon: const Icon(Icons.table_view), label: const Text('Elegir XLS')),
         OutlinedButton.icon(key: const Key('pick-pdf'), onPressed: _busy ? null : () => _pickOffice('pdf'), icon: const Icon(Icons.picture_as_pdf), label: const Text('Elegir PDF')),
