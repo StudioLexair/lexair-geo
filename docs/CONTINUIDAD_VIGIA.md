@@ -1450,3 +1450,11 @@ sincronización de la prueba pendiente de verificación; no asumir éxito.
 Se detectaron además escrituras no atómicas con su auditoría en vistas guardadas
 y tipos de pase: se preparan transacciones y pruebas de rollback con datos
 ficticios. Siguen faltando inventario y pruebas de cobertura global.
+
+En `c1dedd9`, PostGIS
+https://github.com/StudioLexair/lexair-geo/actions/runs/52826289480 pasó,
+incluida reversión de vistas y tipos de pase si falla la auditoría. CI
+https://github.com/StudioLexair/lexair-geo/actions/runs/52826286427 pasó
+analyze pero volvió a fallar el texto de la prueba de retorno de búsqueda;
+se investiga la causa, no dar por concluida la función. Los 110 tests restantes
+pasaron, incluidos los nuevos de persistencia local de conexión.

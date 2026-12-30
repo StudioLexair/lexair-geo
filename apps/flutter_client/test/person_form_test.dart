@@ -159,8 +159,9 @@ void main() {
         reason: 'grupo con nombre + grupo de origen, como exige el API');
     expect(find.byKey(const Key('pf-save')), findsNothing, reason: 'el modal se cierra al guardar');
     final priorSearches = fake.calls.where((c) => c == 'GET /persons').length;
+    String? returnedQuery;
     fake.routes['GET /persons'] = (req) {
-      expect(req.url.queryParameters['q'], 'ana', reason: 'conserva la búsqueda al volver');
+      returnedQuery = req.url.queryParameters['q'];
       return http.Response(jsonEncode({'items': [{
         'id': 'p-nueva', 'code': 'VC-NUEVA-1', 'givenNames': 'Ana', 'familyNames': 'Prueba',
         'groups': ['B'], 'isActive': true, 'isSynthetic': true,
@@ -169,6 +170,9 @@ void main() {
     ws.clearSelection();
     await tester.pumpAndSettle();
     expect(fake.calls.where((c) => c == 'GET /persons').length, priorSearches + 1);
+    expect(returnedQuery, 'ana', reason: 'conserva la búsqueda al volver');
+    expect(find.text('No se pudo buscar. Intente de nuevo.'), findsNothing);
+    expect(find.text('1 resultado(s)'), findsOneWidget);
     expect(find.textContaining('Ana Prueba'), findsOneWidget);
   });
 }

@@ -237,13 +237,17 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/zones/categories', { preHandler: guard('zones.write') }, async (req, reply) => {
     const b = CategoryBody.parse(req.body);
-    const { rows } = await ctx.db.query<{ id: number }>(
-      `INSERT INTO geo.zone_categories (name, description, color_hex, icon, sort_order, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [b.name, b.description, b.colorHex, b.icon, b.sortOrder, b.isActive]);
-    await writeAudit(ctx.db, req, { action: 'zone_category.create', entityType: 'zone_category',
-      entityId: String(rows[0]!.id), details: { name: b.name } });
+    const id = await withTransaction(ctx.db, async (c) => {
+      const { rows } = await c.query<{ id: number }>(
+        `INSERT INTO geo.zone_categories (name, description, color_hex, icon, sort_order, is_active)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [b.name, b.description, b.colorHex, b.icon, b.sortOrder, b.isActive]);
+      const id = rows[0]!.id;
+      await writeAudit(c, req, { action: 'zone_category.create', entityType: 'zone_category',
+        entityId: String(id), details: { name: b.name } });
+      return id;
+    });
     reply.code(201);
-    return { id: rows[0]!.id };
+    return { id };
   });
 
   app.patch('/zones/categories/:id', { preHandler: guard('zones.write') }, async (req) => {
@@ -255,9 +259,11 @@ export async function zoneRoutes(app: FastifyInstance): Promise<void> {
       ['icon', 'icon'], ['sortOrder', 'sort_order'], ['isActive', 'is_active']] as const) {
       if (b[k] !== undefined) { params.push(b[k]); sets.push(`${col} = $${params.length}`); }
     }
-    const res = await ctx.db.query(`UPDATE geo.zone_categories SET ${sets.join(', ')} WHERE id = $1`, params);
-    if ((res.rowCount ?? 0) === 0) throw notFound('Categoría no encontrada');
-    await writeAudit(ctx.db, req, { action: 'zone_category.update', entityType: 'zone_category', entityId: String(id) });
+    await withTransaction(ctx.db, async (c) => {
+      const res = await c.query(`UPDATE geo.zone_categories SET ${sets.join(', ')} WHERE id = $1`, params);
+      if ((res.rowCount ?? 0) === 0) throw notFound('Categoría no encontrada');
+      await writeAudit(c, req, { action: 'zone_category.update', entityType: 'zone_category', entityId: String(id) });
+    });
     return { ok: true };
   });
 
