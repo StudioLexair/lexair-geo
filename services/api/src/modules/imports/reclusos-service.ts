@@ -139,7 +139,7 @@ export async function importReclusos(
            SELECT count(*)::int AS n FROM up
          )
          SELECT n FROM res`,
-        [data, opts.userId, opts.classificationId == null ? [opts.groupId] : [opts.groupId, opts.classificationId], opts.visibility.groupIds, opts.visibility.restricted],
+        [data, opts.userId, opts.classificationId === undefined ? [opts.groupId] : [opts.groupId, opts.classificationId], opts.visibility.groupIds, opts.visibility.restricted],
       );
       if (up.rows[0]?.n !== batch.length) throw importConflict();
       const inmates = await c.query(

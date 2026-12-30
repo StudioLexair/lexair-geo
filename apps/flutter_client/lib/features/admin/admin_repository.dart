@@ -37,7 +37,7 @@ class AdminRepository {
   Future<Json> importReclusosXml(String xml, {required String group, required bool dryRun, required String filename,
       bool geocodeStreets = false, String? classification}) =>
       api.postText('/imports/reclusos-xml', xml, 'application/xml',
-          {'group': group, if (classification != null) 'classification': classification,
+          {'group': group, 'classification': classification,
             'dryRun': '$dryRun', 'filename': filename, 'geocodeStreets': '$geocodeStreets'},
           timeout: geocodeStreets ? const Duration(minutes: 5) : null);
   Future<Json> previewXlsx(List<int> bytes) => api.postBytes('/imports/spreadsheet-preview', bytes,
@@ -49,7 +49,7 @@ class AdminRepository {
   Future<Json> importCsv(String csv, {required String group, required bool dryRun, required String filename,
       String? classification}) =>
       api.postText('/imports/persons', csv, 'text/csv',
-          {'group': group, if (classification != null) 'classification': classification,
+          {'group': group, 'classification': classification,
             'dryRun': '$dryRun', 'filename': filename});
 
   Future<String> exportCsv(Map<String, Object?> q) => api.getText('/exports/persons.csv', q);

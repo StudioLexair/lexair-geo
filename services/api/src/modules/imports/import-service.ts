@@ -44,7 +44,7 @@ export async function importRows(c: PoolClient, rows: ImportRow[], groupId: numb
          CROSS JOIN unnest($2::smallint[]) AS membership(group_id)
          ON CONFLICT (person_id, group_id) DO NOTHING
        ) SELECT count(*)::int AS n FROM up`,
-      [data, classificationId == null ? [groupId] : [groupId, classificationId], userId, v.groupIds, v.restricted],
+      [data, classificationId === undefined ? [groupId] : [groupId, classificationId], userId, v.groupIds, v.restricted],
     );
     if (upsert.rows[0]?.n !== batch.length) throw importConflict();
     await c.query(
