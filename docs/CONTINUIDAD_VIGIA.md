@@ -1368,3 +1368,16 @@ como terminada ni publicar nueva versión sin autorización.
 La compilación Windows de `ec70bd1`
 https://github.com/StudioLexair/lexair-geo/actions/runs/52803413686 pasó;
 corresponde a la pantalla de estado, no a los cambios globales posteriores.
+
+Verificación de conexión global: la primera CI
+https://github.com/StudioLexair/lexair-geo/actions/runs/52809615667 falló por
+esperar un detalle de timeout que no se mostraba. Se corrigió el mensaje en
+`d8435e4` y CI https://github.com/StudioLexair/lexair-geo/actions/runs/52809952670
+pasó (incluidas pruebas del indicador). La integración PostGIS
+https://github.com/StudioLexair/lexair-geo/actions/runs/52809619222 pasó en
+`b6713c1`; `d8435e4` solo modifica el texto del cliente para el timeout.
+La compilación y empaquetado Windows
+https://github.com/StudioLexair/lexair-geo/actions/runs/52809622473 siguen en
+curso al registrar esta nota, en `b6713c1`; consultar su conclusión. Ninguno
+valida la propagación de todas las ediciones entre clientes ni repara una
+causa de desconexión real. No publicar sin autorización.
