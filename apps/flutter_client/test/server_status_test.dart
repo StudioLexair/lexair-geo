@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:lexair_geo/core/net/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexair_geo/features/admin/admin_repository.dart';
 import 'package:lexair_geo/features/admin/sections/overview_sections.dart';
