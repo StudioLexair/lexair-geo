@@ -62,9 +62,11 @@ void main() {
   testWidgets('el indicador se actualiza periódicamente y muestra degradación', (tester) async {
     var status = 'ok';
     final fake = FakeApi();
-    fake.routes['GET /health'] = (_) => http.Response(jsonEncode({
-      'status': status, 'services': {'database': 'ok', 'tiles': status == 'ok' ? 'ok' : 'down', 'search': 'ok'},
-    }), 200, headers: {'content-type': 'application/json'});
+    fake.routes['GET /health'] = (_) => status == 'error'
+      ? http.Response('{}', 404)
+      : http.Response(jsonEncode({
+          'status': status, 'services': {'database': 'ok', 'tiles': status == 'ok' ? 'ok' : 'down', 'search': 'ok'},
+        }), 200, headers: {'content-type': 'application/json'});
     final monitor = ConnectionMonitor(fake.client(), interval: const Duration(seconds: 10));
     await tester.pumpWidget(ChangeNotifierProvider<ConnectionMonitor>.value(value: monitor,
       child: const MaterialApp(home: Scaffold(body: ConnectionBadge()))));
@@ -77,6 +79,10 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pump();
     expect(find.text('Degradado'), findsOneWidget);
+    status = 'error';
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.text('Sin verificar'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     monitor.dispose();
   });
