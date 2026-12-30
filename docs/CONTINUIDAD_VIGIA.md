@@ -1316,3 +1316,9 @@ https://github.com/StudioLexair/lexair-geo/actions/runs/52789470939 está en
 curso: comprobar resultado. No se ha diagnosticado ni reparado una causa real
 del servidor que el usuario reporta; no se ha publicado una nueva versión y
 estos cambios no están en la 0.8.11 distribuida.
+
+La compilación y smoke Windows
+https://github.com/StudioLexair/lexair-geo/actions/runs/52789470939 terminó con
+éxito en `fd22607`; no demuestra el comportamiento del servidor del usuario ni
+la ausencia de problemas de red, seguridad, datos o de la carrera de borrado.
+No se ha publicado ninguna nueva versión.
