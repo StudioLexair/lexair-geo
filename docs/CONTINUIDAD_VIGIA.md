@@ -1419,3 +1419,20 @@ contener identificadores o nombres de archivos ya registrados por rutas
 existentes; requiere permisos y no equivale a un registro anónimo.
 La cobertura total de acciones y la persistencia fuera de línea siguen
 pendientes; los datos del usuario no se han usado para estas pruebas.
+
+### Solicitud de cierre completo y versión 0.8.12
+
+El usuario autorizó publicar 0.8.12 **al final**, después de integrar y probar
+todo; no equivale a autorización para publicar un trabajo incompleto o sin
+pruebas. La auditoría todavía no cubre demostrablemente todas las acciones y
+la sincronización de todas las vistas sigue pendiente. No crear tag ni publicar
+hasta completar el alcance, pruebas de CI/PostGIS/Windows y evidencias.
+
+En desarrollo: guardar localmente en preferencias los últimos 1000 cambios de
+conexión con categorías limitadas, sin mensajes de red ni cuerpos; reintentar
+guardado fallido y advertir en la vista. Es diagnóstico local sujeto a límites
+del almacenamiento del puesto, no una auditoría inviolable ni una garantía
+ante caída del equipo, ni se sincroniza al servidor. Aún sin verificar en CI.
+La UI y logs de servidor existentes pueden contener identificadores y nombres
+de archivos previamente registrados; el permiso `audit.read` sigue siendo
+obligatorio.

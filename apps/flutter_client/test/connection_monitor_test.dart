@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lexair_geo/core/net/api_client.dart';
 import 'package:lexair_geo/core/state/connection_monitor.dart';
+import 'package:lexair_geo/core/state/connection_event_store.dart';
 import 'package:lexair_geo/features/shell/connection_badge.dart';
 import 'package:provider/provider.dart';
 
@@ -57,11 +58,11 @@ void main() {
     expect(monitor.events, hasLength(3));
     expect(monitor.events.first.tiles, ServiceState.down);
     expect(() => monitor.events.clear(), throwsUnsupportedError);
-    for (var i = 0; i < 105; i++) {
+    for (var i = 0; i < 1005; i++) {
       fake.on('GET /health', {'status': i.isEven ? 'ok' : 'degraded', 'services': {}});
       await monitor.check();
     }
-    expect(monitor.events, hasLength(100));
+    expect(monitor.events, hasLength(1000));
     monitor.dispose();
   });
 
@@ -134,4 +135,80 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     monitor.dispose();
   });
+
+  testWidgets('conserva cambios locales entre reinicios y no guarda mensajes de red', (tester) async {
+    final store = _MemoryEventStore();
+    final fake = FakeApi();
+    fake.on('GET /health', {'status': 'ok', 'services': {'database': 'ok', 'tiles': 'ok', 'search': 'ok'}});
+    final first = ConnectionMonitor(fake.client(), eventStore: store);
+    first.start();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(first.events, hasLength(1));
+    fake.routes['GET /health'] = (_) => throw http.ClientException('privado-ficticio');
+    await first.check();
+    await tester.pump();
+    await tester.pump();
+    expect(store.value, isNot(contains('privado-ficticio')));
+    expect(first.events, hasLength(2));
+    first.dispose();
+    fake.on('GET /health', {'status': 'ok', 'services': {'database': 'ok', 'tiles': 'ok', 'search': 'ok'}});
+    final next = ConnectionMonitor(fake.client(), eventStore: store);
+    next.start();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(next.events, hasLength(3));
+    expect(next.events[1].server, ServiceState.down);
+    expect(next.storageWarning, isNull);
+    next.dispose();
+  });
+
+  testWidgets('un registro local inválido no se sobrescribe y sigue comprobando conexión', (tester) async {
+    final store = _MemoryEventStore()..value = 'registro inválido';
+    final fake = FakeApi()..on('GET /health', {'status': 'ok'});
+    final monitor = ConnectionMonitor(fake.client(), eventStore: store)..start();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(monitor.server, ServiceState.ok);
+    expect(monitor.storageWarning, contains('No se pudo leer'));
+    expect(store.value, 'registro inválido');
+    expect(store.writes, 0);
+    monitor.dispose();
+  });
+
+  testWidgets('avisa del error de guardado y reintenta sin perder el cambio', (tester) async {
+    final store = _MemoryEventStore()..failWrites = true;
+    final fake = FakeApi()..on('GET /health', {'status': 'ok'});
+    final monitor = ConnectionMonitor(fake.client(), eventStore: store)..start();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(monitor.storageWarning, contains('No se pudo guardar'));
+    store.failWrites = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump();
+    expect(monitor.storageWarning, isNull);
+    expect(store.value, contains('server'));
+    monitor.dispose();
+  });
+
+}
+
+
+class _MemoryEventStore implements ConnectionEventStore {
+  String? value;
+  bool failWrites = false;
+  int writes = 0;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String data) async {
+    writes++;
+    if (failWrites) throw StateError('fallo ficticio');
+    value = data;
+  }
 }

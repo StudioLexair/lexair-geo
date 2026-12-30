@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'core/app_services.dart';
 import 'core/state/connection_monitor.dart';
+import 'core/state/connection_event_store.dart';
 import 'core/theme/app_preferences.dart';
 import 'core/theme/app_theme.dart';
 import 'features/admin/admin_repository.dart';
@@ -59,7 +60,8 @@ class _LexairAppState extends State<LexairApp> {
           create: (_) => AuthController(services.api, clientKind: kIsWeb ? 'web' : 'windows'),
         ),
         ChangeNotifierProvider(
-          create: (_) => ConnectionMonitor(services.api)..start(),
+          create: (_) => ConnectionMonitor(services.api,
+              eventStore: PreferencesConnectionEventStore())..start(),
         ),
         Provider(create: (_) => AdminRepository(services.api)),
       ],

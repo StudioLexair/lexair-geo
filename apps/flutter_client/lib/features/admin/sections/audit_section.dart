@@ -187,18 +187,21 @@ String _serviceName(ServiceState state) => switch (state) {
   ServiceState.unknown => 'sin verificar',
 };
 
-/// Diagnóstico local incluso si el servidor no se puede contactar. No es
-/// persistente y no se mezcla con la auditoría protegida del servidor.
+/// Diagnóstico local incluso si el servidor no se puede contactar. No se
+/// mezcla con la auditoría protegida del servidor.
 class _ConnectionEvents extends StatelessWidget {
   const _ConnectionEvents();
 
   @override
   Widget build(BuildContext context) {
-    final events = context.watch<ConnectionMonitor>().events;
+    final monitor = context.watch<ConnectionMonitor>();
+    final events = monitor.events;
     return ExpansionTile(
       key: const Key('connection-events'),
       title: Text('Conexión de este puesto · ${events.length} cambio(s)'),
-      subtitle: const Text('Solo esta sesión, hasta 100 cambios; se borra al cerrar la aplicación.'),
+      subtitle: Text(monitor.storageWarning ?? (monitor.hasEventStore
+          ? 'Solo este puesto; se guardan hasta 1000 cambios. No es la auditoría del servidor.'
+          : 'Solo memoria; hasta 1000 cambios. No es la auditoría del servidor.')),
       children: [
         if (events.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('Sin comprobaciones.'))
         else SizedBox(height: 180, child: ListView.builder(
