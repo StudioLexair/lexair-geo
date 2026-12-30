@@ -1490,3 +1490,21 @@ indicador a un segundo y la auditoría visible generan peticiones periódicas;
 no se ha verificado carga con varios clientes ni el límite compartido por IP.
 Se añade una prueba adicional para que un fallo al guardar intentos fallidos no
 altere la respuesta HTTP ni el control de acceso; pendiente PostGIS.
+
+PostGIS https://github.com/StudioLexair/lexair-geo/actions/runs/52829379933
+pasó en `765c13c`, incluida la prueba de que un error al auditar intentos
+rechazados no cambia los HTTP 400/403. El build Windows de `43e0371`
+https://github.com/StudioLexair/lexair-geo/actions/runs/52827516866 continúa
+en curso al registrar esto, en la prueba de instalador y acceso; verificar su
+resultado. `bc32f56` y `765c13c` solo añadieron pruebas/documentación desde
+`43e0371`, no cambian código de producción.
+
+El permiso del usuario para la release 0.8.12 está concedido, condicionado a
+terminar e integrar el alcance y verificarlo; **todavía no se ha publicado**.
+Siguen pendientes la cobertura integral de logs, política robusta de registros
+durante caída/múltiples procesos, actualización de todas las vistas sin perder
+formularios ni filtrar datos, y verificación de carga/límites con varios
+clientes. El sondeo cada segundo de `/admin/status` y `/audit` consume el
+límite global compartido por IP (600/minuto por defecto); no desactivar ni
+rebajar controles para ocultar ese problema. No etiquetar como producto final
+ni confundir una CI verde con estas garantías.
