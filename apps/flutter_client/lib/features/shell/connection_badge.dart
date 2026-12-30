@@ -33,14 +33,14 @@ class ConnectionBadge extends StatelessWidget {
         children: [
           Icon(Icons.circle, size: 10, color: color, semanticLabel: label),
           const SizedBox(width: 6),
-          Text(compact ? switch (m.server) {
+          Flexible(child: Text(compact ? switch (m.server) {
             ServiceState.ok => 'En línea',
             ServiceState.degraded => 'Degradado',
             ServiceState.down => 'Sin conexión',
             ServiceState.unknown => 'Comprobando',
           } : label,
               key: const Key('connection-label'),
-              style: TextStyle(fontSize: 12, color: compact ? Colors.white70 : LexairColors.ink)),
+              style: TextStyle(fontSize: 12, color: compact ? Colors.white70 : LexairColors.ink))),
         ],
       ),
     );

@@ -50,6 +50,7 @@ void main() {
     var notifications = 0;
     monitor.addListener(() => notifications++);
     final first = monitor.check();
+    await Future<void>.delayed(Duration.zero);
     await monitor.check();
     expect(calls, 1);
     monitor.dispose();
