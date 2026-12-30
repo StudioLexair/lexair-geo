@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withTransaction } from '../../db/pool.js';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { slugifyGroupCode } from '../../lib/group-code.js';
+import { singleFlight } from '../../lib/single-flight.js';
 import { guard, invalidateAllSessions, requireUser } from '../../plugins/auth.js';
 import { writeAudit } from '../audit/audit-writer.js';
 import { serverStatus } from './status.js';
@@ -61,6 +62,9 @@ const SETTING_VALIDATORS: Record<string, z.ZodType> = {
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
   const { ctx } = app;
+  // Sondeos concurrentes comparten trabajo, pero cada lectura posterior vuelve
+  // a consultar datos actuales. La autorización se comprueba por petición.
+  const currentStatus = singleFlight(() => serverStatus(ctx));
 
   app.get('/admin/dashboard', { preHandler: guard('system.status') }, async (req) => {
     const user = requireUser(req);
@@ -104,7 +108,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return rows[0];
   });
 
-  app.get('/admin/status', { preHandler: guard('system.status') }, async () => serverStatus(ctx));
+  app.get('/admin/status', { preHandler: guard('system.status') }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return currentStatus();
+  });
 
   app.get('/admin/settings', { preHandler: guard('settings.manage') }, async () => {
     const { rows } = await ctx.db.query(

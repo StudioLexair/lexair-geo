@@ -1322,3 +1322,17 @@ https://github.com/StudioLexair/lexair-geo/actions/runs/52789470939 terminó con
 éxito en `fd22607`; no demuestra el comportamiento del servidor del usuario ni
 la ausencia de problemas de red, seguridad, datos o de la carrera de borrado.
 No se ha publicado ninguna nueva versión.
+
+#### Revisión solicitada: un segundo (pendiente de verificación)
+
+El usuario rechazó diez segundos y pidió un segundo o refresco tras crear o
+editar. En desarrollo, la sección de estado intenta consultar cada segundo
+solo cuando es visible, sin solapar consultas y con relectura al regresar.
+El servidor comparte el trabajo de solicitudes de estado simultáneas, sin
+cachear lecturas ni cambiar los permisos. Esto reduce trabajo concurrente,
+pero no elimina la carga de una petición por segundo por cliente: hay que
+vigilar recursos y límites, sin desactivar controles de seguridad. No equivale
+al refresco automático de listas o fichas tras crear/editar; esos flujos
+requieren revisión específica. El monitor general conserva sus ajustes.
+Pendiente CI, PostGIS y compilación Windows para esta revisión; no se ha
+publicado ni diagnosticado el fallo real del servidor.

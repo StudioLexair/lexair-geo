@@ -73,13 +73,13 @@ void main() {
     expect(find.text('7 ms'), findsOneWidget);
     expect(fake.calls.length, 1);
     stage = 1;
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.textContaining('No se pudo contactar con la API'), findsOneWidget);
     expect(find.textContaining('Datos anteriores, no actuales'), findsOneWidget);
     expect(find.text('7 ms'), findsOneWidget, reason: 'los datos anteriores se identifican explícitamente');
     stage = 2;
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.textContaining('hay servicios no disponibles'), findsOneWidget);
     expect(find.textContaining('Datos anteriores, no actuales'), findsNothing);
@@ -88,6 +88,61 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 20));
     expect(fake.calls.length, 3, reason: 'al salir se cancela el temporizador');
+  });
+
+  testWidgets('pausa al ocultar y actualiza inmediatamente al volver', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fake = FakeApi();
+    var connections = 2;
+    fake.routes['GET /admin/status'] = (_) => http.Response(jsonEncode({
+      'api': {}, 'database': {'ok': true, 'connections': connections, 'max_connections': '10'},
+      'tiles': {'ok': true},
+    }), 200, headers: {'content-type': 'application/json'});
+    final repo = AdminRepository(fake.client());
+    Widget view(bool visible) => MaterialApp(home: Scaffold(body: TickerMode(
+      enabled: visible, child: ServerStatusSection(repo: repo))));
+    await tester.pumpWidget(view(false));
+    await tester.pump(const Duration(seconds: 3));
+    expect(fake.calls, isEmpty);
+    await tester.pumpWidget(view(true));
+    await tester.pump();
+    await tester.pump();
+    expect(fake.calls, hasLength(1));
+    expect(find.textContaining('2 conexiones de esta base'), findsOneWidget);
+    await tester.pumpWidget(view(false));
+    connections = 3;
+    await tester.pump(const Duration(seconds: 5));
+    expect(fake.calls, hasLength(1));
+    await tester.pumpWidget(view(true));
+    await tester.pump();
+    await tester.pump();
+    expect(fake.calls, hasLength(2));
+    expect(find.textContaining('3 conexiones de esta base'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('al volver espera la consulta en vuelo y pide otra sin solaparse', (tester) async {
+    final fake = FakeApi();
+    final repo = _HeldStatusRepo(fake.client());
+    Widget view(bool visible) => MaterialApp(home: Scaffold(body: TickerMode(
+      enabled: visible, child: ServerStatusSection(repo: repo))));
+    await tester.pumpWidget(view(true));
+    await tester.pump();
+    expect(repo.calls, 1);
+    await tester.pumpWidget(view(false));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpWidget(view(true));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repo.calls, 1);
+    repo.pending.complete({'api': {}, 'database': {'ok': true}, 'tiles': {'ok': true}});
+    await tester.pump();
+    await tester.pump();
+    expect(repo.calls, 2);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('error HTTP no se presenta como falta de conexión', (tester) async {

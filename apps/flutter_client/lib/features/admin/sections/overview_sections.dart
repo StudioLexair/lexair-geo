@@ -72,19 +72,34 @@ class ServerStatusSection extends StatefulWidget {
 }
 
 class _ServerStatusSectionState extends State<ServerStatusSection> {
-  static const _interval = Duration(seconds: 10);
+  static const _interval = Duration(seconds: 1);
   Timer? _timer;
   Json? _last;
   DateTime? _lastSuccess;
   String? _error;
   bool _busy = false;
   int _generation = 0;
+  bool _active = false;
+  bool _refreshAfterFlight = false;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_refresh());
-    _timer = Timer.periodic(_interval, (_) => unawaited(_refresh()));
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.of(context);
+    if (active == _active) return;
+    _active = active;
+    _timer?.cancel();
+    _timer = null;
+    if (_active) {
+      if (_busy) {
+        _refreshAfterFlight = true;
+      } else {
+        unawaited(_refresh());
+      }
+      _timer = Timer.periodic(_interval, (_) => unawaited(_refresh()));
+    } else {
+      _refreshAfterFlight = false;
+    }
   }
 
   @override
@@ -96,12 +111,13 @@ class _ServerStatusSectionState extends State<ServerStatusSection> {
       _lastSuccess = null;
       _error = null;
       _busy = false;
-      unawaited(_refresh());
+      _refreshAfterFlight = false;
+      if (_active) unawaited(_refresh());
     }
   }
 
   Future<void> _refresh() async {
-    if (_busy) return;
+    if (!_active || _busy) return;
     final generation = _generation;
     setState(() => _busy = true);
     try {
@@ -117,7 +133,12 @@ class _ServerStatusSectionState extends State<ServerStatusSection> {
       if (!mounted || generation != _generation) return;
       setState(() => _error = 'No se pudo interpretar el estado del servidor.');
     } finally {
-      if (mounted && generation == _generation) setState(() => _busy = false);
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+        final refreshAgain = _active && _refreshAfterFlight;
+        _refreshAfterFlight = false;
+        if (refreshAgain) unawaited(_refresh());
+      }
     }
   }
 
@@ -135,6 +156,9 @@ class _ServerStatusSectionState extends State<ServerStatusSection> {
     final tiles = data?['tiles'];
     final dbOk = db is Map ? db['ok'] : null;
     final tilesOk = tiles is Map ? tiles['ok'] : null;
+    final lastTime = _lastSuccess;
+    final formattedTime = lastTime == null ? null
+        : '${fmtDate(lastTime.toIso8601String())}:${lastTime.second.toString().padLeft(2, '0')}';
     final status = _error != null ? _error!
         : data == null ? 'Comprobando el servidor…'
         : _busy ? 'Actualizando el estado; se muestra la última lectura.'
@@ -152,8 +176,8 @@ class _ServerStatusSectionState extends State<ServerStatusSection> {
           Text(status, key: const Key('server-status-connection'),
             style: TextStyle(color: _error != null ? Colors.red : null)),
           Text(_lastSuccess == null ? 'Sin lecturas confirmadas.'
-              : '${_error == null ? 'Última lectura' : 'Datos anteriores, no actuales'}: ${fmtDate(_lastSuccess!.toIso8601String())}'),
-          const Text('Se intenta actualizar cada 10 segundos mientras esta pantalla está abierta; no se superponen consultas.'),
+              : '${_error == null ? 'Última lectura' : 'Datos anteriores, no actuales'}: $formattedTime'),
+          const Text('Se intenta actualizar cada segundo mientras esta pantalla está visible; no se superponen consultas.'),
         ],
       )),
       Expanded(child: data == null

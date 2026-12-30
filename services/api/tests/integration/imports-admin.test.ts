@@ -93,6 +93,7 @@ describe.skipIf(!integrationEnabled)('importaciones, administración y salud', (
     expect(dash.json().persons_total).toBeGreaterThanOrEqual(2);
     const status = await h.app.inject({ method: 'GET', url: '/api/v1/admin/status', headers: auth(h.tokens.admin!) });
     expect(status.json().database.ok).toBe(true);
+    expect(status.headers['cache-control']).toBe('no-store');
     expect(status.json().cartography.isSynthetic).toBe(true);
     const bad = await h.app.inject({ method: 'PUT', url: '/api/v1/admin/settings/proximity.max_results',
       headers: auth(h.tokens.admin!), payload: { value: -5 } });
