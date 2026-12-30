@@ -20,7 +20,9 @@ void main() {
     final fake = FakeApi();
     var stage = 0;
     fake.on('GET /health', {'status': 'ok', 'services': {'database': 'ok', 'tiles': 'ok', 'search': 'ok'}});
-    fake.routes['GET /audit'] = (_) => http.Response(jsonEncode({
+    fake.routes['GET /audit'] = (_) => stage == 2
+      ? http.Response(jsonEncode({'message': 'Sin permiso'}), 403)
+      : http.Response(jsonEncode({
       'total': 1,
       'items': [{'id': stage + 1, 'action': stage == 0 ? 'person.create' : 'person.update',
         'actor': 'ficticio', 'occurredAt': '2026-01-01T12:34:56Z', 'entityType': 'person',
@@ -47,6 +49,12 @@ void main() {
     await tester.pump();
     expect(find.textContaining('person.update'), findsOneWidget);
     expect(fake.calls.where((x) => x == 'GET /audit').length, before + 1);
+    stage = 2;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('person.update'), findsNothing);
+    expect(find.text('Sin permiso'), findsOneWidget);
     await tester.pumpWidget(view(false));
     final paused = fake.calls.where((x) => x == 'GET /audit').length;
     await tester.pump(const Duration(seconds: 5));

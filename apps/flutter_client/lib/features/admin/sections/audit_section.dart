@@ -102,7 +102,12 @@ class _AuditSectionState extends State<AuditSection> {
       });
       if (mounted && generation == _generation) setState(() { _data = result; _error = null; });
     } on ApiException catch (e) {
-      if (mounted && generation == _generation) setState(() => _error = e.userMessage);
+      if (mounted && generation == _generation) {
+        setState(() {
+          if (e.isUnauthorized || e.isForbidden) _data = null;
+          _error = e.userMessage;
+        });
+      }
     } catch (_) {
       if (mounted && generation == _generation) setState(() => _error = 'No se pudo cargar la auditoría.');
     } finally {

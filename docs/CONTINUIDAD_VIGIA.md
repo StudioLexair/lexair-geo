@@ -1549,3 +1549,9 @@ rutas POST de solo lectura, carreras y carga antes de entregar.
 CI https://github.com/StudioLexair/lexair-geo/actions/runs/52832672169 de
 `d056813` falló analyze por dos sentencias sin llaves; no se ejecutaron las
 pruebas Flutter. Corregir y repetir antes de tomar como válido este código.
+
+CI https://github.com/StudioLexair/lexair-geo/actions/runs/52832874029 pasó
+en `1029818` (analyze y tests Flutter, API, scripts y mosaicos). No cubre
+instalador, actualización ni ZIP, ni demuestra cambios entre puestos.
+Revisión posterior detectó que la auditoría visible conservaba datos previos
+tras un 401/403; se prepara corrección y prueba, pendiente de CI.
