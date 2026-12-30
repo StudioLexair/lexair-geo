@@ -17,6 +17,7 @@ void main() {
     final sub = api.dataChanges.listen((_) => changes++);
     await api.getJson('/persons');
     await api.postJson('/persons/duplicate-suggestions', {'givenNames': 'Nombre ficticio'});
+    await api.postJson('/persons/batch-preview', {'ids': <String>[]});
     await api.postBytes('/imports/spreadsheet-preview', [1, 2, 3], 'application/octet-stream');
     await api.postJson('/auth/login', {'password': 'contraseña ficticia'});
     await expectLater(api.postJson('/rechazada'), throwsA(isA<Exception>()));

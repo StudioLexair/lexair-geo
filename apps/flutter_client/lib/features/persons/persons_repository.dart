@@ -73,6 +73,9 @@ class PersonsRepository {
   PersonsRepository(this._api);
   final ApiClient _api;
 
+  /// Cambios confirmados por este cliente; no incluye otros puestos.
+  Stream<void> get dataChanges => _api.dataChanges;
+
   Future<PageResult<Person>> search({
     String? q,
     String? groups,

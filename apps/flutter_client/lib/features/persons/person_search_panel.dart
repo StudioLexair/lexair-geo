@@ -25,6 +25,11 @@ class PersonSearchPanel extends StatefulWidget {
 class _PersonSearchPanelState extends State<PersonSearchPanel> {
   final _q = TextEditingController();
   Timer? _debounce;
+  Timer? _changeTimer;
+  StreamSubscription<void>? _changes;
+  bool _active = true;
+  bool _resultsDirty = false;
+  int _inFlight = 0;
   PageResult<Person>? _result;
   String? _error;
   bool _loading = false;
@@ -49,11 +54,53 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final workspace = context.read<WorkspaceController>();
-    if (identical(_workspace, workspace)) return;
-    _workspace?.removeListener(_onWorkspaceChanged);
-    _workspace = workspace;
-    _wasViewingPerson = workspace.selected != null;
-    workspace.addListener(_onWorkspaceChanged);
+    if (!identical(_workspace, workspace)) {
+      _workspace?.removeListener(_onWorkspaceChanged);
+      unawaited(_changes?.cancel());
+      if (_workspace != null) {
+        _searchSeq++;
+        _result = null;
+        _resultsDirty = true;
+      }
+      _workspace = workspace;
+      _wasViewingPerson = workspace.selected != null;
+      workspace.addListener(_onWorkspaceChanged);
+      _changes = workspace.persons.dataChanges.listen((_) => _onDataChanged());
+    }
+    _active = TickerMode.of(context);
+    if (!_active) {
+      _changeTimer?.cancel();
+    } else {
+      _scheduleDataRefresh();
+    }
+  }
+
+  void _onDataChanged() {
+    if (!mounted) return;
+    setState(() {
+      _searchSeq++;
+      _resultsDirty = true;
+      _loading = false;
+    });
+    _scheduleDataRefresh();
+  }
+
+  void _scheduleDataRefresh() {
+    if (!mounted || !_active || !_resultsDirty || _inFlight > 0 ||
+        _selecting || _workspace?.selected != null) return;
+    _changeTimer?.cancel();
+    _changeTimer = Timer(const Duration(milliseconds: 50), _tryDataRefresh);
+  }
+
+  void _tryDataRefresh() {
+    if (!mounted || !_active || !_resultsDirty || _inFlight > 0 ||
+        _selecting || _workspace?.selected != null) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      _changeTimer = Timer(const Duration(milliseconds: 250), _tryDataRefresh);
+      return;
+    }
+    _debounce?.cancel();
+    unawaited(_run(page: _result?.page ?? 1));
   }
 
   void _onWorkspaceChanged() {
@@ -63,6 +110,7 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
     _wasViewingPerson = viewingPerson;
     if (returnedToResults) {
       _debounce?.cancel();
+      _changeTimer?.cancel();
       unawaited(_run(page: _result?.page ?? 1));
     }
   }
@@ -70,6 +118,8 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
   @override
   void dispose() {
     _workspace?.removeListener(_onWorkspaceChanged);
+    unawaited(_changes?.cancel());
+    _changeTimer?.cancel();
     _debounce?.cancel();
     _q.dispose();
     super.dispose();
@@ -79,7 +129,9 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
     if (!mounted) return;
     final ws = context.read<WorkspaceController>();
     final seq = ++_searchSeq;
+    _inFlight++;
     setState(() {
+      _resultsDirty = false;
       _loading = true;
       _error = null;
       _result = null;
@@ -99,8 +151,11 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
     } catch (e) {
       // Nada de fallos silenciosos: la búsqueda debe decir qué pasó.
       if (mounted && seq == _searchSeq) setState(() => _error = 'No se pudo buscar. Intente de nuevo.');
+    } finally {
+      _inFlight--;
+      if (mounted && seq == _searchSeq) setState(() => _loading = false);
+      if (mounted) _scheduleDataRefresh();
     }
-    if (mounted && seq == _searchSeq) setState(() => _loading = false);
   }
 
   void _onChanged(String _) {
@@ -257,7 +312,10 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
             child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               OutlinedButton.icon(
                 key: const Key('batch-select-mode'),
-                onPressed: _loading ? null : () => setState(() { _selecting = !_selecting; _selected.clear(); }),
+                onPressed: _loading ? null : () {
+                  setState(() { _selecting = !_selecting; _selected.clear(); });
+                  if (!_selecting) _scheduleDataRefresh();
+                },
                 icon: Icon(_selecting ? Icons.close : Icons.checklist),
                 label: Text(_selecting ? 'Cancelar selección' : 'Seleccionar varias'),
               ),
@@ -265,7 +323,7 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
                 Text('${_selected.length}/20 seleccionadas · solo esta página'),
                 FilledButton(
                   key: const Key('batch-review'),
-                  onPressed: _selected.isEmpty || mixedStates || _loading ? null : _reviewBatch,
+                  onPressed: _selected.isEmpty || mixedStates || _loading || _resultsDirty ? null : _reviewBatch,
                   child: Text(_selected.isNotEmpty && !_selected.values.first.isActive
                       ? 'Revisar reactivación' : 'Revisar desactivación'),
                 ),
@@ -273,6 +331,9 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
               ],
             ]),
           ),
+        if (_resultsDirty && _selecting) const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Text('Hay cambios pendientes; cancele la selección para actualizar la lista.')),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_error != null)
           Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red))),
@@ -288,9 +349,9 @@ class _PersonSearchPanelState extends State<PersonSearchPanel> {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(_loading ? '' : 'Sin resultados para esta búsqueda.',
+                      Text(_loading || _resultsDirty ? '' : 'Sin resultados para esta búsqueda.',
                           style: Theme.of(context).textTheme.bodySmall),
-                      if (!_loading && _error == null && canWrite) ...[
+                      if (!_loading && !_resultsDirty && _error == null && canWrite) ...[
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           key: const Key('person-new-empty'),

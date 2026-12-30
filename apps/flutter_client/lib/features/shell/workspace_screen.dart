@@ -160,12 +160,12 @@ class WorkspaceScreen extends StatelessWidget {
               child: canRead
                   ? IndexedStack(
                       index: ws.tab.index,
-                      children: const [
-                        PersonSearchPanel(),
-                        AddressSearchPanel(),
-                        ZoneListPanel(),
-                        VerificationQueuePanel(),
-                        QualityPanel(),
+                      children: [
+                        TickerMode(enabled: ws.tab == ToolTab.persons, child: const PersonSearchPanel()),
+                        TickerMode(enabled: ws.tab == ToolTab.addresses, child: const AddressSearchPanel()),
+                        TickerMode(enabled: ws.tab == ToolTab.zones, child: const ZoneListPanel()),
+                        TickerMode(enabled: ws.tab == ToolTab.verification, child: const VerificationQueuePanel()),
+                        TickerMode(enabled: ws.tab == ToolTab.quality, child: const QualityPanel()),
                       ],
                     )
                   : const Center(child: Text('Su rol no permite consultar personas.')),

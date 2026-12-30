@@ -1530,3 +1530,18 @@ bitácora siguen sin verificarse; no publicar 0.8.12 como completa todavía.
 La CI https://github.com/StudioLexair/lexair-geo/actions/runs/52832075462 de
 `f814304` falló en analyze por llaves y un import innecesario; se corrigen y
 hay que repetir CI antes de considerar probado el refresco administrativo.
+
+La CI https://github.com/StudioLexair/lexair-geo/actions/runs/52832288104 de
+`d3aa0aa` superó analyze pero falló la primera prueba de concurrencia del
+refresco administrativo antes de iniciar la consulta; se ajusta el avance del
+reloj simulado y hay que volver a comprobar el comportamiento, no solo el
+análisis. `/persons/batch-preview` sí coincide con `endsWith('-preview')`;
+se añade una prueba explícita. Esto no acredita que todas las rutas de lectura
+POST estén clasificadas correctamente.
+
+Se prepara también suscripción local de búsqueda de personas, con espera si
+la pestaña está oculta o hay selección por lote, manteniendo el texto de
+búsqueda y descartando respuestas anteriores a la señal. Incluye pruebas aún
+no validadas. No propaga cambios de otros clientes ni actualiza todas las
+pantallas; deben revisarse formularios, selecciones, cancelaciones, permisos,
+rutas POST de solo lectura, carreras y carga antes de entregar.

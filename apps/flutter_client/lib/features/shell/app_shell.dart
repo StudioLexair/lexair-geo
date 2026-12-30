@@ -130,7 +130,7 @@ class _AppShellState extends State<AppShell> {
               ]),
             ),
             Expanded(child: IndexedStack(index: index, children: [
-              const WorkspaceScreen(),
+              TickerMode(enabled: index == 0, child: const WorkspaceScreen()),
               if (showAdmin) TickerMode(enabled: index == 1, child: const AdminScreen()),
             ])),
           ]),

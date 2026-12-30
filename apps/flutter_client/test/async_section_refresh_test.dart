@@ -14,7 +14,7 @@ void main() {
       load: () { final c = Completer<String>(); requests.add(c); return c.future; },
       builder: (_, value, _) => Text(value),
     ))));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(requests, hasLength(1));
     changes.add(null);
     await tester.pump();
