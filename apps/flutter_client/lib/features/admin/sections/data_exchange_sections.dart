@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/auth_controller.dart';
+import '../../auth/user_profile.dart';
 
 import '../../../core/net/api_exception.dart';
 import '../../../core/util/labels.dart';
@@ -188,7 +189,7 @@ class _ImportSectionState extends State<ImportSection> {
           value: _group ?? '',
           items: [
             const DropdownMenuItem(value: '', child: Text('Sin selección')),
-            for (final g in user?.groups ?? const [])
+            for (final g in user?.groups ?? const <GroupInfo>[])
               if (g.code == 'A' || g.code == 'B')
                 DropdownMenuItem(value: g.code, child: Text(user?.groupTerms.name(g.code, g.name) ?? g.name)),
           ],
