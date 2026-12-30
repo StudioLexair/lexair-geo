@@ -186,7 +186,9 @@ class ApiClient {
     // sí se incluye: genera una entrada en el historial de importaciones.
     if (route.startsWith('/auth/') || route.endsWith('-preview') ||
         route.endsWith('/duplicate-suggestions') || route.endsWith('/test') ||
-        route == '/oracle/test-connection') return false;
+        route == '/oracle/test-connection') {
+      return false;
+    }
     return true;
   }
 

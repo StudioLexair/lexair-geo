@@ -1526,3 +1526,7 @@ no garantiza que un trabajo asíncrono haya finalizado. Pendiente de CI y
 pruebas de error, inactividad, formularios y concurrencia. El resto de vistas,
 la sincronización entre puestos, la carga del servidor y la cobertura de la
 bitácora siguen sin verificarse; no publicar 0.8.12 como completa todavía.
+
+La CI https://github.com/StudioLexair/lexair-geo/actions/runs/52832075462 de
+`f814304` falló en analyze por llaves y un import innecesario; se corrigen y
+hay que repetir CI antes de considerar probado el refresco administrativo.
